@@ -12825,3 +12825,47 @@ On 2026-11-15 the owner chose the **shared rules file** design over two alternat
 - Dart has no NFKC normalisation. It folds full-width Latin letters, digits and the full-width space; Arabic presentation forms (U+FB50–FEFF) are not folded, so the server may reject such a password after submit.
 - Dart `trim()` also removes U+0085, which JavaScript does not.
 - The web store (`web-store/`) still checks length only. It is out of scope here.
+
+---
+
+# STEP 87 — WHATSAPP AUTOMATIC VERIFICATION WITHDRAWN (2026-11-20)
+
+**Owner decision (2026-11-20):** the WhatsApp integration (automatic phone verification,
+Meta webhook, outbound replies — PR #80, `WHATSAPP_VERIFY_MODE`) is no longer wanted and is
+removed from the active project. It was never enabled anywhere (Staging ran it in mode `off`;
+Production never received it).
+
+What is **not** removed — it was never part of the integration:
+
+- The manual process: the admin checks a registration or a forgotten password by contacting the
+  customer on WhatsApp by hand, then decides in the dashboard (STEP 64). Texts that say
+  «سنتواصل معك عبر واتساب» stay.
+- WhatsApp as a social link (store settings, web footer, admin contact buttons).
+- `whatsapp` in the password blocklist.
+
+## 87.1 Removal
+
+`git revert -m 1 e3f6825` (the PR #80 merge) on top of dev, with three deliberate exceptions:
+
+| Kept | Why |
+|---|---|
+| `093_whatsapp_signup_sessions.sql`, `094_whatsapp_webhook_events.sql`, `095_whatsapp_outbox.sql` and their `scripts/rollback/*.down.sql` | Applied to the Staging database (2026-11-17). A migration's identity is its file name; deleting or editing an applied file corrupts the history. |
+| `AppError.retryAfterSeconds` → `Retry-After` header and `error.retryAfterSeconds` | Generic 429 support, not WhatsApp-specific. |
+| `deploy/nginx/staging-api.conf` Cloudflare real-IP include and single-value `X-Forwarded-For` | Same as `prod-api.conf`; a rate-limit correctness fix that only rode in the WhatsApp commit. |
+
+Everything else in the PR is reverted: routes (`/api/auth/whatsapp/*`, webhook), services,
+provider, outbox job, validators, config/env keys (`WHATSAPP_*`, `RATE_LIMIT_WHATSAPP_SIGNUP_MAX`),
+Flutter `features/whatsapp_signup` and router entries, web-store `/register/whatsapp` and BFF
+routes, dashboard request-source badge, localization keys, tests, `docs/whatsapp/`.
+
+## 87.2 Migration 096 — retire the tables
+
+`096_retire_whatsapp_tables.sql` drops the three tables **only if all are empty**; otherwise it
+raises and the whole migration rolls back (nothing dropped, 096 not recorded) so the owner decides
+explicitly. On a database that never had 093–095 (Production), the chain creates and then drops
+them in the same deploy — no table remains. Rollback: `096_retire_whatsapp_tables.down.sql`
+recreates them empty, verbatim from 093–095.
+
+Tests: `migration-096-retire-whatsapp.test.ts` (full chain leaves no table; one row refuses the
+migration and nothing is dropped or recorded; after emptying, it applies), plus the existing
+fresh-chain, numbering and rollback round-trip suites.
