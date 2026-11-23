@@ -478,30 +478,11 @@ function VariantCard({
         ]}
         style={{ marginBottom: 8 }}
       >
-        <Space.Compact style={{ width: '100%' }}>
-          <Upload
-            accept={ACCEPT}
-            showUploadList={false}
-            beforeUpload={(file) => {
-              onReplace(file as unknown as File)
-              return false
-            }}
-            disabled={row.uploadState === 'uploading'}
-          >
-            <Button icon={<PictureOutlined />} aria-label={`استبدال صورة ${label}`} disabled={row.uploadState === 'uploading'}>
-              {row.imageUrl ? 'استبدال' : 'رفع'}
-            </Button>
-          </Upload>
-          <Input
-            value={row.imageUrl ?? ''}
-            onChange={(event) => form.setFieldValue(['variants', fieldName, 'imageUrl'], event.target.value)}
-            placeholder="أو رابط صورة"
-            aria-label={`رابط صورة ${label}`}
-            dir="ltr"
-            style={{ direction: 'ltr' }}
-            disabled={row.uploadState === 'uploading'}
-          />
-        </Space.Compact>
+        <VariantImageUpload
+          label={label}
+          uploading={row.uploadState === 'uploading'}
+          onPick={onReplace}
+        />
       </Form.Item>
 
       <Form.Item
@@ -624,5 +605,38 @@ function VariantCard({
         </Form.Item>
       </Flex>
     </div>
+  )
+}
+
+/**
+ * زرّ صورة البطاقة: الرفع من الجهاز هو الطريقة الوحيدة (لا إدخال رابط يدوياً).
+ * ابنٌ مباشر لـ‎Form.Item‎ عمداً: يستقبل ‎value/onChange‎ ويتجاهلهما، فلا يكتب
+ * حدثُ ‎Upload‎ في الحقل — القيمة يكتبها ‎onPick‎ بعد اكتمال الرفع فقط.
+ */
+function VariantImageUpload({
+  value,
+  label,
+  uploading,
+  onPick,
+}: {
+  value?: string
+  label: string
+  uploading: boolean
+  onPick: (file: File) => void
+}) {
+  return (
+    <Upload
+      accept={ACCEPT}
+      showUploadList={false}
+      beforeUpload={(file) => {
+        onPick(file as unknown as File)
+        return false
+      }}
+      disabled={uploading}
+    >
+      <Button icon={<PictureOutlined />} aria-label={`استبدال صورة ${label}`} disabled={uploading}>
+        {value ? 'استبدال' : 'رفع'}
+      </Button>
+    </Upload>
   )
 }
