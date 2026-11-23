@@ -104,9 +104,13 @@ describe('[SECURITY] POST /bff/account/delete', () => {
     expect((await route.POST(req({ password: 'ok' }))).status).toBe(409);
     expect(state.cleared).toBe(0);
 
+    // An expired session is REPORTED (the browser re-checks its current cookie,
+    // 2026-11-20); the BFF itself never clears on an API rejection.
     state.respond = () => Promise.reject(new ApiError(401, 'SESSION_REVOKED', 'انتهت'));
-    expect((await route.POST(req({ password: 'ok' }))).status).toBe(401);
-    expect(state.cleared).toBe(1);
+    const expired = await route.POST(req({ password: 'ok' }));
+    expect(expired.status).toBe(401);
+    expect(expired.headers.get('X-OG-Session-Ended')).toBe('1');
+    expect(state.cleared).toBe(0);
   });
 
   it('refuses a reason over 500 characters without calling the API', async () => {

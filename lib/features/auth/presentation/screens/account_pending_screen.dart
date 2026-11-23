@@ -160,6 +160,29 @@ class _AccountPendingScreenState extends State<AccountPendingScreen>
                             ],
                           ),
                         ),
+                        // [SECURITY] (2026-11-20) الخادم يردّ على الرقم المسجَّل
+                        // سلفاً بالإيصال نفسه (لا تعداد)، فصاحب الحساب الذي
+                        // نسيه يُدَلّ هنا على الدخول أو الاستعادة.
+                        if (_isRegistration) ...[
+                          const SizedBox(height: 16),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 300),
+                            child: BoundedText(
+                              context.strings('accountPendingAlreadyRegisteredHint'),
+                              textKey: const Key('account_pending_already_registered_hint'),
+                              maxLines: 6,
+                              minScale: 1,
+                              reserveFor: AppStrings.across('accountPendingAlreadyRegisteredHint'),
+                              alignment: Alignment.topCenter,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontSize: 12.5,
+                                height: 1.8,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),

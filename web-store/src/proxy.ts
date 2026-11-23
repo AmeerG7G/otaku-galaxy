@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { extraImageOrigins, mediaOrigin } from '@/lib/config';
+import { extraImageOrigins, mediaOrigin, secureCookies, sessionSealKeys } from '@/lib/config';
+import { cookieName } from '@/lib/session';
+import { apiRenewer, renewedSessionValue, sessionCookie } from '@/lib/session-renewal';
 
 /**
  * A fresh script nonce and Content-Security-Policy for every page.
@@ -14,7 +16,7 @@ import { extraImageOrigins, mediaOrigin } from '@/lib/config';
  * product images come from, plus any origin listed in `CSP_EXTRA_IMG_ORIGINS`
  * (e.g. the dev seed's placeholder host).
  */
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
   const isDev = process.env.NODE_ENV === 'development';
   const media = mediaOrigin();
@@ -39,7 +41,31 @@ export function proxy(request: NextRequest) {
   headers.set('Content-Security-Policy', policy);
   const response = NextResponse.next({ request: { headers } });
   response.headers.set('Content-Security-Policy', policy);
+  await renewSession(request, response);
   return response;
+}
+
+/**
+ * A page navigation is real activity: renew the customer's sliding session when
+ * it is a day old (`lib/session-renewal.ts`). Never fails the page — any error
+ * keeps the cookie as it was.
+ */
+async function renewSession(request: NextRequest, response: NextResponse) {
+  try {
+    const nowMs = Date.now();
+    const current = request.cookies.get(cookieName(secureCookies()))?.value;
+    if (!current) return;
+    const renewed = await renewedSessionValue(current, {
+      keys: sessionSealKeys(),
+      nowMs,
+      renew: apiRenewer(request.headers),
+    });
+    if (!renewed) return;
+    const { name, options } = sessionCookie(renewed.data, nowMs);
+    response.cookies.set(name, renewed.value, options);
+  } catch (error) {
+    console.error('[proxy] session renewal skipped:', (error as Error)?.message);
+  }
 }
 
 export const config = {

@@ -3,15 +3,7 @@ import jwt from 'jsonwebtoken';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { config } from '../src/config/index.js';
 import { db } from '../src/database/pool.js';
-import {
-  api,
-  createAdminUser,
-  purgeTestUsers,
-  registerAndLogin,
-  registerUploadedPhoto,
-  seedTestCatalog,
-  TEST_PASSWORD,
-} from './helpers.js';
+import { api, createAdminUser, purgeTestUsers, registerAndLogin, registerUploadedPhoto, seedTestCatalog, TEST_PASSWORD, registeredUser } from './helpers.js';
 
 /**
  * مصفوفة التخويل — الفاعل × المورد × الفعل (تدقيق الأمان 2026-09-21).
@@ -272,7 +264,7 @@ describe('Phase 3 — vertical privilege escalation (every admin endpoint)', () 
       .send({ username: 'معلَّق', phone: pendingPhone, password: TEST_PASSWORD, gender: 'male' })
       .expect(202);
     pendingRequestId = registered.body.data.request.id;
-    pendingUserId = registered.body.data.user.id;
+    pendingUserId = (await registeredUser(pendingPhone)).id;
   });
 
   afterAll(async () => {
@@ -1016,9 +1008,8 @@ describe('Phase 7/8 — registration approval and admin-mediated reset', () => {
         tokenVersion: 0,
       })
       .expect(202);
-    expect(res.body.data.user.role).toBe('customer');
-    expect(res.body.data.user.isPhoneVerified).toBe(false);
-    const row = await db.query<{ role: string; phone_verified_at: Date | null }>('SELECT role, phone_verified_at FROM users WHERE id = $1', [res.body.data.user.id]);
+    expect(res.body.data.user).toBeUndefined(); // الإيصال وحده (STEP 88)
+    const row = await db.query<{ role: string; phone_verified_at: Date | null }>('SELECT role, phone_verified_at FROM users WHERE id = $1', [(await registeredUser(phone)).id]);
     expect(row.rows[0]).toEqual({ role: 'customer', phone_verified_at: null });
     expectDenied(await api.post('/api/auth/login').send({ phone, password: TEST_PASSWORD }), 403, 'ACCOUNT_PENDING_APPROVAL');
   });

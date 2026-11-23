@@ -699,8 +699,12 @@ export const adminService = {
       // الذين أُجِّل تبليغهم ما دام بلا سعر (`stockReturned`) يُبلَّغون الآن.
       const priceAnnounced =
         existing.price === null && input.price !== undefined && input.price !== null && stockAfter > 0;
+      // موقوفٌ أُعيد تفعيله (2026-11-20): من انتظره وهو موقوف — مخزونٌ عاد أو سعرٌ
+      // أُعلن أثناء الإيقاف — يُبلَّغ الآن إن صار قابلاً للشراء. `stockReturned`
+      // يحسم الشروط كلها (سعر، مخزون، فعّال) من الصفّ بعد الحفظ.
+      const reactivated = existing.isActive === false && input.isActive === true && stockAfter > 0;
 
-      if (cameBackInStock || priceAnnounced) {
+      if (cameBackInStock || priceAnnounced || reactivated) {
         // إشعارات المشتركين وفراغ اشتراكاتهم ومسح الموعد المتوقَّع — التعريف
         // نفسه الذي يستعمله رفضُ طلبٍ مقبول حين يُرجع القطعة.
         await restockService.stockReturned(tx, id, names);
@@ -719,7 +723,12 @@ export const adminService = {
 
         // إفراغ الموعد (تاريخ → لا شيء) لا يُشعر أحداً: ليس خبراً يُبلَّغ،
         // والحالة المعروضة للزبون تعود إلى «بانتظار التوفر» من تلقائها.
-        if (changed && nextRestockAt !== null) {
+        //
+        // (2026-11-20) وموعدٌ نُقل إلى الماضي لا يُعلَن — ليس موعداً يُنتظر —
+        // ومنتجٌ موقوف لا يُشعَر عنه بشيء؛ اشتراكاته باقية حتى يعود.
+        const nextIsAhead = nextRestockAt !== null && new Date(nextRestockAt).getTime() > Date.now();
+        const activeAfter = input.isActive ?? existing.isActive;
+        if (changed && nextIsAhead && activeAfter) {
           await restockService.notifyExpectedRestock(tx, {
             productId: id,
             productNames: names,
