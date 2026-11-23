@@ -282,7 +282,7 @@ void main() {
       expect(sent, [
         {'productId': 'p1', 'variantId': 'd1', 'unitPrice': 20000.0, 'pairPrice': 36000.0},
         {'productId': 'p1', 'variantId': 'd2', 'unitPrice': 25000.0, 'pairPrice': null},
-        {'productId': 'p1', 'variantId': null, 'unitPrice': 5000.0, 'pairPrice': null},
+        {'productId': 'p1', 'unitPrice': 5000.0, 'pairPrice': null},
       ]);
     });
   });

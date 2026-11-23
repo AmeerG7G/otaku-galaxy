@@ -65,6 +65,7 @@ OtakuLevel _level({
   reward: 'خصم ٣٪',
   rewardKind: 'discount',
   threshold: 100,
+  nameCkb: ckb,
 );
 
 class _StubPoints implements PointsRepository {
