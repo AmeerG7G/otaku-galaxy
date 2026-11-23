@@ -96,7 +96,8 @@ backend/
 
 | Method | Path                              | Access |
 | ------ | --------------------------------- | ------ |
-| POST   | `/api/auth/register`              | public — ينشئ طلب تسجيل (202)، لا جلسة. الرقم المفعَّل سلفاً يتلقّى **الإيصال نفسه** بلا كتابة (لا تعداد) |
+| POST   | `/api/auth/register`              | public — ينشئ طلب تسجيل (202)، لا جلسة. الرقم المفعَّل سلفاً يتلقّى **الإيصال نفسه** بلا كتابة (لا تعداد)؛ يعيد `claim` (تذكرة دخولٍ تلقائي) لمن كتب كلمة المرور أو أثبتها |
+| POST   | `/api/auth/register/claim`        | public — `{claimId, secret}`: معلَّق 202، موافَق 200 `{token,user}` مرةً واحدة، مرفوض 403، غير صالحة 410 `REGISTRATION_CLAIM_INVALID` |
 | POST   | `/api/auth/login`                 | public — يرفض غير المفعَّل `ACCOUNT_PENDING_APPROVAL`؛ حدٌّ لكل رقم عبر كل العناوين (097): ٥ حرّة ثم انتظار ٣٠ ث يتضاعف حتى ١٥ د → 429 `LOGIN_RATE_LIMITED` + `Retry-After` |
 | POST   | `/api/auth/session/renew`         | customer — تجديد الجلسة المنزلقة (٩٠ يوماً)؛ `{ renewed, token?, expiresAt }`، لا يُعاد التوقيع قبل ١٢ ساعة |
 | POST   | `/api/auth/forgot-password`       | public — ينشئ طلب إعادة تعيين (202)، لا رمز |

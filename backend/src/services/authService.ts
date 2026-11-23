@@ -16,6 +16,7 @@ import { findLevel } from '../domain/galaxyPoints.js';
 import { loginThrottleRepo } from '../repositories/loginThrottleRepo.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { RENEW_MIN_TOKEN_AGE_SECONDS, sessionTtlSeconds } from '../domain/session.js';
+import { registrationClaimService, type RegistrationClaimTicket } from './registrationClaimService.js';
 
 export interface AuthResult {
   token: string;
@@ -94,6 +95,8 @@ async function spendHashTime(password: string): Promise<void> {
 function indistinguishableReceipt() {
   return {
     request: { id: randomUUID(), status: 'pending' as const, createdAt: new Date().toISOString() },
+    // تذكرةٌ وهمية بالشكل نفسه: غيابها كان سيكشف أن الرقم له حساب.
+    claim: registrationClaimService.decoy(),
   };
 }
 
@@ -153,19 +156,33 @@ export const authService = {
     // الفحوص: الرقم المأخوذ واستئناف المعلَّق لا يكتبان كلمة مرور، فلا تُستهلك
     // عليهما دورة bcrypt.
     const resumesPending = existing !== null && (await hasPendingRequest(db, existing.phone));
-    // الاستئناف لا يكتب كلمة مرور، لكنه يدفع كلفة التجزئة نفسها: زمن الردّ لا
+    // الاستئناف لا يكتب كلمة مرور، لكنه يدفع كلفة bcrypt واحدة: زمن الردّ لا
     // يجوز أن يميّز «رقمٌ له طلب معلَّق» من «رقمٌ جديد».
+    //
+    // [SECURITY] تذكرة الدخول التلقائي (`registrationClaimService`) لمن يعرف كلمة
+    // الحساب المعلَّق وحده: المقارنة هنا هي نفسها كلفة التجزئة المطلوبة، فتُصدر
+    // التذكرة لمن طابقت كلمتُه الكلمةَ المعلَّقة فقط — وإلا أخذ من يعرف الرقم
+    // جلسةَ صاحبه بعد الموافقة. الردّ لا يقول «كلمة خاطئة»: الإيصال نفسه بلا تذكرة.
     let passwordHash: string | null = null;
-    if (resumesPending) await spendHashTime(input.password);
-    else passwordHash = await bcrypt.hash(input.password, config.bcryptRounds);
+    let resumeProvesPassword = false;
+    if (resumesPending && existing) {
+      resumeProvesPassword = await bcrypt.compare(input.password, existing.password_hash);
+    } else {
+      passwordHash = await bcrypt.hash(input.password, config.bcryptRounds);
+    }
 
     // [CRITICAL] الصفّ المعلَّق وطلبه وحدةٌ واحدة (CA-9). كانا كتابتين
     // منفصلتين، فعطلٌ بينهما يترك حساباً غير مفعَّل بلا طلب: اللوحة لا تراه،
     // والدخول يقول للزبون «بانتظار موافقة الإدارة» عن طلبٍ لا يراه أحد.
-    let request: Awaited<ReturnType<typeof accountRequestRepo.upsertPending>>;
+    let registered: {
+      request: Awaited<ReturnType<typeof accountRequestRepo.upsertPending>>;
+      claim: RegistrationClaimTicket | null;
+    };
     try {
-      request = await withTransaction(async (tx) => {
+      registered = await withTransaction(async (tx) => {
         let written: UserRow;
+        // تُصدر تذكرةٌ لمن كتب كلمة المرور الآن، أو أثبت الكلمة المعلَّقة.
+        let mayClaim = true;
         if (existing) {
           // [SECURITY] الحكم **كله** يُعاد تحت قفل الصفّ، لا من القراءتين قبله:
           //   • تفعيلٌ وقع بينهما (وافقت الإدارة): الرقم صار مأخوذاً. كان الطلب
@@ -173,8 +190,8 @@ export const authService = {
           //   • طلبٌ معلَّق رُفض بينهما: هذا تسجيلٌ جديد بكلمة مروره هو. كان
           //     يُعامَل استئنافاً فيفتح طلباً جديداً على كلمة الطالب السابق.
           // وتسجيلان متزامنان لا يقرأ أحدهما «لا طلب معلَّق» بعد أن فتحه الآخر.
-          const { rows } = await tx.query<{ phone_verified_at: Date | null }>(
-            'SELECT phone_verified_at FROM users WHERE id = $1 FOR UPDATE',
+          const { rows } = await tx.query<{ phone_verified_at: Date | null; password_hash: string }>(
+            'SELECT phone_verified_at, password_hash FROM users WHERE id = $1 FOR UPDATE',
             [existing.id],
           );
           if (!rows[0] || rows[0].phone_verified_at !== null) {
@@ -182,12 +199,16 @@ export const authService = {
           }
           if (await hasPendingRequest(tx, existing.phone)) {
             // استئناف معلَّق: الاسم والجنس فقط — كلمة المرور لا تُمسّ (انظر
-            // [SECURITY] أعلاه). زيادة النسخة كما كانت: لا توكن لحسابٍ معلَّق أصلاً.
+            // [SECURITY] أعلاه). [CRITICAL] **ولا نسخة التوكن**: لا توكن لحسابٍ
+            // معلَّق أصلاً يُبطَل، والنسخة هي ما تربط به تذاكر الدخول التلقائي —
+            // رفعُها هنا كان يُميت تذكرة صاحب الطلب كلما أعاد أحدٌ إرسال رقمه.
             written = await userRepo.update(tx, existing.id, {
               username: input.username,
               gender: input.gender,
-              bumpTokenVersion: true,
             });
+            // الإثبات كان على الكلمة المقروءة قبل القفل؛ إن تبدّلت منذئذٍ (رُفض
+            // الطلب وسجّل غيره بكلمته) فليس إثباتاً لهذا الطلب.
+            mayClaim = resumeProvesPassword && rows[0].password_hash === existing.password_hash;
           } else {
             // تسجيلٌ جديد على صفٍّ غير مفعَّل. زيادة نسخة التوكن تُبطل أي توكن
             // قد يكون صدر لمحاولةٍ سابقة. التجزئة هنا داخل القفل في حالةٍ واحدة
@@ -223,18 +244,31 @@ export const authService = {
             username: input.username,
           });
         }
-        return pending;
+        const ticket: RegistrationClaimTicket | null = mayClaim
+          ? await registrationClaimService.issue(tx, {
+            userId: written.id,
+            accountRequestId: pending.id,
+            tokenVersion: written.token_version,
+          })
+          : null;
+        return { request: pending, claim: ticket };
       });
     } catch (error) {
-      // تفعيلٌ وقع بين القراءة والقفل: الرقم صار مأخوذاً — الردّ نفسه كالمأخوذ أعلاه.
+      // تفعيلٌ وقع بين القراءة والقفل: الرقم صار مأخوذاً — الردّ نفسه كالمأخوذ أعلاه
+      // (بلا تذكرة).
       if (error instanceof AppError && error.code === 'PHONE_TAKEN') return indistinguishableReceipt();
       throw error;
     }
 
-    // لا جلسة ولا توكن: الحساب لا يُصادَق قبل موافقة الإدارة. ولا بيانات حساب
-    // في الردّ — الإيصال وحده، بالشكل نفسه في كل المسارات.
+    // لا جلسة ولا توكن: الحساب لا يُصادَق قبل موافقة الإدارة. التذكرة ليست جلسة —
+    // لا تفتح شيئاً قبل الموافقة (انظر `registrationClaimService`). ولا بيانات حساب
+    // في الردّ (لا `user`) — الإيصال والتذكرة وحدهما، بالشكل نفسه في كل المسارات.
+    const { request, claim } = registered;
     return {
       request: { id: request.id, status: request.status, createdAt: request.created_at.toISOString() },
+      // بلا تذكرةٍ حقيقية (استئنافٌ بكلمةٍ غير المعلَّقة) تُرسَل وهمية: `null` كان
+      // سيفرّق هذا الردّ عن ردّ التسجيل الجديد ويُخبر من يجرّب كلماتٍ بصحّتها.
+      claim: claim ?? registrationClaimService.decoy(),
     };
   },
 

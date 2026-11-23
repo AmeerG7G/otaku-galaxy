@@ -5,6 +5,8 @@ class ApiEndpoints {
   // المصادقة.
   static const String login = '/auth/login';
   static const String register = '/auth/register';
+  // الدخول التلقائي بعد موافقة الإدارة — تذكرةٌ أصدرها التسجيل تُستبدل بجلسة.
+  static const String registrationClaim = '/auth/register/claim';
   static const String forgotPassword = '/auth/forgot-password';
   static const String me = '/auth/me';
   static const String changePassword = '/auth/me/password';
