@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:developer';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:get_it/get_it.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -76,6 +77,9 @@ import '../../features/search/data/search_history_storage.dart';
 /// حاوية الحقن الموحد [GetIt] للتطبيق.
 final GetIt sl = GetIt.instance;
 
+/// مستمع «عاد التطبيق إلى الواجهة» لتجديد الجلسة — واحدٌ طوال عمر العملية.
+AppLifecycleListener? _sessionRenewalOnResume;
+
 /// تهيئة جميع الاعتماديات في التطبيق.
 Future<void> init({AppConfig? config}) async {
   try {
@@ -101,7 +105,13 @@ Future<void> init({AppConfig? config}) async {
     // ربط الجلسة بعميل الـ API بعد اكتمال البناء (يُستدعى عند كل طلب).
     sl<ApiClient>().attachAuth(
       tokenProvider: () => sl<AuthLocalStorage>().token,
-      onUnauthorized: () => sl<AuthCubit>().forceLogout(),
+      // التوكن المرفوض يُمرَّر: ردٌّ متأخّر لتوكنٍ قديم لا يمسح جلسةً أحدث.
+      onUnauthorized: (rejected) => sl<AuthCubit>().sessionRejected(rejected),
+    );
+    // عودة التطبيق إلى الواجهة نشاطٌ حقيقي — تمديد الجلسة إن حان (مرةً في اليوم
+    // على الأكثر). الاستطلاع الخلفي لا يمرّ من هنا، فلا يمدّ جلسةً بلا صاحب.
+    _sessionRenewalOnResume ??= AppLifecycleListener(
+      onResume: () => unawaited(sl<AuthCubit>().renewIfDue()),
     );
 
     sl<ThemeCubit>().loadPreference();
@@ -347,6 +357,7 @@ void _initAuthFeature() {
         onSessionRenewed: () => sl<PushRegistrar>().onLogin(),
         // إلغاء تسجيل الجهاز والتوكن ما يزال صالحاً — بعد المسح يرتدّ بـ401.
         beforeLogout: () => sl<PushRegistrar>().onLogout(),
+        renewSession: () => sl<AuthRepository>().renewSession(),
       ),
     );
 }

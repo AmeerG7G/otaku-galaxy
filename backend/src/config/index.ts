@@ -282,7 +282,7 @@ export const config = {
   migrationDatabaseUrl: process.env.MIGRATION_DATABASE_URL ?? '',
 
   jwtSecret,
-  jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? '7d',
+  // مدّة الجلسة قاعدةُ عمل في `domain/session.ts` — `JWT_EXPIRES_IN` لم يعد يُقرأ.
   bcryptRounds: Number(process.env.BCRYPT_ROUNDS ?? 10),
 
 

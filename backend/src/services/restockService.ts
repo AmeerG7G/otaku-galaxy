@@ -18,6 +18,21 @@ import { Errors } from '../utils/errors.js';
  * معاملة تحديث المنتج نفسها: إمّا أن يُسجَّل المخزون الجديد مع إشعاراته
  * وفراغ اشتراكاته أو لا يُسجَّل شيء.
  */
+/**
+ * شرط «ذكرني» — منتجٌ فعّال لم يُعلن سعره، وموعد توفره المتوقَّع في المستقبل.
+ *
+ * هو نفسه شرط ظهور الزرّ في التطبيق والمتجر (`Product.remindMeEligible`،
+ * `isReminderEligible` في الموقع). الموعد وحده لا يُطلق إشعاراً أبداً: التذكير
+ * يصل حين يصير المنتج قابلاً للشراء ([restockService.stockReturned]).
+ */
+export function isReminderEligible(
+  product: { price: number | null; isActive: boolean; restockAt: string | null },
+  now: Date = new Date(),
+): boolean {
+  if (product.price !== null || !product.isActive || !product.restockAt) return false;
+  return new Date(product.restockAt).getTime() > now.getTime();
+}
+
 export const restockService = {
   /** اشتراك بمنتج نافد المخزون — مكرَّر آمن وقابل للتكرار.
    *
@@ -37,14 +52,26 @@ export const restockService = {
       const product = await productRepo.findById(tx, productId);
       if (!product) throw Errors.notFound('المنتج غير موجود');
 
-      if (Number(product.stock) > 0) {
+      // ═══ «ذكرني» (098) ═══ منتجٌ لم يُعلن سعره: الاشتراك تذكيرٌ لا انتظارُ
+      // مخزون — المخزون قد يكون موجوداً أصلاً، والمنتج لا يُشترى قبل السعر.
+      // شرطه هو شرط ظهور الزرّ نفسه في العميلين: منتجٌ فعّال، وموعد توفرٍ قادم.
+      // بلا موعد أو بموعدٍ مضى لا زرّ — والخادم يرفض الطلب المصنوع يدوياً.
+      const reminder = product.price === null;
+      if (reminder) {
+        if (!isReminderEligible(product)) {
+          throw Errors.conflict(
+            'التذكير متاح للمنتج الذي لم يُعلن سعره وله موعد توفرٍ قادم',
+            'REMINDER_NOT_AVAILABLE',
+          );
+        }
+      } else if (Number(product.stock) > 0) {
         throw Errors.conflict(
           'المنتج متوفر حالياً — لا حاجة لإشعار عند توفره',
           'PRODUCT_IN_STOCK',
         );
       }
 
-      const result = await restockRepo.subscribe(tx, userId, productId);
+      const result = await restockRepo.subscribe(tx, userId, productId, reminder ? 'reminder' : 'restock');
 
       // تنبيه المسؤول باشتراكٍ **جديد** — الضغط المكرّر لا يرنّ هاتفه ثانيةً.
       if (!result.alreadySubscribed) {
@@ -71,6 +98,7 @@ export const restockService = {
         subscribed: true,
         alreadySubscribed: result.alreadySubscribed,
         restockAt: product.restockAt,
+        kind: reminder ? ('reminder' as const) : ('restock' as const),
       };
     });
   },
@@ -237,20 +265,32 @@ export const restockService = {
     productId: string,
     productNames: ProductNames,
   ): Promise<number> {
-    const userIds = await restockRepo.subscriberIds(tx, productId);
-    if (userIds.length === 0) return 0;
+    const subscribers = await restockRepo.subscribers(tx, productId);
+    if (subscribers.length === 0) return 0;
 
-    // مشتركو المنتج قد يختلفون لغةً — إرسالٌ لكل لغة على حدة.
-    const byLocale = await userRepo.groupIdsByLocale(tx, userIds);
+    // مشتركو المنتج قد يختلفون لغةً ونوعاً — إرسالٌ لكل (لغة، نوع) على حدة.
+    // النوع يختار النصّ وحده؛ التصنيف `backInStock` واحد (098).
+    const byLocale = await userRepo.groupIdsByLocale(
+      tx,
+      subscribers.map((s) => s.userId),
+    );
+    const reminders = new Set(subscribers.filter((s) => s.kind === 'reminder').map((s) => s.userId));
     let created = 0;
     for (const [locale, ids] of byLocale) {
-      created += await notificationRepo.createMany(tx, {
-        userIds: ids,
-        type: 'backInStock',
-        // [I18N] اسم المنتج بلغة المستلم لا بالعربية وحدها (066).
-        ...PARAM_TEMPLATES.backInStock[locale](pickProductName(productNames, locale)),
-        productId,
-      });
+      // [I18N] اسم المنتج بلغة المستلم لا بالعربية وحدها (066).
+      const name = pickProductName(productNames, locale);
+      for (const [template, group] of [
+        [PARAM_TEMPLATES.backInStock[locale](name), ids.filter((id) => !reminders.has(id))],
+        [PARAM_TEMPLATES.reminderAvailable[locale](name), ids.filter((id) => reminders.has(id))],
+      ] as const) {
+        if (group.length === 0) continue;
+        created += await notificationRepo.createMany(tx, {
+          userIds: group,
+          type: 'backInStock',
+          ...template,
+          productId,
+        });
+      }
     }
     // الإشعار الواحد يستهلِك الاشتراك: لا تنبيه مكرّر للطلب نفسه.
     await restockRepo.clearForProduct(tx, productId);
@@ -277,11 +317,16 @@ export const restockService = {
     // الاشتراك فلا يُبلَّغ أحدٌ حين يُعلن السعر. التبليغ يُؤجَّل والاشتراكات
     // تبقى؛ إعلان السعر على مخزونٍ موجود يستدعي هذا من جديد
     // (`adminService.updateProduct`).
-    const { rows } = await tx.query<{ priced: boolean }>(
-      'SELECT price IS NOT NULL AS priced FROM products WHERE id = $1',
+    //
+    // [CRITICAL] ومنتجٌ موقوف (2026-11-20) لا يُبلَّغ عنه أيضاً: الزبون لا يراه ولا
+    // يشتريه. الاشتراكات تبقى كما هي، وإعادة تفعيله تستدعي هذا من جديد
+    // (`adminService.updateProduct`). «قابلٌ للشراء» = سعرٌ معلن + مخزون + فعّال؛
+    // المخزون يتحقّق منه المستدعي (انتقالٌ من صفر، أو مخزونٌ بعد الحفظ).
+    const { rows } = await tx.query<{ purchasable: boolean }>(
+      'SELECT price IS NOT NULL AND is_active AND stock > 0 AS purchasable FROM products WHERE id = $1',
       [productId],
     );
-    if (rows[0]?.priced !== true) return 0;
+    if (rows[0]?.purchasable !== true) return 0;
     const created = await this.notifyRestocked(tx, productId, productNames);
     // الموعد المتوقَّع تحقّق، فلا معنى لبقائه.
     await tx.query('UPDATE products SET restock_at = NULL WHERE id = $1', [productId]);

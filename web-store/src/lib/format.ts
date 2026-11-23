@@ -66,6 +66,20 @@ export function displayRestockAt(
   return product.stock <= 0 ? product.restockAt : null;
 }
 
+/**
+ * «ذكرني» (2026-11-20): a product whose price is not announced and whose expected
+ * date is still ahead — the same rule as the API (`isReminderEligible`) and the app
+ * (`Product.remindMeEligible`). The catalog never returns an inactive product to a
+ * shopper, so "active" is implied. No date, or a past date: no button.
+ */
+export function isReminderEligible(
+  product: { price: number | null; restockAt: string | null },
+  now: Date = new Date(),
+): boolean {
+  if (product.price !== null || !product.restockAt || Number.isNaN(Date.parse(product.restockAt))) return false;
+  return new Date(product.restockAt) > now;
+}
+
 export const COMING_SOON = 'قريباً يتوفر';
 
 const STATUS_LABELS: Record<string, string> = {

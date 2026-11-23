@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 12+ (API 31): cloud backup and device-to-device transfer.
+
+  The session token lives in flutter_secure_storage, encrypted with a key held
+  in the Android Keystore. Keystore keys are never backed up, so a restored copy
+  of these files can never be decrypted: the plugin then wipes its storage and
+  the customer is silently signed out on the new device (resetOnError). Keeping
+  the files out of backup and transfer means a restore simply starts signed out,
+  and the token never leaves the device. Other app preferences keep backing up.
+  File names: flutter_secure_storage 11.0.0, default options (no namespace).
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
+        <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
+        <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration.xml" />
+        <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:FlutterSecureStorage.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
+        <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
+        <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration.xml" />
+        <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:FlutterSecureStorage.xml" />
+    </device-transfer>
+</data-extraction-rules>

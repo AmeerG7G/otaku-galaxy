@@ -115,24 +115,41 @@ class ApiClient {
   /// الحالة يبقى المستخدم «مسجّلاً» شكلاً بينما يُرفض كل طلب، فيرى أخطاءً
   /// متكررة بلا تفسير. أما 403 الأخرى (نقص صلاحية، رقم غير مفعَّل) فليست
   /// نهايةَ جلسة ولا يجوز أن تُخرجه.
-  bool _endsSession(int? status, dynamic data) {
-    final code = data is Map<String, dynamic> ? _codeFrom(data) : null;
-    if (status == 401) {
-      return code == null || _sessionEndingCodes.contains(code);
-    }
+  ///
+  /// [CRITICAL] (2026-11-20) 401 **بلا رمزٍ معروف** لا يُنهي الجلسة بعد اليوم.
+  /// ردٌّ ليس من الـAPI أصلاً (صفحة HTML من وسيط، جسمٌ تالف، 401 من خدمةٍ
+  /// خارجية) كان يُخرج صاحب جلسةٍ صالحة. نهاية الجلسة قرارٌ يقوله الخادم
+  /// برمزه، لا تخمينٌ من الحالة وحدها.
+  static bool endsSession(int? status, dynamic data) {
+    final code = data is Map<String, dynamic> ? codeOf(data) : null;
+    if (status == 401) return code != null && _sessionEndingCodes.contains(code);
     if (status != 403) return false;
     return code == 'ACCOUNT_SUSPENDED';
   }
 
+  bool _endsSession(int? status, dynamic data) => endsSession(status, data);
+
   /// يُنهي الجلسة ويسجّل — في التطوير — أيَّ طلبٍ تسبّب في ذلك، حتى يُقرأ
   /// «خرجتُ فجأة» من السجل لا من التخمين.
+  ///
+  /// [CRITICAL] يمرّر **التوكن الذي رُفض** (من ترويسة الطلب نفسه)، لا «الجلسة
+  /// الحالية». ردٌّ متأخّر لطلبٍ أُرسل بتوكنٍ قديم — قبل دخولٍ جديد أو تغيير
+  /// كلمة مرور — يصل بعد حفظ التوكن الجديد؛ المستمع يقارن ولا يمسح الجديد.
   void _endSession(RequestOptions? request, int? status, dynamic data) {
     _log(
       '⛔ [$platformLabel] session ended by '
       '${request?.method} ${request?.uri} status=$status '
       'code=${data is Map<String, dynamic> ? _codeFrom(data) : null}',
     );
-    onUnauthorized?.call();
+    onUnauthorized?.call(bearerTokenOf(request));
+  }
+
+  /// التوكن الذي أُرسل مع [request] — `null` لطلبٍ بلا جلسة.
+  static String? bearerTokenOf(RequestOptions? request) {
+    final header = request?.headers['Authorization'];
+    if (header is! String || !header.startsWith('Bearer ')) return null;
+    final token = header.substring(7);
+    return token.isEmpty ? null : token;
   }
 
   /// الخادم رفض الطلب لأن النسخة المثبَّتة دون الحدّ الأدنى المدعوم.
@@ -179,8 +196,8 @@ class ApiClient {
   /// مزوّد التوكن الحالي (يُقرأ عند كل طلب).
   String? Function()? tokenProvider;
 
-  /// استدعاء عند انتهاء الجلسة (401).
-  void Function()? onUnauthorized;
+  /// استدعاء عند رفض الخادم للجلسة — يتلقّى التوكن الذي رُفض (أو `null`).
+  void Function(String? rejectedToken)? onUnauthorized;
 
   /// استدعاء حين يرفض الخادم طلباً لأن النسخة دون الحدّ (426) — يربطه
   /// `AppVersionRepository` بحاجز التحديث.
@@ -196,7 +213,7 @@ class ApiClient {
   /// ربط الجلسة بعد بناء العميل (لتجنب الاعتماد الدائري في DI).
   void attachAuth({
     String? Function()? tokenProvider,
-    void Function()? onUnauthorized,
+    void Function(String? rejectedToken)? onUnauthorized,
   }) {
     this.tokenProvider = tokenProvider ?? this.tokenProvider;
     this.onUnauthorized = onUnauthorized ?? this.onUnauthorized;
@@ -394,7 +411,9 @@ class ApiClient {
   }
 
   /// رمز الخطأ من مغلف الخادم: `{ error: { code } }`.
-  String? _codeFrom(Map<String, dynamic> data) {
+  String? _codeFrom(Map<String, dynamic> data) => codeOf(data);
+
+  static String? codeOf(Map<String, dynamic> data) {
     final error = data['error'];
     if (error is Map<String, dynamic>) {
       final code = error['code'];

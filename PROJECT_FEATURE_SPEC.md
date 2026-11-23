@@ -12850,3 +12850,80 @@ The owner also stated on 2026-11-15 that the six STEP 85 Kurdish keys are approv
 - The `minLength` attribute is removed from the new and confirm password inputs, because the browser counts UTF-16 units and the API counts code points. The forms are `noValidate`, so the attribute never blocked submission.
 - Login is unchanged: old accounts keep signing in with whatever password they have.
 - A rejection from the server (`VALIDATION_ERROR`, `WEAK_PASSWORD`) still shows the API's message in the form alert, as before.
+
+---
+
+# STEP 88 — 90-DAY SLIDING SESSION, LOGIN HARDENING, «ذكرني» (2026-11-20)
+
+Owner-approved rules (2026-11-20). Baseline: production `62b406f`. Branch
+`feat/session-security-remind-me` (local). Investigation that led here: the 7-day absolute
+token with no renewal on any client signed every customer out 7 days after their last
+password entry.
+
+## 88.1 Customer session — 90 days of inactivity, no absolute cap
+
+| | Rule |
+|---|---|
+| Token lifetime | Customer 90 days from issue (`domain/session.ts`). **Admin stays 7 days, no renewal** — the decision covers customers; a longer admin session is a separate owner decision. `JWT_EXPIRES_IN` is no longer read (every env template said `7d`; reading it would have kept Production at 7 days). |
+| Renewal | `POST /api/auth/session/renew` (customer only, else 403 `SESSION_RENEWAL_CUSTOMERS_ONLY`) re-signs with the same `tv`. Token younger than 12 h → `{ renewed: false }`, no new token. Expired / revoked / suspended → the normal 401/403. |
+| Qualifying activity | App: session restore at launch and app resume (`AppLifecycleListener`), at most once a day (token `iat` ≥ 24 h). Web: a page navigation through `proxy.ts` (pages only — never BFF calls, assets or prefetches), at most once a day; the sealed cookie is rewritten with the new token's lifetime. Polling and retries never call the renew endpoint, so they never extend a session. |
+| Revocation | Unchanged: password change, admin reset, suspension, deletion bump `token_version`; the renewed token carries the same version, so both die together. |
+
+## 88.2 The late-401 race
+
+- **App:** `ApiClient` passes the token the rejected request actually carried
+  (`onUnauthorized(rejectedToken)`); `AuthCubit.sessionRejected` clears only if that token is still
+  the stored one. A renewal that finishes after a new sign-in does not overwrite it.
+- **Web:** the BFF no longer clears the cookie on an API rejection (a `Set-Cookie` on a late
+  response would wipe a newer sign-in). It sets `X-OG-Session-Ended: 1`; the browser then POSTs
+  `/bff/session/check`, which carries the **current** cookie and clears it only if the API rejects
+  that token. `/bff/session/expired` and page reads already re-check.
+- **Only recognized codes end a session** (app and web): 401 `UNAUTHORIZED` / `SESSION_REVOKED`,
+  403 `ACCOUNT_SUSPENDED`. A 401 without one of those codes (proxy HTML, unreadable body) no
+  longer signs anyone out.
+
+## 88.3 Login and registration hardening
+
+- **Per-phone throttle across all IPs (097 `login_throttle`)**: 5 free attempts, then each attempt
+  imposes a wait before the next — 30 s doubling to a 15-minute cap; forgotten after 24 h without
+  attempts; cleared on a correct password. Claimed under a row lock **before** bcrypt, so parallel
+  guesses serialise (20 parallel → exactly 6 checked). Requests made during the wait are refused
+  (429 `LOGIN_RATE_LIMITED`, `Retry-After`) and **do not** extend it — no permanent lockout.
+  Unknown numbers are throttled identically. Stored in the database: survives restarts.
+  The in-memory (IP + phone) limiter stays.
+- **Login timing:** an unknown phone runs one bcrypt comparison against a random hash.
+- **Registration:** an already-approved phone gets the same 202 receipt as a new request (random
+  id, nothing written, no admin alert; `PHONE_TAKEN` is gone from this route). The response no
+  longer carries `user` on any path. Every path costs one bcrypt operation. Both clients show a
+  hint under the receipt: sign in, or use «نسيت كلمة المرور؟».
+- **Legacy passwords:** login still accepts any non-empty password; a pre-STEP 84 6-character
+  password logs in (test in `login-throttle.test.ts`).
+
+## 88.4 Android secure storage
+
+- `res/xml/data_extraction_rules.xml` (API 31+) and `backup_rules.xml` (≤30) exclude the four
+  flutter_secure_storage 11.0.0 preference files from cloud backup and device transfer: the
+  Keystore key never travels, so a restored copy could never be decrypted.
+- `AuthLocalStorage.load()` no longer throws out of DI: an unreadable store starts signed out,
+  logs the error type only, and deletes the unreadable keys.
+
+## 88.5 «ذكرني»
+
+| | Rule |
+|---|---|
+| Button | Active product, price not announced, expected date (`restock_at`) in the future. No date or a past date: the disabled «السعر لم يُعلن بعد» button as before. Guests sign in first. Always cancellable. |
+| Storage | `restock_subscriptions` reused (uniqueness, cascade, demand page). 098 adds `kind` (`restock` default / `reminder`) — only the notification text depends on it. |
+| Trigger | Only when the product becomes **purchasable**: announced price **and** stock > 0 **and** active. The date alone, or the price alone, never notifies. Event-driven inside the product-save transaction (stock 0→n, price announced with stock, **reactivation**); the subscription is consumed with its notification → no duplicates. No scheduler: nothing happens when a date passes. |
+| Inactive product | Subscriptions kept; no notification (also for ordinary restock subscribers now). Reactivation re-evaluates. |
+| Reschedule | Existing `restockRescheduled` to all subscribers on an actual change; not when the date moves into the past, is removed, or the product is inactive. |
+| Text | Notification type `backInStock` (push preference «stock», opens the product). Title = «product» + «أصبح متاحاً الآن» (words from the approved body). Body ar (owner-approved): «المنتج الذي طلبت تذكيراً به أصبح متاحاً الآن! يمكنك زيارة المتجر للاطلاع عليه.» Kurdish is a **proposal** — `docs/localization/backend-reminder-ckb.md`, app keys in `review-queue.json` (NEEDS_NATIVE_REVIEW). |
+
+Not changed: the dashboard «طلبات التوفر» page lists only stock-0 products, so a reminder on an
+unpriced product that already has stock does not appear there (proposal, not in scope).
+
+## 88.6 Migrations
+
+`097_login_throttle.sql` (new table) and `098_restock_subscription_kind.sql` (column with a
+default). Both have rollback scripts. Numbers start at 097 because dev carries 093–096
+(WhatsApp history + its retirement, STEP 87); Production has no 093–096, and the runner applies by
+file name, so the gap is harmless.

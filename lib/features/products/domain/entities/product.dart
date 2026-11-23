@@ -241,6 +241,16 @@ class Product {
     _ => null,
   };
 
+  /// «ذكرني» (2026-11-20): منتجٌ لم يُعلن سعره وموعد توفره المتوقَّع قادم.
+  ///
+  /// الشرط نفسه في الخادم (`isReminderEligible`) والمتجر — والمنتج فعّالٌ
+  /// ضمناً: الكتالوج لا يعيد الموقوف للزبون. بلا موعدٍ أو بموعدٍ مضى لا زرّ:
+  /// يبقى «السعر لم يُعلن بعد» معطَّلاً كما كان.
+  bool remindMeEligibleAt(DateTime now) =>
+      !priceAnnounced && restockAt != null && restockAt!.isAfter(now);
+
+  bool get remindMeEligible => remindMeEligibleAt(DateTime.now());
+
   factory Product.fromJson(Map<String, dynamic> json) {
     // الحقول الصريحة أولاً؛ `name`/`description` (المحسومان بلغة الطلب) لا
     // يُقرآن إلا من ردٍّ أقدم لا يحمل غيرهما — انظر [BilingualText.fromJson].

@@ -33,9 +33,16 @@ class RestockNotifyButton extends StatefulWidget {
     super.key,
     required this.productId,
     this.onChanged,
+    this.reminder = false,
   });
 
   final String productId;
+
+  /// «ذكرني» (2026-11-20) — منتجٌ لم يُعلن سعره وله موعد قادم. الطلب نفسه
+  /// (`POST /restock-subscriptions`) والخادم يعرف النوع من المنتج؛ الفرق هنا
+  /// نصوصٌ فقط، والاشتراك القائم **قابلٌ للإلغاء دائماً** (لا لوحة موعدٍ
+  /// للعرض فقط: الموعد ظاهرٌ فوق الزرّ في الشاشة نفسها).
+  final bool reminder;
 
   /// يُستدعى بعد كل تغيّر ناجح، ليحدّث المستدعي حالته إن لزم.
   final VoidCallback? onChanged;
@@ -96,7 +103,7 @@ class _RestockNotifyButtonState extends State<RestockNotifyButton> {
     final authenticated = await requireAuthentication(
       context,
       title: context.gNow(GenderedStrings.loginFirst),
-      body: context.strings('loginRequiredForRestock'),
+      body: context.strings(widget.reminder ? 'loginRequiredForReminder' : 'loginRequiredForRestock'),
     );
     if (!authenticated || !mounted) return;
 
@@ -110,9 +117,12 @@ class _RestockNotifyButtonState extends State<RestockNotifyButton> {
       });
       widget.onChanged?.call();
       _snack(
-        result.alreadySubscribed
-            ? context.strings('alreadyOnWaitlist')
-            : context.strings('willNotifyWhenAvailable'),
+        context.strings(switch ((widget.reminder, result.alreadySubscribed)) {
+          (true, true) => 'reminderAlreadySet',
+          (true, false) => 'reminderSet',
+          (false, true) => 'alreadyOnWaitlist',
+          (false, false) => 'willNotifyWhenAvailable',
+        }),
         success: true,
       );
     } catch (error) {
@@ -135,7 +145,7 @@ class _RestockNotifyButtonState extends State<RestockNotifyButton> {
         _restockAt = null;
       });
       widget.onChanged?.call();
-      _snack(context.strings('alertCancelled'), success: true);
+      _snack(context.strings(widget.reminder ? 'reminderCancelled' : 'alertCancelled'), success: true);
     } catch (error) {
       if (!mounted) return;
       _snack(_messageOf(error), success: false);
@@ -176,13 +186,15 @@ class _RestockNotifyButtonState extends State<RestockNotifyButton> {
 
     // مشترك وله موعد: لوحة عرضٍ لا زرّ. لا `onPressed` إطلاقاً — لا معطَّلاً
     // بشرط، بل ودجة لا تقبل الضغط أصلاً.
-    if (_subscribed && scheduled != null) {
+    if (_subscribed && scheduled != null && !widget.reminder) {
       return _ScheduledRestockState(date: scheduled);
     }
 
     return AnimePrimaryButton(
       label: _busy
           ? '...'
+          : widget.reminder
+          ? context.strings(_subscribed ? 'reminderActiveCancel' : 'remindMe')
           : _subscribed
           ? context.strings('waitingCancelAlert')
           : context.g(GenderedStrings.notifyWhenAvailable),

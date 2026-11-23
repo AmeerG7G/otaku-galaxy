@@ -283,6 +283,9 @@ class _Storage implements AuthLocalStorage {
   Future<void> updateUser(String userJson) async => _userJson = userJson;
   @override
   Future<void> logout() async => _token = _userJson = null;
+
+  @override
+  Future<void> replaceToken(String token) => saveSession(token, getUserJson() ?? '');
 }
 
 Map<String, dynamic> _user() => {

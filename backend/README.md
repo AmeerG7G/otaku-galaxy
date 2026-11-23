@@ -11,7 +11,7 @@ Backend Node.js + TypeScript + Express 5 + PostgreSQL لهذا المتجر ال
 | Framework  | Express 5 (async errors تلقائي) |
 | Database   | PostgreSQL 16 — SQL خام عبر `pg` |
 | Validation | Zod 4                          |
-| Auth       | JWT (access 7d) + bcryptjs     |
+| Auth       | JWT — زبون ٩٠ يوماً منزلقة (`POST /api/auth/session/renew`)، مسؤول ٧ أيام ثابتة — + bcryptjs |
 | Accounts   | طلباتٌ تحسمها الإدارة من اللوحة بعد تحقّق واتساب — **لا SMS ولا OTP** |
 | Security   | helmet, cors, express-rate-limit |
 | Tests      | vitest + supertest             |
@@ -96,8 +96,9 @@ backend/
 
 | Method | Path                              | Access |
 | ------ | --------------------------------- | ------ |
-| POST   | `/api/auth/register`              | public — ينشئ طلب تسجيل (202)، لا جلسة |
-| POST   | `/api/auth/login`                 | public — يرفض غير المفعَّل `ACCOUNT_PENDING_APPROVAL` |
+| POST   | `/api/auth/register`              | public — ينشئ طلب تسجيل (202)، لا جلسة. الرقم المفعَّل سلفاً يتلقّى **الإيصال نفسه** بلا كتابة (لا تعداد) |
+| POST   | `/api/auth/login`                 | public — يرفض غير المفعَّل `ACCOUNT_PENDING_APPROVAL`؛ حدٌّ لكل رقم عبر كل العناوين (097): ٥ حرّة ثم انتظار ٣٠ ث يتضاعف حتى ١٥ د → 429 `LOGIN_RATE_LIMITED` + `Retry-After` |
+| POST   | `/api/auth/session/renew`         | customer — تجديد الجلسة المنزلقة (٩٠ يوماً)؛ `{ renewed, token?, expiresAt }`، لا يُعاد التوقيع قبل ١٢ ساعة |
 | POST   | `/api/auth/forgot-password`       | public — ينشئ طلب إعادة تعيين (202)، لا رمز |
 | PATCH  | `/api/auth/me/password`           | customer — تغيير اختياري بكلمة المرور الحالية |
 | GET    | `/api/admin/account-requests`     | admin |

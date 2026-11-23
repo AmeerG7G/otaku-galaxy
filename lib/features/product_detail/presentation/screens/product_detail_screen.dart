@@ -805,7 +805,16 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
               // مكانه إجراءٌ حقيقي — ينتظر ويُعلَم عند العودة.
               // «السعر يُعلن لاحقاً» (084): زرٌّ معطَّل يقول السبب — لا إضافة
               // (الخادم يرفضها أيضاً) ولا «أخبرني عند توفره».
-              if (!product.priceAnnounced)
+              // «ذكرني» (2026-11-20): بلا سعرٍ وبموعدٍ قادم — تذكيرٌ حين يصير
+              // قابلاً للشراء (سعر + مخزون + فعّال). بلا موعد أو بموعدٍ مضى يبقى
+              // الزرّ المعطَّل كما كان.
+              if (!product.priceAnnounced && product.remindMeEligible)
+                RestockNotifyButton(
+                  key: const Key('product_remind_me'),
+                  productId: product.id,
+                  reminder: true,
+                )
+              else if (!product.priceAnnounced)
                 AnimePrimaryButton(
                   label: context.strings('priceNotAnnounced'),
                   onPressed: null,

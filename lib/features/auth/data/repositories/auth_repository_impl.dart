@@ -2,6 +2,7 @@ import '../../../../core/constants/api_endpoints.dart';
 import '../../../../core/network/api_client.dart';
 import '../../domain/entities/account_request.dart';
 import '../../domain/entities/auth_session.dart';
+import '../../domain/entities/session_renewal.dart';
 import '../../domain/entities/user.dart';
 import '../../domain/repositories/auth_repository.dart';
 
@@ -121,5 +122,11 @@ class AuthRepositoryImpl implements AuthRepository {
       token: data['token'] as String,
       user: User.fromJson(data['user'] as Map<String, dynamic>),
     );
+  }
+
+  @override
+  Future<SessionRenewal> renewSession() async {
+    final data = await _api.post(ApiEndpoints.renewSession) as Map<String, dynamic>;
+    return SessionRenewal.fromJson(data);
   }
 }

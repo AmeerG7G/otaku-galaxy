@@ -3,13 +3,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import {
-  api,
-  createAdminUser,
-  purgeTestUsers,
-  registerAndLogin,
-  seedTestCatalog,
-} from './helpers.js';
+import { api, createAdminUser, purgeTestUsers, registerAndLogin, seedTestCatalog, registeredUser } from './helpers.js';
 import { config } from '../src/config/index.js';
 import { db } from '../src/database/pool.js';
 import { birthdayRepo } from '../src/repositories/birthdayRepo.js';
@@ -603,8 +597,10 @@ describe('حرّاس · الحقول التي يملكها الخادم لا ي�
       .post('/api/auth/register')
       .send({ username: 'دخيل', phone, password: 'quiet-river-731', gender: 'male', role: 'admin', isPhoneVerified: true, id: randomUUID() })
       .expect(202);
-    expect(res.body.data.user.role).toBe('customer');
-    expect(res.body.data.user.isPhoneVerified).toBe(false);
+    expect(res.body.data.user).toBeUndefined(); // الإيصال وحده (STEP 88)
+    const account = await registeredUser(phone);
+    expect(account.role).toBe('customer');
+    expect(account.isPhoneVerified).toBe(false);
   });
 
   it('المنتج: rating وreviewCount يتجاهلهما الإنشاء والتعديل', async () => {

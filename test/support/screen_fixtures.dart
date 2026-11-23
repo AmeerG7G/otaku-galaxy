@@ -172,6 +172,20 @@ Product fixtureUnpricedProduct() => Product(
   restockAt: DateTime.utc(2099, 3, 1, 21),
 );
 
+const fixtureUnpricedUndatedId = 'p-unpriced-undated';
+
+/// «السعر يُعلن لاحقاً» بلا موعد — لا «ذكرني» (2026-11-20)، الزرّ المعطَّل وحده.
+Product fixtureUnpricedUndatedProduct() => Product(
+  id: fixtureUnpricedUndatedId,
+  nameAr: 'منتج قادم بلا موعد',
+  descriptionAr: 'وصف المنتج القادم',
+  price: 0,
+  priceAnnounced: false,
+  images: const [],
+  stock: 0,
+  categoryId: 'c1',
+);
+
 /// بيانات طلبٍ جاهزة لشاشة المراجعة.
 OrderData fixtureOrderData() => OrderData(
   governorateId: 'g1',
@@ -290,6 +304,8 @@ class FixtureCatalog implements ProductRepository {
       ? fixtureOutOfStockProduct()
       : id == fixtureUnpricedId
       ? fixtureUnpricedProduct()
+      : id == fixtureUnpricedUndatedId
+      ? fixtureUnpricedUndatedProduct()
       : fixtureProduct(int.tryParse(id.substring(1)) ?? 1);
   @override
   dynamic noSuchMethod(Invocation invocation) => Completer<Object?>().future;
