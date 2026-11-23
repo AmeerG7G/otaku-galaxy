@@ -86,8 +86,6 @@ async function createProduct(overrides: Record<string, unknown> = {}) {
     .send({
       nameAr: `منتج تدقيق ${randomUUID().slice(0, 8)}`,
       descriptionAr: 'وصف تدقيق',
-      nameCkb: 'بەرهەمی پشکنین',
-      descriptionCkb: 'وەسفی پشکنین',
       price: 1000,
       categoryId: seed.categoryId,
       stock: 5,
@@ -516,10 +514,9 @@ describe('CD-7 · أنواع الإشعارات: القاعدة == الخادم 
 // CD-8 · حدّ اسم المنتج عند الحدّ لا عند القاعدة
 // ═══════════════════════════════════════════════════════════════════════
 describe('CD-8 · اسم المنتج: المدقّق يطابق قيد القاعدة (١٢٠ حرفاً)', () => {
-  // الحدّ نفسه للاسمين (066): `products_name_check` للعربي، وقيد `name_ckb` (046) للكردي.
+  // `products_name_check` للعربي — الاسم الوحيد (الكردي متقاعد، 2026-11-23).
   it.each([
     ['nameAr', 'م'],
-    ['nameCkb', 'ێ'],
   ] as const)('%s من ١٢١ حرفاً → 400 VALIDATION_ERROR لا «قيمة غير صالحة لأحد الحقول»', async (field, letter) => {
     const res = await createProduct({ [field]: letter.repeat(121) });
     expect(res.status).toBe(400);
@@ -528,7 +525,6 @@ describe('CD-8 · اسم المنتج: المدقّق يطابق قيد القا
 
   it.each([
     ['nameAr', 'م'],
-    ['nameCkb', 'ێ'],
   ] as const)('%s من ١٢٠ حرفاً يمرّ', async (field, letter) => {
     const res = await createProduct({ [field]: letter.repeat(120) });
     expect(res.status).toBe(201);

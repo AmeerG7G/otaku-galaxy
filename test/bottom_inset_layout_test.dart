@@ -29,7 +29,6 @@ import 'package:get_it/get_it.dart';
 
 import 'package:otaku_galaxy/core/config/app_config.dart';
 import 'package:otaku_galaxy/core/design_system/design_system.dart';
-import 'package:otaku_galaxy/core/l10n/bilingual_text.dart';
 import 'package:otaku_galaxy/core/l10n/locale_scope.dart';
 import 'package:otaku_galaxy/core/router/app_router.dart';
 import 'package:otaku_galaxy/features/account/presentation/screens/account_screen.dart';
@@ -232,7 +231,7 @@ List<Category> _categories(int n) => [
 Review _photo(int i) => Review(
   id: 'r$i',
   productId: 'p$i',
-  productNames: BilingualText(ar: 'منتج $i'),
+  productName: 'منتج $i',
   orderId: 'o$i',
   rating: 5,
   comment: 'رائع',

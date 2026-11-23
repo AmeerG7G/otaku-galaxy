@@ -27,11 +27,17 @@ export default async function CheckoutPage() {
     );
   }
 
-  // The unit prices the customer saw, per product — the API rejects the
-  // submit with PRODUCT_PRICE_CHANGED if any moved in the meantime.
-  const expectedPrices = [...new Map(cart.items.map((line) => [line.productId, line.unitPrice])).entries()].map(
-    ([productId, unitPrice]) => ({ productId, unitPrice }),
-  );
+  // The unit prices the customer saw, per product and design (096: a design may
+  // have its own price) — the API rejects the submit with PRODUCT_PRICE_CHANGED
+  // if any moved in the meantime.
+  const expectedPrices = [
+    ...new Map(
+      cart.items.map((line) => [
+        `${line.productId}:${line.variantId ?? ''}`,
+        { productId: line.productId, variantId: line.variantId ?? null, unitPrice: line.unitPrice },
+      ]),
+    ).values(),
+  ];
 
   return (
     <>

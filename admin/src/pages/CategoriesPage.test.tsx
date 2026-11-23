@@ -33,14 +33,12 @@ function category(overrides: Partial<AdminCategory> = {}): AdminCategory {
   return {
     id: 'c1',
     name: 'الحقائب',
-    nameCkb: null,
     imageUrl: '/uploads/category/old.png',
     sortOrder: 1,
     isActive: true,
     subcategories: Array.from({ length: 8 }, (_, i) => ({
       id: `s${i}`,
       name: `فرعي ${i}`,
-      nameCkb: null,
       sortOrder: i,
       isActive: true,
     })),
@@ -104,54 +102,28 @@ describe('الأقسام الرئيسية — بلا صورة، اسمٌ وعد�
   })
 })
 
-/**
- * [PRODUCT] (المالك، 2026-10-26) الاسم الكردي اختياري: يُكتب أو يُترك أو يُمسح،
- * والعربي لا يُمسّ. الفارغ يُعرض للزبون الكردي بالعربية (الخادم يسقط إليها).
- */
-describe('الاسم الكردي للقسم — اختياري', () => {
+/** [I18N] اسم القسم عربيٌّ وحده (المحتوى الكردي متقاعد، 2026-11-23). */
+describe('اسم القسم — عربيٌّ وحده', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(updateCategory).mockResolvedValue({ message: 'تم' } as never)
     vi.mocked(createCategory).mockResolvedValue({ message: 'تم' } as never)
   })
 
-  async function openEdit(saved: string | null) {
-    vi.mocked(listAdminCategories).mockResolvedValue({ items: [category({ nameCkb: saved })] })
+  it('[CRITICAL] التعديل بلا حقل كردي — والحفظ يرسل الاسم وحده', async () => {
+    vi.mocked(listAdminCategories).mockResolvedValue({ items: [category()] })
     renderPage()
     await screen.findByText('الحقائب')
     const user = userEvent.setup()
     await user.click(screen.getByText('تعديل'))
     const dialog = (await screen.findByText('تعديل القسم: الحقائب')).closest('.ant-modal') as HTMLElement
-    return { user, dialog, input: within(dialog).getByLabelText('اسم القسم بالكردية (اختياري)') }
-  }
-
-  it('بلا ترجمة محفوظة وحقلٌ فارغ: الحفظ لا يرسل nameCkb (لا تغيير)', async () => {
-    const { user, dialog, input } = await openEdit(null)
-    expect(input).toHaveValue('')
+    expect(within(dialog).queryByLabelText('اسم القسم بالكردية (اختياري)')).not.toBeInTheDocument()
     await user.click(within(dialog).getByText('حفظ'))
     await waitFor(() => expect(updateCategory).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(updateCategory).mock.calls[0]![1]).not.toHaveProperty('nameCkb')
+    expect(vi.mocked(updateCategory).mock.calls[0]![1]).toEqual({ name: 'الحقائب' })
   })
 
-  it('إضافة الترجمة لاحقاً تُرسَل — والعربي كما هو', async () => {
-    const { user, dialog, input } = await openEdit(null)
-    await user.click(input)
-    await user.paste('جانتاکان')
-    await user.click(within(dialog).getByText('حفظ'))
-    await waitFor(() => expect(updateCategory).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(updateCategory).mock.calls[0]![1]).toMatchObject({ name: 'الحقائب', nameCkb: 'جانتاکان' })
-  })
-
-  it('[CRITICAL] مسح الترجمة المحفوظة يرسل null — والعربي كما هو', async () => {
-    const { user, dialog, input } = await openEdit('جانتاکان')
-    expect(input).toHaveValue('جانتاکان')
-    await user.clear(input)
-    await user.click(within(dialog).getByText('حفظ'))
-    await waitFor(() => expect(updateCategory).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(updateCategory).mock.calls[0]![1]).toMatchObject({ name: 'الحقائب', nameCkb: null })
-  })
-
-  it('[CRITICAL] إنشاء قسم بلا كردية لا يُحجَب — يُرسَل nameCkb: null', async () => {
+  it('[CRITICAL] إنشاء قسم يرسل الاسم العربي وحده', async () => {
     vi.mocked(listAdminCategories).mockResolvedValue({ items: [category()] })
     renderPage()
     await screen.findByText('الحقائب')
@@ -164,6 +136,6 @@ describe('الاسم الكردي للقسم — اختياري', () => {
     await user.paste('الدفاتر')
     await user.click(within(dialog).getByText('حفظ'))
     await waitFor(() => expect(createCategory).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(createCategory).mock.calls[0]![0]).toMatchObject({ name: 'الدفاتر', nameCkb: null })
+    expect(vi.mocked(createCategory).mock.calls[0]![0]).toEqual({ name: 'الدفاتر' })
   })
 })

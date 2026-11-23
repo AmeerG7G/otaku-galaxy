@@ -129,10 +129,7 @@ class _RateOrderScreenState extends State<RateOrderScreen> {
                                   productId: item.product.id,
                                   // عنوانٌ للعرض وحده (الخادم يأخذ لقطة الاسم
                                   // من الطلب) — بلغة الواجهة لحظة الفتح.
-                                  productName: localizedProductName(
-                                    item.product,
-                                    context.language,
-                                  ),
+                                  productName: item.product.nameAr,
                                 ),
                               ),
                             ),
@@ -212,7 +209,7 @@ class _ProductReviewCard extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      localizedProductName(product, context.language),
+                      product.nameAr,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodyMedium?.copyWith(

@@ -175,20 +175,18 @@ class Order {
   }
 
   /// يحوّل عنصر طلب الخادم
-  /// ({ productId, productNameAr, productNameCkb, imageUrl, optionValue, price,
-  ///    quantity, lineTotal })
+  /// ({ productId, productNameAr, imageUrl, optionValue, price, quantity,
+  ///    lineTotal })
   /// إلى [CartItem] بالنموذج الذي تعرضه الواجهة.
   ///
-  /// الاسم **لقطة** وقت الطلب باللغتين (هجرة ٠٦٦) — تعديل المنتج لاحقاً لا
-  /// يغيّرها، والواجهة تختار منها بلغتها. طلبٌ أقدم من 066 بلا كردية ⇒
-  /// `nameCkb: null` صريحة، لا اسمٌ كرديٌّ حاليّ يُلصق بتاريخٍ مضى.
+  /// الاسم **لقطة** وقت الطلب — تعديل المنتج لاحقاً لا يغيّرها. عربيةٌ في كل
+  /// واجهة (المحتوى التجاري عربيٌّ وحده، 2026-11-23).
   static CartItem _mapItem(Map<String, dynamic> json) {
     final image = resolveMediaUrl(json['imageUrl'] as String?);
     return CartItem(
       product: Product.fromJson({
         'id': json['productId']?.toString() ?? '',
         'nameAr': json['productNameAr'] ?? json['productName'] ?? '',
-        'nameCkb': json['productNameCkb'],
         'price': (json['price'] as num?)?.toDouble() ?? 0,
         'images': image != null && image.isNotEmpty ? [image] : const [],
         'stock': (json['quantity'] as num?)?.toInt() ?? 0,

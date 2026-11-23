@@ -18,21 +18,15 @@ export function toBannerDto(row: BannerRow) {
     id: row.id,
     imageUrl: row.image_url,
     /**
-     * الزوج القديم — لعميلٍ لا يعرف الحقول الصريحة أدناه. هنا هو العمودان
-     * العربيان كما هما (لوحة التحكم عربية)؛ وفي الكتالوج يحسمه
-     * `localizeBanner` بلغة الطلب.
+     * [I18N] نصّ البنر عربيٌّ في كل واجهة (2026-11-23، تقاعد المحتوى الكردي).
+     * `title`/`subtitle` الزوج القديم و`titleAr`/`subtitleAr` الصريحان —
+     * كلاهما العمودان العربيان (`null`/`''` = لا نصّ). `title_ckb`/`subtitle_ckb`
+     * باقيان في القاعدة ولا يُقرآن.
      */
-    title: row.title,
+    title: textOrNull(row.title),
     subtitle: row.subtitle ?? '',
-    /**
-     * [CRITICAL] نصّ البنر بلغتيه صريحاً (067) — `null` = لا نصّ بهذه اللغة.
-     * لوحة التحكم تملأ منها حقول كل لغة، والتطبيق يختار منها بلغة واجهته
-     * **الآن**، فتبديل اللغة يبدّل النصّ بلا جلبٍ ثانٍ.
-     */
     titleAr: textOrNull(row.title),
     subtitleAr: textOrNull(row.subtitle),
-    titleCkb: textOrNull(row.title_ckb),
-    subtitleCkb: textOrNull(row.subtitle_ckb),
     /** أين يظهر في الرئيسية: `hero` اللوحة الكبيرة، `promo` الشريط تحتها. */
     placement: row.placement ?? 'promo',
     destinationType: row.destination_type,
@@ -66,11 +60,9 @@ export const bannerRepo = {
     db: pg.Pool | pg.PoolClient,
     input: {
       imageUrl: string;
-      /** نصّ البنر بلغتيه — كلٌّ اختياري، والغياب/`null` = لا نصّ بتلك اللغة. */
+      /** نصّ البنر العربي — اختياري، والغياب/`null` = لا نصّ. */
       titleAr?: string | null;
       subtitleAr?: string | null;
-      titleCkb?: string | null;
-      subtitleCkb?: string | null;
       placement?: BannerRow['placement'];
       destinationType: BannerRow['destination_type'];
       destinationValue?: string | null;
@@ -79,16 +71,14 @@ export const bannerRepo = {
   ) {
     const { rows } = await db.query<BannerRow>(
       `INSERT INTO banners
-         (image_url, title, subtitle, title_ckb, subtitle_ckb,
+         (image_url, title, subtitle,
           placement, destination_type, destination_value, sort_order)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
       [
         input.imageUrl,
         input.titleAr ?? null,
         // العمود العربي `NOT NULL DEFAULT ''` منذ 030: الفراغ فيه = «لا سطر».
         input.subtitleAr ?? '',
-        input.titleCkb ?? null,
-        input.subtitleCkb ?? null,
         input.placement ?? 'promo',
         input.destinationType,
         input.destinationValue ?? null,
@@ -105,8 +95,6 @@ export const bannerRepo = {
       imageUrl?: string;
       titleAr?: string | null;
       subtitleAr?: string | null;
-      titleCkb?: string | null;
-      subtitleCkb?: string | null;
       placement?: BannerRow['placement'];
       destinationType?: BannerRow['destination_type'];
       destinationValue?: string | null;
@@ -120,8 +108,7 @@ export const bannerRepo = {
       values.push(input.imageUrl);
       sets.push(`image_url = $${values.length}`);
     }
-    // [CRITICAL] كل لغةٍ في عمودها وحده: الحقل الغائب لا يُمسّ، فحفظُ العربية
-    // لا يلمس الكردية ولا العكس. `null` صريحة تمسح نصّ تلك اللغة وحدها.
+    // الحقل الغائب لا يُمسّ، و`null` صريحة تمسح النصّ. أعمدة الكردية لا تُكتب.
     if (input.titleAr !== undefined) {
       values.push(input.titleAr);
       sets.push(`title = $${values.length}`);
@@ -130,14 +117,7 @@ export const bannerRepo = {
       values.push(input.subtitleAr ?? '');
       sets.push(`subtitle = $${values.length}`);
     }
-    if (input.titleCkb !== undefined) {
-      values.push(input.titleCkb);
-      sets.push(`title_ckb = $${values.length}`);
-    }
-    if (input.subtitleCkb !== undefined) {
-      values.push(input.subtitleCkb);
-      sets.push(`subtitle_ckb = $${values.length}`);
-    }
+
     if (input.placement !== undefined) {
       values.push(input.placement);
       sets.push(`placement = $${values.length}`);

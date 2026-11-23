@@ -3,9 +3,8 @@
  *
  * العميلان يرسلان القيم المختارة نصّاً واحداً مجموعاً بـ«، »: التطبيق بترتيب
  * نقر الزبون (`_selectedOptions` خريطةٌ تُملأ بالنقر)، والمتجر بترتيب خيارات
- * المنتج. فالنصّ الصالح قيمةٌ واحدة لكل خيار، **بأي ترتيب**، من قيمه العربية
- * أو الكردية — الواجهة الكردية تعرض `values_ckb` بدل `values` (`localizeOption`)
- * وترسل ما عرضته.
+ * المنتج. فالنصّ الصالح قيمةٌ واحدة لكل خيار، **بأي ترتيب**، من قيمه العربية —
+ * قيم الخيارات محتوى تجاري عربيٌّ في كل واجهة (2026-11-23، تقاعد الكردية).
  *
  * [CRITICAL] لا تقسيم على الفاصل. قيمةٌ مثل «أحمر، أسود» تحوي «، » نفسها،
  * فتقسيمُ النصّ أولاً يراها قيمتين ويرفض اختياراً صحيحاً. بدل ذلك تُستهلك
@@ -39,8 +38,6 @@ export const MAX_OPTION_VALUE_TEXT_LENGTH =
 
 export interface ProductOptionValues {
   values: readonly string[];
-  /** `[]` = لا ترجمة كردية (046). */
-  valuesCkb: readonly string[];
 }
 
 /**
@@ -75,7 +72,7 @@ export function checkOptionValue(
 const MATCH_BUDGET = 20_000;
 
 function matchesAllOptions(text: string, options: readonly ProductOptionValues[]): boolean {
-  const choices = options.map((option) => [...new Set([...option.values, ...option.valuesCkb])]
+  const choices = options.map((option) => [...new Set(option.values)]
     .filter((value) => value.length > 0));
   // التقسيم أولاً: إن أسندت قطعُه إلى الخيارات فالنصّ مجموعُ قيمٍ حقيقية مهما
   // احتوت قيمٌ أخرى الفاصل — والمطابقة الثنائية لا تنفد ميزانيتها حين تتشارك

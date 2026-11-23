@@ -155,6 +155,15 @@ when ordered; NULL in the database reads as `color`). It only names the picker a
 stock, images, cart identity and the gallery rule (§5a) are unchanged. Dashboard: «ماذا تمثّل هذه
 الخيارات للزبون؟» on the variants card.
 
+## 5c. Per-design price and bulk designs (STEP 86, migration 096)
+
+`product_variants.price` — NULL inherits `products.price`, a positive number is that design's own
+price. Responses carry `priceOverride` and the effective `price` per variant. Cart, checkout quote and
+order price each line from the database (`COALESCE(variant.price, product.price)`); the pair offer
+(085) and the previous price apply to inheriting designs only. Admin `variants[].price`: number = set,
+`null` = inherit, absent = unchanged. `expectedPrices[].variantId` scopes a price check to one line.
+Kurdish content fields (`colorNameCkb` etc.) are retired — refused on write, absent on read.
+
 ## 6. Known limits (documented, not silent)
 
 - Restock subscriptions stay product-level: they fire when the product total goes

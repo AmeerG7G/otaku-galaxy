@@ -18,7 +18,6 @@ import '../../../orders/domain/entities/checkout_quote.dart';
 import '../../../orders/domain/entities/order_data.dart';
 import '../../../orders/domain/usecases/fetch_checkout_quote_usecase.dart';
 import '../../../products/domain/entities/governorate.dart';
-import '../../../products/domain/entities/product.dart';
 import '../../../products/domain/usecases/fetch_governorates_usecase.dart';
 import '../../../birthday/data/birthday_storage.dart';
 import '../../../../core/di/injection_container.dart';
@@ -667,7 +666,7 @@ class _OrderDataScreenState extends State<OrderDataScreen> with LocaleRefetch {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              localizedProductName(item.product, context.language),
+                              item.product.nameAr,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: Theme.of(context).textTheme.bodySmall

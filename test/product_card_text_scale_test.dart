@@ -17,7 +17,6 @@ import 'support/render_harness.dart';
 const _product = Product(
   id: 'p',
   nameAr: 'مجسّم لوفي من ون بيس بإصدار خاص محدود',
-  nameCkb: 'پەیکەری لووفی لە وەن پیس بە دەرچوونی تایبەت',
   price: 25000,
   images: [],
   stock: 9,
@@ -55,7 +54,7 @@ Future<RenderParagraph> _name(
     ),
   );
   return tester.renderObject<RenderParagraph>(
-    find.text(localizedProductName(_product, language)),
+    find.text(_product.nameAr),
   );
 }
 

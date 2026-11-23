@@ -12,7 +12,7 @@ import { api, createAdminUser, purgeTestUsers, registerAndLogin, seedTestCatalog
  * العقد:
  *   • منتجٌ بخيارات ⇒ النصّ قيمةٌ واحدة لكل خيار من قيمه، مفصولةً بـ«، »، بأي
  *     ترتيب: التطبيق يجمعها بترتيب نقر الزبون، والمتجر بترتيب الخيارات. القيمة
- *     عربية أو كردية (`values_ckb`) — الواجهة الكردية تعرض الكردية وترسلها.
+ *     عربيةً في كل واجهة (`values_ckb` متقاعد منذ 2026-11-23).
  *   • منتجٌ بلا خيارات ⇒ `null` وحده.
  *   • غير ذلك ⇒ 400 `INVALID_PRODUCT_OPTION` ولا يُكتب شيء.
  *   • قيمةٌ تحوي «، » نفسها تُطابَق كاملةً ولا تُقسَم.
@@ -106,7 +106,7 @@ describe('POST /api/cart — the option must be one of the product\'s real optio
       expect((await storedOptions(c.userId, p)).map((r) => r.option_value)).toEqual(sent);
     });
 
-    it('built from the product API the way each client builds it — Arabic in option order, Kurdish in reverse tap order', async () => {
+    it('built from the product API the way each client builds it — option order on the web, reverse tap order in the Kurdish-UI app (values stay Arabic)', async () => {
       const c = await registerAndLogin();
       const p = await product('from-api', SHIRT);
 
@@ -116,16 +116,24 @@ describe('POST /api/cart — the option must be one of the product\'s real optio
       const web = ar.map((o) => o.values[0]).join('، ');
       expect((await add(c.token, p, web)).status).toBe(200);
 
-      // التطبيق بالكردية: يعرض `values` كما أعادها الخادم (الكردية حيث وُجدت) ويرسل
-      // ما نقره الزبون بترتيب النقر — هنا الخيار الأخير أولاً.
+      // التطبيق بالكردية: القيم عربيةٌ في كل واجهة (2026-11-23)، ويرسل ما نقره
+      // الزبون بترتيب النقر — هنا الخيار الأخير أولاً.
       const ckb = (await api.get(`/api/catalog/products/${p}`).set('Accept-Language', 'ckb').expect(200))
         .body.data.options as { name: string; values: string[] }[];
+      expect(ckb).toEqual(ar.map(({ name, values }) => expect.objectContaining({ name, values })));
       const app = [...ckb].reverse().map((o) => o.values[o.values.length - 1]).join('، ');
-      expect(app).toBe('شینی کاڵ، XL');
+      expect(app).toBe('أزرق فاتح، XL');
       const res = await add(c.token, p, app, 'ckb');
       expect(res.status).toBe(200);
 
       expect((await storedOptions(c.userId, p)).map((r) => r.option_value)).toEqual([web, app]);
+    });
+
+    it('a dormant Kurdish option value (retired 2026-11-23) is no longer a valid choice', async () => {
+      const c = await registerAndLogin();
+      const p = await product('dormant-ckb', SHIRT);
+      const res = await add(c.token, p, 'M، شینی کاڵ', 'ckb');
+      expect(res.status).toBe(400);
     });
 
     it('a product without options takes null — sent or omitted — and both merge into one line', async () => {
@@ -270,8 +278,6 @@ describe('POST /api/cart — the option must be one of the product\'s real optio
       const res = await api.post('/api/admin/products').set(bearer(adminToken)).send({
         nameAr: `${PREFIX} ${label} ${Date.now()}`,
         descriptionAr: 'وصف',
-        nameCkb: `${PREFIX} ${label} ckb`,
-        descriptionCkb: 'وەسف',
         price: 10000,
         categoryId: catalog.categoryId,
         stock: 20,
@@ -381,16 +387,16 @@ describe('POST /api/cart — the option must be one of the product\'s real optio
       expect((await add(c.token, p, shared.slice(0, 8).join('، '))).status).toBe(400);
     });
 
-    it('the heaviest product the dashboard allows — 10 options × 50 Arabic + 50 Kurdish values of 80 characters, one containing «، » — still matches', async () => {
+    it('the heaviest product the dashboard allows — 10 options × 50 values of 80 characters, one containing «، » — still matches', async () => {
       const options = Array.from({ length: 10 }, (_, i) => {
         const values = Array.from({ length: 50 }, (_, j) =>
           i === 0 && j === 0 ? `${'ق'.repeat(37)}، ${'ق'.repeat(41)}` : longValue(`${i}-${j}`));
-        return { name: `خيار ${i + 1}`, values, valuesCkb: values.map((v) => v.replace(/ق/g, 'ک')) };
+        return { name: `خيار ${i + 1}`, values };
       });
       const p = await product('heaviest', options);
       const c = await registerAndLogin();
-      // الكردية بترتيب نقرٍ معكوس، والقيمة التي تحوي الفاصل في آخرها.
-      const sent = options.map((o, i) => o.valuesCkb[i === 0 ? 0 : 49]!).reverse().join('، ');
+      // بترتيب نقرٍ معكوس، والقيمة التي تحوي الفاصل في آخرها.
+      const sent = options.map((o, i) => o.values[i === 0 ? 0 : 49]!).reverse().join('، ');
       expect(sent).toHaveLength(818);
       const res = await add(c.token, p, sent);
       expect(res.status).toBe(200);

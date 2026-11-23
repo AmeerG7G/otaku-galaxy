@@ -253,11 +253,11 @@ describe('Performance / resource audit', () => {
     const perfOrderId = async () =>
       (await db.query<{ id: string }>("SELECT id FROM orders WHERE number = 'perf-3'")).rows[0]!.id;
 
+    // المحتوى عربيٌّ وحده منذ 2026-11-23: البحث بالمستند العربي في كل واجهة.
     it.each([
       ['ar', 'idx_products_search_ar_trgm'],
-      ['ckb', 'idx_products_search_ckb_trgm'],
-    ] as const)('[PERF-4] public search (%s) uses its language trigram index and never trips JIT — for both the page and the count', async (locale, index) => {
-      const statements = await statementsOf(() => productRepo.search(db, 'product-12', 1, 12, locale), /FROM products p/);
+    ] as const)('[PERF-4] public search (%s) uses its language trigram index and never trips JIT — for both the page and the count', async (_locale, index) => {
+      const statements = await statementsOf(() => productRepo.search(db, 'product-12', 1, 12), /FROM products p/);
       expect(statements).toHaveLength(2);
       for (const { text, values } of statements) {
         const plan = await explain(text, values);
@@ -271,8 +271,8 @@ describe('Performance / resource audit', () => {
       }
     });
 
-    it.each(['ar', 'ckb'] as const)('[PERF-4] a one-character search (%s, the validator minimum) still avoids JIT', async (locale) => {
-      const statements = await statementsOf(() => productRepo.search(db, '9', 1, 12, locale), /FROM products p/);
+    it('[PERF-4] a one-character search (the validator minimum) still avoids JIT', async () => {
+      const statements = await statementsOf(() => productRepo.search(db, '9', 1, 12), /FROM products p/);
       for (const { text, values } of statements) {
         expect((await explain(text, values)).jit).toBe(false);
       }

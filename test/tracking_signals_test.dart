@@ -145,9 +145,7 @@ void _unregisterTracking() {
 Product _product() => const Product(
   id: '11111111-1111-4111-8111-111111111111',
   nameAr: 'مجسم لوفي',
-  nameCkb: 'پەیکەری لوفی',
   descriptionAr: 'وصف',
-  descriptionCkb: 'وەسف',
   price: 25000,
   images: [],
   stock: 5,

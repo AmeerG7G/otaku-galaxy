@@ -15,7 +15,7 @@ import { reviewRepo } from '../repositories/reviewsRepo.js';
 import { userRepo } from '../repositories/userRepo.js';
 import { type ReviewRow, type ReviewStatus } from '../types/index.js';
 import { Errors } from '../utils/errors.js';
-import { kurdishOrNull, pickProductName } from '../utils/locale.js';
+import { pickProductName } from '../utils/locale.js';
 import { config } from '../config/index.js';
 
 /**
@@ -185,7 +185,6 @@ export const reviewsService = {
         orderId: input.orderId,
         productId: input.productId,
         productName: item.productNameAr,
-        productNameCkb: item.productNameCkb ?? null,
         rating: input.rating,
         comment: input.comment,
         photoUrls,
@@ -300,12 +299,9 @@ export const reviewsService = {
           type: 'reviewApproved',
           ...(await (async () => {
               const locale = await userRepo.localeOf(client, updated.user_id);
-              // اسم المنتج بلغة صاحب التقييم — من لقطتَي الطلب (066).
+              // القالب بلغة صاحب التقييم، واسم المنتج عربيٌّ من لقطة الطلب.
               return PARAM_TEMPLATES.reviewApproved[locale](
-                pickProductName(
-                  { ar: updated.product_name, ckb: kurdishOrNull(updated.product_name_ckb) },
-                  locale,
-                ),
+                pickProductName({ ar: updated.product_name }),
               );
             })()),
           reviewId: updated.id,

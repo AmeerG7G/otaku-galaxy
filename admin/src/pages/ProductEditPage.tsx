@@ -17,7 +17,6 @@ import ProductForm, { type ProductFormStore, type ProductFormValues } from '../c
 import { useAdminProfile } from '../hooks/useAdminProfile'
 import { getProductForEdit, updateProduct, type ProductForEdit } from '../api/productsApi'
 import { ApiError } from '../api/client'
-import { kurdishPatch } from '../utils/kurdish'
 import { variantErrorHint, variantsChanged, variantsPatch, type VariantFields } from '../components/variantFields'
 import type { ProductVariantDraft } from '../types/products'
 
@@ -156,7 +155,7 @@ function LoadedProductEditor({ id, loaded }: { id: string; loaded: ProductForEdi
       if (error instanceof ApiError && error.code === 'STOCK_CHANGED' && open.current) {
         const rejected = input.payload.stock
         const rejectedVariants = stockMap(
-          (input.payload.variants ?? []).map((variant) => ({ ...variant, colorNameCkb: null, colorHex: null, isActive: true })),
+          (input.payload.variants ?? []).map((variant) => ({ ...variant, colorHex: null, isActive: true, priceOverride: null })),
         )
         void getProductForEdit(id)
           .then((fresh) => {
@@ -209,14 +208,10 @@ function LoadedProductEditor({ id, loaded }: { id: string; loaded: ProductForEdi
     // نافذة تأكيد تبرّر المسح بخللٍ في الخادم زال منذ زمن. الآن لا يُرسَل
     // الحقل أصلاً، فتبقى الخيارات كما هي في القاعدة.
     const payload = {
-      // [CRITICAL] كل لغة في حقليها وحدهما — لا نسخ بين اللغتين. عربيٌّ فارغ
-      // (نصٌّ ناقص في منتجٍ قديم) لا يُرسَل: الغائب لا يُمسّ على الخادم. الكردية
-      // اختيارية (2026-10-26): ما كُتب يُرسَل، وما فُرِّغ وكان مكتوباً يُرسَل
-      // `null` فيُمسح، وما بقي فارغاً لا يُرسَل.
+      // عربيٌّ فارغ (نصٌّ ناقص في منتجٍ قديم) لا يُرسَل: الغائب لا يُمسّ على
+      // الخادم. المحتوى عربيٌّ وحده (الكردي متقاعد، 2026-11-23).
       ...(values.nameAr ? { nameAr: values.nameAr } : {}),
       ...(values.descriptionAr ? { descriptionAr: values.descriptionAr } : {}),
-      ...kurdishPatch('nameCkb', values.nameCkb, draft.nameCkb),
-      ...kurdishPatch('descriptionCkb', values.descriptionCkb, draft.descriptionCkb),
       // `null` = «السعر يُعلن لاحقاً» (084)؛ `pairPrice: null` يزيل العرض المحفوظ.
       price: values.price,
       pairPrice: values.pairPrice ?? null,

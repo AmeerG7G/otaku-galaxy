@@ -86,9 +86,8 @@ void main() {
         textScale: 1.0,
       );
       expect(find.byType(HomeHeroCard), findsOneWidget);
-      final title = language == AppLanguage.arabic
-          ? fixtureHeroBanner.titleAr!
-          : fixtureHeroBanner.titleCkb!;
+      // نصّ البنر عربيٌّ في كل واجهة (2026-11-23).
+      final title = fixtureHeroBanner.titleAr!;
       expect(
         find.descendant(of: find.byType(HomeHeroCard), matching: find.text(title)),
         findsOneWidget,

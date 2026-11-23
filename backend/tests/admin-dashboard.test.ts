@@ -587,10 +587,11 @@ describe('لوحة التحكم — البنرات', () => {
   // قائمة بيضاء مقصودة: كل حقل جديد يُضاف هنا صراحةً، فلا يتسرّب شيء إلى
   // استجابة البنر دون أن يكسر الاختبار. `subtitle` و`placement` أُضيفا مع
   // إدارة بنرات الرئيسية (السطر الثاني، وموضع العرض: بطل أم شريط ترويجي).
-  // والأربعة الصريحة (`titleAr`… `subtitleCkb`) أُضيفت مع نصّ البنر بلغتين (067).
+  // والصريحان (`titleAr`/`subtitleAr`) من 067؛ الكرديان أُزيلا مع تقاعد المحتوى
+  // الكردي (2026-11-23).
   const BANNER_KEYS = [
     'id', 'imageUrl', 'title', 'subtitle', 'placement',
-    'titleAr', 'subtitleAr', 'titleCkb', 'subtitleCkb',
+    'titleAr', 'subtitleAr',
     'destinationType', 'destinationValue', 'sortOrder', 'isActive',
   ].sort();
 
