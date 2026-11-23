@@ -11,7 +11,6 @@ import '../../../../core/router/app_router.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../../auth/presentation/cubit/auth_state.dart';
 import '../../../main_navigation/presentation/screens/main_navigation_screen.dart';
-import '../../../products/domain/entities/product.dart';
 import '../../domain/entities/cart_item.dart';
 import '../cubit/cart_cubit.dart';
 import '../cubit/cart_state.dart';
@@ -360,7 +359,7 @@ class _CartItemCard extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        localizedProductName(item.product, context.language),
+                        item.product.nameAr,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodyMedium?.copyWith(
@@ -457,7 +456,7 @@ class _CartItemCard extends StatelessWidget {
     final confirmed = await showOtakuConfirm(
       context: context,
       title: context.strings('removeProduct'),
-      message: context.strings.p('removeProductConfirm', {'name': lineDisplayName(item, context.language)}),
+      message: context.strings.p('removeProductConfirm', {'name': lineDisplayName(item)}),
       confirmLabel: context.strings('remove'),
       cancelLabel: context.strings('cancel'),
       destructive: true,
@@ -465,7 +464,7 @@ class _CartItemCard extends StatelessWidget {
       messageTranslations: [
         for (final l in AppLanguage.values)
           AppStrings.of(l).p('removeProductConfirm', {
-            'name': lineDisplayName(item, l),
+            'name': lineDisplayName(item),
           }),
       ],
     );

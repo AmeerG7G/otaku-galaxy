@@ -57,48 +57,31 @@ async function findProductInAdminList(id: string): Promise<Product | null> {
   return null
 }
 
-/**
- * محتوى النموذج باللغتين من الحقول **الصريحة** وحدها.
- *
- * [CRITICAL] لا `name`/`description`: في المسار العام هما محسومان بلغة الطلب،
- * ومتصفّحٌ يرسل `ckb` (أو مسؤولٌ تفضيله المحفوظ كردي) كان سيملأ حقل «الاسم
- * بالعربية» بالكردية — فيكتبها الحفظ في العمود العربي. الكردية الناقصة
- * (`null`) تصل حقلاً فارغاً يكمله المسؤول، لا نسخةً من العربية.
- */
-function contentDraft(
-  product: Pick<Product, 'nameAr' | 'descriptionAr' | 'nameCkb' | 'descriptionCkb'>,
-) {
+/** محتوى النموذج من الحقلين **الصريحين** — عربيٌّ وحده (2026-11-23). */
+function contentDraft(product: Pick<Product, 'nameAr' | 'descriptionAr'>) {
   return {
     nameAr: product.nameAr,
     descriptionAr: product.descriptionAr,
-    nameCkb: product.nameCkb ?? '',
-    descriptionCkb: product.descriptionCkb ?? '',
   }
 }
 
-/** الخيار بلغتيه كما حُفظ — يصل النموذجَ ويعود منه كاملاً (انظر `ProductOptionInput`). */
 function optionToDraft(option: ProductOption): ProductOptionInput {
-  return {
-    name: option.name,
-    values: option.values,
-    nameCkb: option.nameCkb ?? null,
-    valuesCkb: option.valuesCkb ?? [],
-  }
+  return { name: option.name, values: option.values }
 }
 
 /**
- * اللون بلغتيه من الحقول **الصريحة** (`colorNameAr`/`colorNameCkb`) — لا
- * `colorName` المحسوم بلغة الطلب، للسبب نفسه في `contentDraft`.
+ * اللون/التصميم من الحقل **الصريح** `colorNameAr`، وسعره الخاص (096) — خادمٌ
+ * أقدم لا يرسل `priceOverride` فيرث.
  */
 export function variantToDraft(variant: ProductVariant): ProductVariantDraft {
   return {
     id: variant.id,
     colorName: variant.colorNameAr ?? variant.colorName,
-    colorNameCkb: variant.colorNameCkb ?? null,
     colorHex: variant.colorHex ?? null,
     imageUrl: variant.imageUrl,
     stock: variant.stock,
     isActive: variant.isActive,
+    priceOverride: variant.priceOverride ?? null,
   }
 }
 

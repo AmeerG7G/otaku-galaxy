@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../../l10n/app_strings.dart';
 
 import '../../../../features/products/domain/entities/product.dart';
 import '../../tokens/app_colors.dart';
@@ -57,7 +56,7 @@ class AnimeProductRow extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  localizedProductName(product, context.language),
+                  product.nameAr,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodyMedium?.copyWith(

@@ -18,15 +18,10 @@ export const PLACEMENT_HINTS: Record<BannerPlacement, string> = {
   promo: 'الشريط الأفقي تحت اللوحة الكبيرة. عدد مفتوح، والترتيب يحدّده «الترتيب».',
 }
 
-/**
- * نصّ البنر بلغتيه (هجرة ٠٦٧) — أربعة حقول مستقلة يكتبها المسؤول بيده، لا
- * ترجمة آلية ولا نسخ بين اللغتين. كلٌّ اختياري: `null` = لا نصّ بهذه اللغة.
- */
+/** نصّ البنر العربي — كلٌّ اختياري: `null` = لا نصّ (الكردي متقاعد، 2026-11-23). */
 export interface BannerContent {
   titleAr: string | null
   subtitleAr: string | null
-  titleCkb: string | null
-  subtitleCkb: string | null
 }
 
 export interface AdminBanner extends BannerContent {

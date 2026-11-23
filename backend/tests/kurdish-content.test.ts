@@ -1,12 +1,13 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { db } from '../src/database/pool.js';
 import { GALAXY_LEVELS, rewardLabelFor } from '../src/domain/galaxyPoints.js';
-import { localizeNamed, localizeOption } from '../src/utils/localize.js';
+import { localizeNamed } from '../src/utils/localize.js';
 import { api, seedTestCatalog } from './helpers.js';
 
 /**
- * المحتوى الذي يراه الزبون يخرج بلغته: الأقسام، الأقسام الفرعية، خيارات
- * المنتج، المحافظات، المناطق، والمستويات.
+ * ما يخرج بلغة الزبون: المحافظات والمناطق والمستويات. والمحتوى التجاري
+ * (الأقسام، الأقسام الفرعية، خيارات المنتج) عربيٌّ في كل واجهة منذ تقاعد
+ * المحتوى الكردي (2026-11-23).
  *
  * [CRITICAL] ما يُقاس هنا هو **الردّ الفعلي** عبر HTTP مع `Accept-Language`،
  * لا دالّة الترجمة وحدها: كانت `localizeNamed` صحيحةً والمستودعات لا تُخرج
@@ -24,7 +25,7 @@ const CATEGORY_CKB = 'جلوبەرگی تاقیکردنەوە';
 const SUB_AR = 'تيشيرتات';
 const SUB_CKB = 'تیشێرت';
 
-describe('[CRITICAL] المحتوى الكردي يصل الزبون', () => {
+describe('[CRITICAL] الكردية للواجهة والتوصيل، والمحتوى التجاري عربي', () => {
   let categoryId: string;
   let productId: string;
 
@@ -50,17 +51,20 @@ describe('[CRITICAL] المحتوى الكردي يصل الزبون', () => {
     );
   });
 
-  describe('الأقسام والأقسام الفرعية', () => {
-    it('[TRIPWIRE] Accept-Language: ckb ← الاسم كردي و`key` عربي ولا nameCkb مسرَّب', async () => {
+  // [I18N] تقاعد المحتوى الكردي (2026-11-23): الأقسام والخيارات محتوى تجاري
+  // عربيٌّ في كل واجهة. البيانات الكردية الخاملة أعلاه (`name_ckb`/`values_ckb`)
+  // موجودة في القاعدة عمداً — والمطلوب ألّا تصل الزبون، وألّا تُمحى.
+  describe('الأقسام والأقسام الفرعية — عربية في الواجهة الكردية', () => {
+    it('[TRIPWIRE] Accept-Language: ckb ← الاسم العربي و`key` عربي ولا nameCkb مسرَّب', async () => {
       const res = await api.get('/api/catalog/categories').set('Accept-Language', 'ckb');
       expect(res.status).toBe(200);
       const items = res.body.data.items as Array<{ name: string; key: string; nameCkb?: unknown; subcategories: Array<{ name: string; nameCkb?: unknown }> }>;
       const cat = items.find((c) => c.key === CATEGORY_AR);
       expect(cat, 'القسم لم يصل أو `key` ليس الاسم العربي').toBeDefined();
-      expect(cat!.name).toBe(CATEGORY_CKB);
+      expect(cat!.name).toBe(CATEGORY_AR);
       expect(cat!.nameCkb).toBeUndefined();
-      const sub = cat!.subcategories.find((s) => s.name === SUB_CKB);
-      expect(sub, 'القسم الفرعي بقي عربياً').toBeDefined();
+      const sub = cat!.subcategories.find((s) => s.name === SUB_AR);
+      expect(sub, 'القسم الفرعي لم يصل عربياً').toBeDefined();
       expect(sub!.nameCkb).toBeUndefined();
     });
 
@@ -71,34 +75,28 @@ describe('[CRITICAL] المحتوى الكردي يصل الزبون', () => {
       expect(cat!.name).toBe(CATEGORY_AR);
     });
 
-    it('الرئيسية تحسم الأقسام باللغة نفسها', async () => {
+    it('الرئيسية تُخرج الأقسام عربيةً في الواجهة الكردية', async () => {
       const res = await api.get('/api/catalog/home').set('Accept-Language', 'ckb-IQ,ckb;q=0.9,ar;q=0.8');
       const cats = res.body.data.categories as Array<{ name: string; key: string }>;
-      expect(cats.find((c) => c.key === CATEGORY_AR)?.name).toBe(CATEGORY_CKB);
+      expect(cats.find((c) => c.key === CATEGORY_AR)?.name).toBe(CATEGORY_AR);
     });
 
-    it('قسمٌ بلا كردية يسقط إلى العربية — نصٌّ لا فراغ', () => {
-      expect(localizeNamed({ name: 'قسم', nameCkb: null }, 'ckb').name).toBe('قسم');
-      expect(localizeNamed({ name: 'قسم', nameCkb: '   ' }, 'ckb').name).toBe('قسم');
+    it('[CRITICAL] الترجمة الخاملة باقية في القاعدة كما هي — التقاعد لا يمحو', async () => {
+      const { rows } = await db.query<{ name_ckb: string }>('SELECT name_ckb FROM categories WHERE id = $1', [categoryId]);
+      expect(rows[0]!.name_ckb).toBe(CATEGORY_CKB);
     });
   });
 
-  describe('خيارات المنتج', () => {
-    it('[CRITICAL] اسم المجموعة وقيمها كردية في تفاصيل المنتج', async () => {
+  describe('خيارات المنتج — عربية في الواجهة الكردية', () => {
+    it('[CRITICAL] اسم المجموعة وقيمها عربية في تفاصيل المنتج بالكردية', async () => {
       const res = await api.get(`/api/catalog/products/${productId}`).set('Accept-Language', 'ckb');
       expect(res.status).toBe(200);
       const options = res.body.data.options as Array<{ name: string; values: string[]; nameCkb?: unknown; valuesCkb?: unknown }>;
       expect(options).toHaveLength(1);
-      expect(options[0]!.name).toBe('ڕەنگ');
-      expect(options[0]!.values).toEqual(['ڕەش', 'سپی']);
+      expect(options[0]!.name).toBe('اللون');
+      expect(options[0]!.values).toEqual(['أسود', 'أبيض']);
       expect(options[0]!.nameCkb).toBeUndefined();
       expect(options[0]!.valuesCkb).toBeUndefined();
-    });
-
-    it('قائمة قيمٍ كردية فارغة تسقط إلى العربية كاملةً — لا خلط', () => {
-      const out = localizeOption({ name: 'المقاس', values: ['S', 'M'], nameCkb: 'قەبارە', valuesCkb: [] }, 'ckb');
-      expect(out.name).toBe('قەبارە');
-      expect(out.values).toEqual(['S', 'M']);
     });
   });
 

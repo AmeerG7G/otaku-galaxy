@@ -2,26 +2,22 @@ import type pg from 'pg';
 import type { CartAdjustment, CartSyncLine } from '../domain/cartSync.js';
 import { pairPricedLineTotals } from '../domain/orderPricing.js';
 import type { CartItemRow } from '../types/index.js';
-import { kurdishOrNull } from '../utils/locale.js';
 
 export interface CartLine {
   id: string;
   productId: string;
   /** اسم المنتج بالعربية — الحقل القديم، باقٍ بمعناه لعملاءٍ أقدم. */
   productName: string;
-  /** الاسم باللغتين صراحةً (066) — التطبيق يختار بلغة واجهته، `null` = ناقص. */
+  /** الاسم العربي صراحةً — المحتوى التجاري عربيٌّ في كل واجهة (2026-11-23). */
   productNameAr: string;
-  productNameCkb: string | null;
   /** صورة اللون لسطرٍ بلون (087)، وإلا أولى صور المنتج. */
   productImage: string | null;
   /**
-   * لون السطر (087) — `null` لمنتجٍ بلا ألوان. الاسم بالعربية في الحقل القديم
-   * كاسم المنتج، واللغتان صريحتان يختار العميل منهما بلغة واجهته.
+   * لون/تصميم السطر (087) — `null` لمنتجٍ بلا خيارات. الاسم بالعربية كاسم المنتج.
    */
   variantId: string | null;
   variantColorName: string | null;
   variantColorNameAr: string | null;
-  variantColorNameCkb: string | null;
   variantColorHex: string | null;
   /** ما يمثّله الخيار (090) — `null` لسطرٍ بلا خيار. */
   variantKind: 'color' | 'design' | 'size' | null;
@@ -30,9 +26,14 @@ export interface CartLine {
   /**
    * `null` فقط في أسطر الإرسال والمعاينة لمنتجٍ أُزيل سعره (084)؛ العربة التي
    * يراها الزبون (`listItems`) لا تعيد سطراً بلا سعر — التطبيق يقرأ الغائب صفراً.
+   *
+   * سعر التصميم (096): سعرُه الخاص إن حُدِّد وإلا سعر المنتج — من القاعدة وحدها.
    */
   unitPrice: number | null;
-  /** سعر قطعتين من المنتج نفسه (085)؛ `null` = لا عرض. */
+  /**
+   * سعر قطعتين من المنتج نفسه (085)؛ `null` = لا عرض. تصميمٌ بسعرٍ خاص (096)
+   * لا عرض له (قرار المالك 2026-11-23) — `null` هنا ولا يُحسب في القطعتين.
+   */
   pairPrice: number | null;
   /**
    * مبلغ السطر بعد عرض القطعتين، محسوباً عبر أسطر المنتج كلها في العربة
@@ -62,13 +63,14 @@ async function ensureCart(db: pg.Pool | pg.PoolClient, userId: string): Promise<
 const LINE_FROM = `
   SELECT ci.id, ci.product_id AS "productId", ci.option_value AS "optionValue",
          ci.quantity, ci.created_at AS "createdAt",
-         p.name AS "productName", p.name_ckb AS "productNameCkb",
+         p.name AS "productName",
          COALESCE(pv.stock, p.stock) AS stock,
-         p.price AS "unitPrice", p.pair_price AS "pairPrice",
+         CASE WHEN p.price IS NULL THEN NULL ELSE COALESCE(pv.price, p.price) END AS "unitPrice",
+         CASE WHEN pv.price IS NULL THEN p.pair_price END AS "pairPrice",
          p.has_delivery_promo AS "hasDeliveryPromo",
          p.delivery_promo_amount AS "deliveryPromoAmount",
          ci.variant_id AS "variantId", pv.color_name AS "variantColorName",
-         pv.color_name_ckb AS "variantColorNameCkb", pv.color_hex AS "variantColorHex",
+         pv.color_hex AS "variantColorHex",
          CASE WHEN ci.variant_id IS NULL THEN NULL ELSE p.variant_kind END AS "variantKind",
          COALESCE(pv.image_url,
            (SELECT pi.url FROM product_images pi
@@ -94,12 +96,10 @@ function mapLine(row: Record<string, unknown>): CartLine {
     productId: row.productId as string,
     productName: row.productName as string,
     productNameAr: row.productName as string,
-    productNameCkb: kurdishOrNull(row.productNameCkb as string | null),
     productImage: (row.productImage as string | null) ?? null,
     variantId: (row.variantId as string | null) ?? null,
     variantColorName: (row.variantColorName as string | null) ?? null,
     variantColorNameAr: (row.variantColorName as string | null) ?? null,
-    variantColorNameCkb: kurdishOrNull(row.variantColorNameCkb as string | null),
     variantColorHex: (row.variantColorHex as string | null) ?? null,
     variantKind: (row.variantKind as CartLine['variantKind']) ?? null,
     optionValue: (row.optionValue as string | null) ?? null,
@@ -198,7 +198,6 @@ export const cartRepo = {
       id: string;
       product_id: string;
       name: string;
-      name_ckb: string | null;
       option_value: string | null;
       quantity: number;
       stock: number;
@@ -206,13 +205,12 @@ export const cartRepo = {
       priced: boolean;
       variant_id: string | null;
       color_name: string | null;
-      color_name_ckb: string | null;
       variant_active: boolean | null;
       has_variants: boolean;
     }>(
-      `SELECT ci.id, ci.product_id, p.name, p.name_ckb, ci.option_value, ci.quantity,
+      `SELECT ci.id, ci.product_id, p.name, ci.option_value, ci.quantity,
               COALESCE(pv.stock, p.stock) AS stock, p.is_active, p.price IS NOT NULL AS priced,
-              ci.variant_id, pv.color_name, pv.color_name_ckb, pv.is_active AS variant_active,
+              ci.variant_id, pv.color_name, pv.is_active AS variant_active,
               EXISTS (SELECT 1 FROM product_variants x WHERE x.product_id = p.id) AS has_variants
          FROM cart_items ci
          JOIN products p ON p.id = ci.product_id
@@ -225,7 +223,6 @@ export const cartRepo = {
       id: row.id,
       productId: row.product_id,
       productName: row.name,
-      productNameCkb: kurdishOrNull(row.name_ckb),
       optionValue: row.option_value,
       quantity: Number(row.quantity),
       stock: Number(row.stock),
@@ -233,7 +230,6 @@ export const cartRepo = {
       priced: row.priced,
       variantId: row.variant_id,
       variantColorName: row.color_name,
-      variantColorNameCkb: kurdishOrNull(row.color_name_ckb),
       // سطرٌ بلونٍ موقوف، أو بلا لون لمنتجٍ صار بألوان: لا يُشترى كما هو.
       variantSellable: row.variant_id !== null ? row.variant_active === true : !row.has_variants,
     }));

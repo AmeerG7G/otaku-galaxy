@@ -30,8 +30,8 @@ class AnimeProductCard extends StatelessWidget {
   });
 
   /// [CRITICAL] `Product` لا `dynamic`: كان `product.name as String` يمرّ
-  /// المُحلِّل فلا يكشف حقلاً أُزيل إلا وقت التشغيل. الاسم بلغة الواجهة من
-  /// [localizedProductName] وحدها.
+  /// المُحلِّل فلا يكشف حقلاً أُزيل إلا وقت التشغيل. الاسم [Product.nameAr]
+  /// — عربيٌّ في كل لغة واجهة.
   final Product product;
   final VoidCallback? onTap;
   final VoidCallback? onFavoriteToggle;
@@ -150,7 +150,7 @@ class AnimeProductCard extends StatelessWidget {
                             ),
                       ),
                       child: Text(
-                        localizedProductName(product, context.language),
+                        product.nameAr,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: nameStyle,

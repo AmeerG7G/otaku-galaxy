@@ -30,9 +30,7 @@ import 'support/render_harness.dart';
 Product _product({double? pairPrice = 7000}) => Product(
   id: 'p1',
   nameAr: 'مجسم لوفي',
-  nameCkb: 'پەیکەری لوفی',
   descriptionAr: 'وصف',
-  descriptionCkb: 'وەسف',
   price: 4000,
   pairPrice: pairPrice,
   images: const [],

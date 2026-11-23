@@ -1,6 +1,5 @@
-import '../../../../core/l10n/bilingual_text.dart';
+import '../../../../core/l10n/content_text.dart';
 import '../../../../core/network/media_url.dart';
-import '../../../settings/presentation/cubit/locale_cubit.dart';
 import 'product_variant.dart';
 
 export 'product_variant.dart';
@@ -38,11 +37,9 @@ class Product {
   const Product({
     required this.id,
     required this.nameAr,
-    this.nameCkb,
     required this.price,
     this.priceAnnounced = true,
     this.descriptionAr = '',
-    this.descriptionCkb,
     required this.images,
     this.categoryId,
     this.categoryName,
@@ -68,24 +65,17 @@ class Product {
 
   final String id;
 
-  // ═══ المحتوى بلغتين (هجرة ٠٦٦) ═══
+  // ═══ المحتوى ═══
   //
-  // [CRITICAL] لا `name` ولا `description` واحداً: الخادم يرسل الأربعة
-  // صريحة، والتطبيق يختار بلغة واجهته **الآن** ([localizedProductName]) —
-  // فالمنتج المحفوظ في السلة أو المفضلة أو قائمةٍ مفتوحة يتبدّل مع تبديل
-  // اللغة بلا جلبٍ ثانٍ، ويُعرف نقص كرديته بدل أن يُعرض العربي على أنه كردي.
+  // [I18N] اسم المنتج ووصفه محتوى تجاري **عربيٌّ في كل لغة واجهة**
+  // (2026-11-23، تقاعد المحتوى الكردي — انظر [ContentText]). الواجهة الكردية
+  // تترجم نصوصها هي، لا اسم المنتج.
 
-  /// اسم المنتج بالعربية — حاضرٌ دائماً.
+  /// اسم المنتج — حاضرٌ دائماً.
   final String nameAr;
 
-  /// اسم المنتج بالكردية؛ `null` = ناقص (منتج قديم). لا فراغ أبداً.
-  final String? nameCkb;
-
-  /// وصف المنتج بالعربية — قد يكون فارغاً لمنتجٍ قديم أو لسطر سلة/طلب.
+  /// وصف المنتج — قد يكون فارغاً لمنتجٍ قديم أو لسطر سلة/طلب.
   final String descriptionAr;
-
-  /// وصف المنتج بالكردية؛ `null` = ناقص.
-  final String? descriptionCkb;
 
   /// [price] صالحٌ للعرض والشراء؟ `false` = «السعر يُعلن لاحقاً» (084).
   ///
@@ -185,16 +175,6 @@ class Product {
   /// الإشعار يقع حين يصير المخزون موجباً فعلاً (`restockService`).
   final DateTime? restockAt;
 
-  /// الاسم بلغتيه — ما تختار منه [localizedProductName].
-  BilingualText get names => BilingualText(ar: nameAr, ckb: nameCkb);
-
-  /// الوصف بلغتيه — ما تختار منه [localizedProductDescription].
-  BilingualText get descriptions =>
-      BilingualText(ar: descriptionAr, ckb: descriptionCkb);
-
-  /// هل ينقص المنتجَ اسمٌ أو وصفٌ كردي؟ — نفس حكم الخادم (`kurdishMissing`).
-  bool get kurdishMissing => nameCkb == null || descriptionCkb == null;
-
   /// هل يملك المنتج خصماً حقيقياً مدعوماً ببيانات الخادم؟
   bool get hasDiscount =>
       previousPrice != null &&
@@ -252,29 +232,20 @@ class Product {
   bool get remindMeEligible => remindMeEligibleAt(DateTime.now());
 
   factory Product.fromJson(Map<String, dynamic> json) {
-    // الحقول الصريحة أولاً؛ `name`/`description` (المحسومان بلغة الطلب) لا
-    // يُقرآن إلا من ردٍّ أقدم لا يحمل غيرهما — انظر [BilingualText.fromJson].
-    final names = BilingualText.fromJson(
-      json,
-      arKey: 'nameAr',
-      ckbKey: 'nameCkb',
-      legacyKey: 'name',
-    );
-    final descriptions = BilingualText.fromJson(
+    // الحقل الصريح أولاً؛ `name`/`description` لردٍّ أقدم لا يحمل غيرهما.
+    final name = ContentText.fromJson(json, arKey: 'nameAr', legacyKey: 'name');
+    final description = ContentText.fromJson(
       json,
       arKey: 'descriptionAr',
-      ckbKey: 'descriptionCkb',
       legacyKey: 'description',
     );
     return Product(
       id: json['id']?.toString() ?? '',
-      nameAr: names.ar,
-      nameCkb: names.ckb,
+      nameAr: name.ar,
       // `null` = لم يُعلن بعد (084). الصفر النائب لا يُعرض — انظر [priceAnnounced].
       price: (json['price'] as num?)?.toDouble() ?? 0,
       priceAnnounced: !json.containsKey('price') || json['price'] != null,
-      descriptionAr: descriptions.ar,
-      descriptionCkb: descriptions.ckb,
+      descriptionAr: description.ar,
       images: resolveMediaUrls(json['images'] as List?),
       categoryId: json['categoryId']?.toString(),
       categoryName: json['categoryName'] as String?,
@@ -316,11 +287,9 @@ class Product {
     return Product(
       id: id,
       nameAr: nameAr,
-      nameCkb: nameCkb,
       price: price,
       priceAnnounced: priceAnnounced,
       descriptionAr: descriptionAr,
-      descriptionCkb: descriptionCkb,
       images: images,
       categoryId: categoryId,
       categoryName: categoryName,
@@ -345,18 +314,6 @@ class Product {
     );
   }
 }
-
-/// [CRITICAL] اسم المنتج بلغة الواجهة — **الآلية الوحيدة** لتسمية منتج.
-///
-/// كل شاشة (البطاقة، التفاصيل، البحث، السلة، المفضلة، الطلبات، التقييم)
-/// تمرّ من هنا بلغة `context.language` — لغة التطبيق المختارة لا لغة الجهاز.
-/// الكردية الناقصة تسقط إلى العربية، ويُعرف ذلك بـ[BilingualText.isFallbackIn].
-String localizedProductName(Product product, AppLanguage language) =>
-    product.names.of(language);
-
-/// وصف المنتج بلغة الواجهة — نظير [localizedProductName].
-String localizedProductDescription(Product product, AppLanguage language) =>
-    product.descriptions.of(language);
 
 class ProductOption {
   const ProductOption({required this.name, required this.values});

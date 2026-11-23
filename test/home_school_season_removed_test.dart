@@ -213,8 +213,8 @@ void main() {
 
     test('بنرٌ بلا عنوان يأخذ شارة «عرض» لا نصّ البطاقة المحذوفة', () {
       const banner = model.Banner(id: 'x', placement: 'promo');
-      expect(banner.titleIn(AppLanguage.arabic), isNull);
-      expect(banner.titleIn(AppLanguage.kurdish), isNull);
+      expect(banner.title, isNull);
+      expect(banner.title, isNull);
       expect(AppStrings.arabic('promoBadge'), 'عرض');
     });
   });

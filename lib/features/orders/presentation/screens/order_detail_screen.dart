@@ -14,7 +14,6 @@ import '../../../birthday/presentation/birthday_prompt.dart';
 import '../../../points/presentation/cubit/points_cubit.dart';
 import '../../../../core/errors/app_exception.dart';
 import '../../../../core/utils/formatters.dart';
-import '../../../products/domain/entities/product.dart';
 import '../../domain/entities/order.dart';
 import '../../domain/repositories/order_repository.dart';
 import '../../domain/usecases/fetch_order_details_usecase.dart';
@@ -601,7 +600,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> with LocaleRefetc
                         children: [
                           Text(
                             // لقطة الطلب باللغتين — تُعرض بلغة الواجهة الآن.
-                            localizedProductName(item.product, context.language),
+                            item.product.nameAr,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: Theme.of(context).textTheme.bodyMedium

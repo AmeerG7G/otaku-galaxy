@@ -25,7 +25,6 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:otaku_galaxy/core/design_system/design_system.dart';
 import 'package:otaku_galaxy/core/l10n/app_strings.dart';
-import 'package:otaku_galaxy/core/l10n/bilingual_text.dart';
 import 'package:otaku_galaxy/core/l10n/locale_scope.dart';
 import 'package:otaku_galaxy/core/network/media_url.dart';
 import 'package:otaku_galaxy/features/auth/presentation/cubit/auth_cubit.dart';
@@ -285,7 +284,7 @@ Future<void> _withRecordedImages(
 
 ProductVariant _variant(String id, String? image, {int sort = 0}) => ProductVariant(
   id: id,
-  names: BilingualText(ar: id),
+  name: id,
   imageUrl: image,
   stock: 1,
   sortOrder: sort,

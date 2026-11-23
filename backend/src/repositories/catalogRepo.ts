@@ -5,7 +5,6 @@ import type {
   ProductRow,
   ProductSort,
 } from '../types/index.js';
-import { kurdishOrNull, type AppLocale } from '../utils/locale.js';
 
 /**
  * خريطة الترتيب: مفاتيح مغلقة ← جمل ORDER BY ثابتة.
@@ -54,25 +53,16 @@ export function mapProduct(
   // [CRITICAL] `toNumber` لا `Number`: `Number(null)` صفرٌ، أي منتجٌ مجاني.
   const price = toNumber(row.price);
   const previousPrice = toNumber(row.previous_price);
-  const nameCkb = kurdishOrNull(row.name_ckb);
-  const descriptionCkb = kurdishOrNull(row.description_ckb);
   return {
     id: row.id,
-    // [I18N] محتوى المنتج بأربعة حقولٍ صريحة (066) — مصدرها هنا وحده.
-    // `name`/`description` عربيان هنا؛ طبقة الخدمة (`localizeProduct`) تحسمهما
-    // بلغة الزبون وتُبقي الأربعة. لوحة التحكم تقرأ الأربعة كما هي.
+    // [I18N] محتوى المنتج عربيٌّ وحده (2026-11-23، تقاعد المحتوى الكردي): لغة
+    // الواجهة لا تغيّر اسم المنتج ولا وصفه. أعمدة `*_ckb` باقية في القاعدة
+    // ببياناتها ولا تُقرأ ولا تُكتب. `nameAr`/`descriptionAr` يبقيان للعملاء
+    // واللوحة القائمة؛ `name`/`description` مساويان لهما دائماً.
     name: row.name,
     description: row.description,
     nameAr: row.name,
     descriptionAr: row.description,
-    /** `null` = ناقص (منتج قديم) — لا يُختلق ولا يُملأ بالعربية. */
-    nameCkb,
-    descriptionCkb,
-    /**
-     * هل ينقص المنتجَ اسمٌ أو وصفٌ كردي؟ حكمٌ واحد على الخادم: شارة «الكردية
-     * ناقصة» في اللوحة، وملاحظة التطبيق حين يعرض العربية مكان الكردية.
-     */
-    kurdishMissing: nameCkb === null || descriptionCkb === null,
     /** `null` = لم يُعلن بعد (084) — العربة والطلب يرفضانه (`PRODUCT_NOT_PRICED`). */
     price,
     /**
@@ -106,9 +96,10 @@ export function mapProduct(
      * ألوان المنتج (087) بترتيب العرض — `[]` = منتجٌ بلا ألوان يبقى على مخزونه.
      * الموقوف يخرج بـ`isActive: false` (للوحة والطلبات القديمة)، والعميل يخفيه؛
      * الخادم يرفضه في العربة مهما أرسل العميل. `colorName` عربيٌّ هنا وتحسمه
-     * طبقة الخدمة بلغة الزبون (`localizeProduct`) كاسم المنتج.
+     * عربيٌّ دائماً كاسم المنتج. `price` لكل تصميم هو سعره الفعلي (096):
+     * سعرُه الخاص إن حُدِّد وإلا سعر المنتج.
      */
-    variants: mapVariants(row.variants),
+    variants: mapVariants(row.variants, price),
     // ما تمثّله الخيارات (090) — الغائب (صفٌّ أقدم من العمود) لون كما كان.
     variantKind: row.variant_kind ?? 'color',
     createdAt: row.created_at,
@@ -120,28 +111,39 @@ export interface ProductVariant {
   id: string;
   colorName: string;
   colorNameAr: string;
-  /** `null` = لا ترجمة كردية — يُعرض العربي مكانها. */
-  colorNameCkb: string | null;
   /** `#RRGGBB` أو `null`. */
   colorHex: string | null;
   imageUrl: string;
   stock: number;
   isActive: boolean;
   sortOrder: number;
+  /** السعر الخاص (096) — `null` = يرث سعر المنتج. */
+  priceOverride: number | null;
+  /** السعر الفعلي: الخاص وإلا سعر المنتج (`null` لمنتجٍ «قريباً» بلا سعر). */
+  price: number | null;
 }
 
-function mapVariants(raw: unknown): ProductVariant[] {
+/** سعر تصميمٍ كما يُباع: سعره الخاص وإلا سعر المنتج (096). */
+export function effectiveVariantPrice(
+  productPrice: number | null,
+  priceOverride: number | null,
+): number | null {
+  return productPrice === null ? null : (priceOverride ?? productPrice);
+}
+
+function mapVariants(raw: unknown, productPrice: number | null): ProductVariant[] {
   if (!Array.isArray(raw)) return [];
   return raw.map((v: Record<string, unknown>) => ({
     id: v.id as string,
     colorName: v.colorName as string,
     colorNameAr: v.colorName as string,
-    colorNameCkb: kurdishOrNull(v.colorNameCkb as string | null),
     colorHex: (v.colorHex as string | null) ?? null,
     imageUrl: v.imageUrl as string,
     stock: Number(v.stock),
     isActive: v.isActive === true,
     sortOrder: Number(v.sortOrder),
+    priceOverride: toNumber(v.price as string | number | null),
+    price: effectiveVariantPrice(productPrice, toNumber(v.price as string | number | null)),
   }));
 }
 
@@ -166,12 +168,12 @@ export const PRODUCT_RELATION_COLUMNS = (prefix: string) => `
            (SELECT json_agg(json_build_object(
                      'id', pv.id,
                      'colorName', pv.color_name,
-                     'colorNameCkb', pv.color_name_ckb,
                      'colorHex', pv.color_hex,
                      'imageUrl', pv.image_url,
                      'stock', pv.stock,
                      'isActive', pv.is_active,
-                     'sortOrder', pv.sort_order)
+                     'sortOrder', pv.sort_order,
+                     'price', pv.price)
                    ORDER BY pv.sort_order, pv.created_at, pv.id)
             FROM product_variants pv WHERE pv.product_id = ${prefix}.id),
            '[]'::json
@@ -184,26 +186,16 @@ ${PRODUCT_RELATION_COLUMNS(prefix)}
   FROM products ${prefix}`;
 
 /**
- * مستند البحث لكل لغة (066) — جملٌ ثابتة من خريطةٍ مغلقة، لا نصٌّ من العميل.
+ * مستند البحث (066) — جملةٌ ثابتة لا نصٌّ من العميل. المحتوى عربيٌّ وحده
+ * (2026-11-23)، فالمستند العربي هو ما تعرضه كل واجهة.
  *
- * التعبير حرفياً هو تعبير الفهرس (`idx_products_search_{ar,ckb}_trgm`)؛ أي
- * اختلافٍ فيه — ترتيب الوسائط، عمودٌ آخر — يُسقط الفهرس فيُمسح الكتالوج.
+ * التعبير حرفياً هو تعبير الفهرس (`idx_products_search_ar_trgm`)؛ أي اختلافٍ
+ * فيه — ترتيب الوسائط، عمودٌ آخر — يُسقط الفهرس فيُمسح الكتالوج.
  */
-const SEARCH_DOCUMENT: Record<AppLocale, (alias: string) => string> = {
-  ar: (a) => `product_search_text_ar(${a}.name, ${a}.description)`,
-  ckb: (a) =>
-    `product_search_text_ckb(${a}.name, ${a}.description, ${a}.name_ckb, ${a}.description_ckb)`,
-};
+const searchDocument = (a: string) => `product_search_text_ar(${a}.name, ${a}.description)`;
 
-/**
- * الاسم كما تعرضه الواجهة بلغةٍ ما — للمنتج والقسم والقسم الفرعي معاً (لكلٍّ
- * منها `name` عربي و`name_ckb`). الكردي الناقص يسقط إلى العربي، بقاعدة
- * `pickLocalized` نفسها (الفراغ غيابٌ).
- */
-const DISPLAYED_NAME: Record<AppLocale, (alias: string) => string> = {
-  ar: (a) => `${a}.name`,
-  ckb: (a) => `COALESCE(NULLIF(btrim(${a}.name_ckb), ''), ${a}.name)`,
-};
+/** الاسم المعروض — للمنتج والقسم والقسم الفرعي: العربي في كل واجهة. */
+const displayedName = (a: string) => `${a}.name`;
 
 /**
  * يهرّب محارف أنماط `LIKE` حتى يُبحث عنها حرفياً.
@@ -224,13 +216,13 @@ export const productRepo = {
     return rows[0] ? mapProduct(rows[0]) : null;
   },
 
-  /** قيم خيارات المنتج باللغتين — ما يُطابَق به خيار سطر العربة (`cartService.addItem`). */
+  /** قيم خيارات المنتج (عربية) — ما يُطابَق به خيار سطر العربة (`cartService.addItem`). */
   async findOptionValues(db: pg.Pool | pg.PoolClient, id: string) {
-    const { rows } = await db.query<{ values: string[]; values_ckb: string[] }>(
-      'SELECT values, values_ckb FROM product_options WHERE product_id = $1',
+    const { rows } = await db.query<{ values: string[] }>(
+      'SELECT values FROM product_options WHERE product_id = $1',
       [id],
     );
-    return rows.map((row) => ({ values: row.values, valuesCkb: row.values_ckb }));
+    return rows.map((row) => ({ values: row.values }));
   },
 
   /**
@@ -264,11 +256,6 @@ export const productRepo = {
       includeInactive?: boolean;
       /** منتجاتٌ بلا سعرٍ معلن (084) — للوحة ولمن يطلبها صراحةً. انظر [pricedOnly]. */
       includeUnpriced?: boolean;
-      /**
-       * منتجاتٌ ينقصها اسمٌ أو وصفٌ كردي — للوحة التحكم («أكمل الكردية»).
-       * الشرط هو شرط الفهرس الجزئي `idx_products_missing_ckb` حرفياً (066).
-       */
-      missingKurdish?: boolean;
       sort?: ProductSort;
     },
   ): Promise<Paginated<ReturnType<typeof mapProduct>>> {
@@ -278,14 +265,8 @@ export const productRepo = {
     if (!options.includeUnpriced) conditions.push(pricedOnly('p'));
     if (options.query && options.query.trim() !== '') {
       values.push(`%${escapeLike(options.query.trim())}%`);
-      // بحث اللوحة: المسؤول يعرف المنتج باسمه العربي أو الكردي — الاثنان
-      // اسمان للمنتج نفسه عنده، لا لغة واجهةٍ يُختار لها.
-      conditions.push(
-        `(p.name ILIKE $${values.length} ESCAPE '\\' OR p.name_ckb ILIKE $${values.length} ESCAPE '\\')`,
-      );
-    }
-    if (options.missingKurdish === true) {
-      conditions.push('(p.name_ckb IS NULL OR p.description_ckb IS NULL)');
+      // بحث اللوحة بالاسم العربي — اسم المنتج الوحيد (2026-11-23).
+      conditions.push(`p.name ILIKE $${values.length} ESCAPE '\\'`);
     }
     if (options.categoryId) {
       values.push(options.categoryId);
@@ -370,9 +351,7 @@ ${PRODUCT_RELATION_COLUMNS('p')},
                 (SELECT json_agg(json_build_object(
                           'id', po.id,
                           'name', po.name,
-                          'nameCkb', po.name_ckb,
-                          'values', po.values,
-                          'valuesCkb', po.values_ckb)
+                          'values', po.values)
                         -- ctid لا id عند التعادل: خيارات ما قبل clock_timestamp()
                         -- أُدرجت في معاملةٍ واحدة فتتشارك created_at، وid عشوائي
                         -- كان سيخلط ترتيبها؛ ctid ترتيبُها الفعلي كما عُرضت دائماً.
@@ -392,9 +371,7 @@ ${PRODUCT_RELATION_COLUMNS('p')},
       options: (row.options as {
         id: string;
         name: string;
-        nameCkb: string | null;
         values: string[];
-        valuesCkb: string[];
       }[]) ?? [],
     };
   },
@@ -426,15 +403,12 @@ ${PRODUCT_RELATION_COLUMNS('p')},
     query: string,
     page: number,
     limit: number,
-    locale: AppLocale,
     includeUnpriced = false,
   ): Promise<Paginated<ReturnType<typeof mapProduct>>> {
     // النمط يُبنى في القاعدة (`search_like_pattern`): يُطوى نصّ الزبون بالدالة
     // نفسها التي طُوي بها المخزَّن، ثم تُهرَّب `%`/`_`/`\` — حرفياً لا أنماطاً،
     // والهروب مُعلَن بـ`ESCAPE '\'` لا موروثاً من إعداد الخادم.
     const pattern = `search_like_pattern($1)`;
-    const document = SEARCH_DOCUMENT[locale];
-    const displayedName = DISPLAYED_NAME[locale];
     // [PERF] المعرّفات المطابِقة تُجمع أولاً في مصفوفةٍ واحدة (`UNION` لكل
     // مصدر) ثم يُقارَن بها المعرّف بفهرس المفتاح — لا `EXISTS` مرتبطاً بكل صف
     // ولا `OR` بين مصادر مختلفة. الشرط المرتبط داخل `OR` كان يمنع فهرس
@@ -450,7 +424,7 @@ ${PRODUCT_RELATION_COLUMNS('p')},
     const matches = `p.is_active = TRUE AND ${pricedOnly('p', includeUnpriced)} AND p.id = ANY (ARRAY(
            SELECT pn.id FROM products pn
             WHERE pn.is_active = TRUE
-              AND ${document('pn')} LIKE ${pattern} ESCAPE '\\'
+              AND ${searchDocument('pn')} LIKE ${pattern} ESCAPE '\\'
            UNION
            SELECT pf.product_id
              FROM product_franchises pf
@@ -505,7 +479,7 @@ export const categoryRepo = {
                   json_build_object(
                     'id', s.id,
                     'name', s.name,
-                    'nameCkb', s.name_ckb,
+
                     'sortOrder', s.sort_order,
                     'isActive', s.is_active
                   )
@@ -522,14 +496,13 @@ export const categoryRepo = {
     return rows.map((row) => ({
       id: row.id,
       name: row.name,
-      nameCkb: (row as { name_ckb?: string | null }).name_ckb ?? null,
+
       imageUrl: row.image_url,
       sortOrder: row.sort_order,
       isActive: row.is_active,
       subcategories: row.subcategories as {
         id: string;
         name: string;
-        nameCkb: string | null;
         sortOrder: number;
         isActive: boolean;
       }[],
@@ -538,14 +511,14 @@ export const categoryRepo = {
 
   async create(
     db: pg.Pool | pg.PoolClient,
-    input: { name: string; nameCkb?: string | null; imageUrl?: string | null; sortOrder?: number },
+    input: { name: string; imageUrl?: string | null; sortOrder?: number },
   ): Promise<CategoryRow> {
     const { rows } = await db.query<CategoryRow>(
       // بلا ترتيبٍ صريح يُلحق بآخر القائمة — الترتيب يُغيَّر بالسحب لا برقمٍ يُكتب.
-      `INSERT INTO categories (name, name_ckb, image_url, sort_order)
-       VALUES ($1, $2, $3, COALESCE($4, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM categories)))
+      `INSERT INTO categories (name, image_url, sort_order)
+       VALUES ($1, $2, COALESCE($3, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM categories)))
        RETURNING *`,
-      [input.name, input.nameCkb ?? null, input.imageUrl ?? null, input.sortOrder ?? null],
+      [input.name, input.imageUrl ?? null, input.sortOrder ?? null],
     );
     return rows[0]!;
   },
@@ -553,7 +526,7 @@ export const categoryRepo = {
   async update(
     db: pg.Pool | pg.PoolClient,
     id: string,
-    input: { name?: string; nameCkb?: string | null; imageUrl?: string | null; sortOrder?: number; isActive?: boolean },
+    input: { name?: string; imageUrl?: string | null; sortOrder?: number; isActive?: boolean },
   ): Promise<CategoryRow | null> {
     const sets: string[] = [];
     const values: unknown[] = [id];
@@ -561,11 +534,7 @@ export const categoryRepo = {
       values.push(input.name);
       sets.push(`name = $${values.length}`);
     }
-    // الكردي مستقلّ عن العربي: الغائب لا يُمسّ، و`null` يمسحه (2026-10-26).
-    if (input.nameCkb !== undefined) {
-      values.push(input.nameCkb);
-      sets.push(`name_ckb = $${values.length}`);
-    }
+
     if (input.imageUrl !== undefined) {
       values.push(input.imageUrl);
       sets.push(`image_url = $${values.length}`);
@@ -616,14 +585,14 @@ export const categoryRepo = {
 export const subcategoryRepo = {
   async create(
     db: pg.Pool | pg.PoolClient,
-    input: { categoryId: string; name: string; nameCkb?: string | null; sortOrder?: number },
+    input: { categoryId: string; name: string; sortOrder?: number },
   ) {
-    const { rows } = await db.query<{ id: string; name: string; nameCkb: string | null }>(
-      `INSERT INTO subcategories (category_id, name, name_ckb, sort_order)
-       VALUES ($1, $2, $3, COALESCE($4, (SELECT COALESCE(MAX(sort_order), 0) + 1
-                                           FROM subcategories WHERE category_id = $1)))
-       RETURNING id, name, name_ckb AS "nameCkb"`,
-      [input.categoryId, input.name, input.nameCkb ?? null, input.sortOrder ?? null],
+    const { rows } = await db.query<{ id: string; name: string }>(
+      `INSERT INTO subcategories (category_id, name, sort_order)
+       VALUES ($1, $2, COALESCE($3, (SELECT COALESCE(MAX(sort_order), 0) + 1
+                                       FROM subcategories WHERE category_id = $1)))
+       RETURNING id, name`,
+      [input.categoryId, input.name, input.sortOrder ?? null],
     );
     return rows[0]!;
   },
@@ -633,7 +602,6 @@ export const subcategoryRepo = {
       id: string;
       category_id: string;
       name: string;
-      name_ckb: string | null;
       sort_order: number;
       is_active: boolean;
     }>('SELECT * FROM subcategories WHERE id = $1', [id]);
@@ -643,7 +611,7 @@ export const subcategoryRepo = {
       id: row.id,
       categoryId: row.category_id,
       name: row.name,
-      nameCkb: row.name_ckb,
+
       sortOrder: row.sort_order,
       isActive: row.is_active,
     };
@@ -652,17 +620,13 @@ export const subcategoryRepo = {
   async update(
     db: pg.Pool | pg.PoolClient,
     id: string,
-    input: { name?: string; nameCkb?: string | null; sortOrder?: number; isActive?: boolean },
+    input: { name?: string; sortOrder?: number; isActive?: boolean },
   ) {
     const sets: string[] = [];
     const values: unknown[] = [id];
     if (input.name !== undefined) {
       values.push(input.name);
       sets.push(`name = $${values.length}`);
-    }
-    if (input.nameCkb !== undefined) {
-      values.push(input.nameCkb);
-      sets.push(`name_ckb = $${values.length}`);
     }
     if (input.sortOrder !== undefined) {
       values.push(input.sortOrder);

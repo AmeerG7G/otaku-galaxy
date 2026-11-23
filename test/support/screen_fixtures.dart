@@ -18,7 +18,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:otaku_galaxy/core/config/app_config.dart';
 import 'package:otaku_galaxy/core/design_system/design_system.dart';
-import 'package:otaku_galaxy/core/l10n/bilingual_text.dart';
 import 'package:otaku_galaxy/core/l10n/locale_scope.dart';
 import 'package:otaku_galaxy/core/router/app_router.dart';
 import 'package:otaku_galaxy/features/auth/presentation/cubit/auth_cubit.dart';
@@ -134,8 +133,6 @@ Product fixtureProduct(int i) => Product(
   id: 'p$i',
   nameAr: 'منتج $i',
   descriptionAr: 'وصف المنتج $i',
-  nameCkb: 'بەرهەمی $i',
-  descriptionCkb: 'وەسفی بەرهەمی $i',
   price: 5000 + i * 250,
   images: const [],
   stock: 9,
@@ -149,8 +146,6 @@ Product fixtureOutOfStockProduct() => Product(
   id: fixtureOutOfStockId,
   nameAr: 'منتج نافد',
   descriptionAr: 'وصف المنتج النافد',
-  nameCkb: 'بەرهەمی تەواوبوو',
-  descriptionCkb: 'وەسفی بەرهەمی تەواوبوو',
   price: 6000,
   images: const [],
   stock: 0,
@@ -224,7 +219,7 @@ List<Category> fixtureCategories(int n) => [
 Review fixturePhoto(int i) => Review(
   id: 'r$i',
   productId: 'p$i',
-  productNames: BilingualText(ar: 'منتج $i'),
+  productName: 'منتج $i',
   orderId: 'o$i',
   rating: 5,
   comment: 'رائع',
@@ -259,8 +254,6 @@ const fixtureHeroBanner = model.Banner(
   imageUrl: 'https://fixture.test/uploads/banner/hero.png',
   titleAr: 'موسم جديد من\nعالم الأنمي',
   subtitleAr: 'تشكيلة جديدة',
-  titleCkb: 'وەرزێکی نوێ لە\nجیهانی ئەنیمە',
-  subtitleCkb: 'کۆکراوەیەکی نوێ',
   placement: 'hero',
 );
 

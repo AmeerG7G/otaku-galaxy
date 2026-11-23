@@ -117,17 +117,16 @@ export function kurdishOrNull(kurdish: string | null | undefined): string | null
 }
 
 /**
- * اسم منتجٍ بلغتيه — لقطةً كان أو محتوىً حيّاً — لنصٍّ يُولَّد لمستلمٍ بلغته
- * (إشعار التوفر، إشعار اعتماد التقييم). `ckb` قد تغيب: يُسقط إلى العربية بـ
- * [pickLocalized] كأي نصٍّ آخر.
+ * اسم منتجٍ — لقطةً كان أو محتوىً حيّاً — لنصٍّ يُولَّد لمستلمٍ بلغته (إشعار
+ * التوفر، إشعار اعتماد التقييم). قالب الإشعار يُترجم؛ اسم المنتج عربيٌّ في كل
+ * لغة (المحتوى التجاري عربيٌّ وحده، 2026-11-23).
  */
 export interface ProductNames {
   ar: string;
-  ckb: string | null;
 }
 
-export function pickProductName(names: ProductNames, locale: AppLocale): string {
-  return pickLocalized(names.ar, names.ckb, locale);
+export function pickProductName(names: ProductNames): string {
+  return names.ar;
 }
 
 /**

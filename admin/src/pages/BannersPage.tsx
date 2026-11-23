@@ -16,7 +16,6 @@ import {
   Switch,
   Table,
   Tag,
-  Typography,
 } from 'antd'
 import {
   EditOutlined,
@@ -60,20 +59,15 @@ const DESTINATION_LABELS: Record<BannerDestinationType, string> = {
 interface BannerFormValues {
   imageUrl: string
   placement: BannerPlacement
-  /**
-   * نصّ البنر بلغتيه (هجرة ٠٦٧) — أربعة حقول مستقلة يكتبها المسؤول بيده، لا
-   * ترجمة آلية ولا نسخ بين اللغتين. كلٌّ اختياري كما كان النصّ قبل الفصل.
-   */
+  /** نصّ البنر العربي — اختياري (المحتوى الكردي متقاعد، 2026-11-23). */
   titleAr?: string
   subtitleAr?: string
-  titleCkb?: string
-  subtitleCkb?: string
   destinationType: BannerDestinationType
   destinationValue?: string
   sortOrder?: number
 }
 
-const CONTENT_FIELDS = ['titleAr', 'subtitleAr', 'titleCkb', 'subtitleCkb'] as const
+const CONTENT_FIELDS = ['titleAr', 'subtitleAr'] as const
 
 /** نصٌّ مقصوص أو `null` — الفراغ «لا نصّ بهذه اللغة»، كما يحفظه الخادم. */
 function cleanText(value: string | null | undefined): string | null {
@@ -85,15 +79,12 @@ function contentOf(values: Partial<Record<keyof BannerContent, string | null>>):
   return {
     titleAr: cleanText(values.titleAr),
     subtitleAr: cleanText(values.subtitleAr),
-    titleCkb: cleanText(values.titleCkb),
-    subtitleCkb: cleanText(values.subtitleCkb),
   }
 }
 
 /**
- * [CRITICAL] التعديل يرسل من النصوص الأربعة ما تغيّر وحده. الحقل الغائب لا
- * يُمسّ على الخادم، فحفظ العربية لا يعيد كتابة الكردية ولا العكس — ولو عدّلها
- * مسؤولٌ آخر بين فتح النموذج وحفظه.
+ * [CRITICAL] التعديل يرسل من النصّين ما تغيّر وحده. الحقل الغائب لا يُمسّ على
+ * الخادم — ولو عدّله مسؤولٌ آخر بين فتح النموذج وحفظه.
  */
 function changedContent(
   values: BannerFormValues,
@@ -108,22 +99,11 @@ function changedContent(
   return changed
 }
 
-/** حدود كل حقل نصّ — حدود النموذج قبل الفصل، لكل لغة. */
-function textRules(kind: 'title' | 'subtitle', language: string) {
+/** حدود كل حقل نصّ. */
+function textRules(kind: 'title' | 'subtitle') {
   return kind === 'title'
-    ? [{ max: 100, message: `العنوان ب${language} يجب ألا يتجاوز 100 حرف` }]
-    : [{ max: 160, message: `السطر الثاني ب${language} يجب ألا يتجاوز 160 حرفاً` }]
-}
-
-/** لغةٌ ناقصة: للحقل نصٌّ باللغة الأخرى ولا نصّ له بهذه. */
-function missingLanguage(banner: AdminBanner): string | null {
-  if ((banner.titleAr && !banner.titleCkb) || (banner.subtitleAr && !banner.subtitleCkb)) {
-    return 'الكردية ناقصة'
-  }
-  if ((banner.titleCkb && !banner.titleAr) || (banner.subtitleCkb && !banner.subtitleAr)) {
-    return 'العربية ناقصة'
-  }
-  return null
+    ? [{ max: 100, message: 'العنوان يجب ألا يتجاوز 100 حرف' }]
+    : [{ max: 160, message: 'السطر الثاني يجب ألا يتجاوز 160 حرفاً' }]
 }
 
 export default function BannersPage() {
@@ -233,20 +213,7 @@ export default function BannersPage() {
     {
       title: 'العنوان',
       key: 'title',
-      render: (_: unknown, banner: AdminBanner) => {
-        const missing = missingLanguage(banner)
-        return (
-          <Space direction="vertical" size={2}>
-            <span lang="ar">{banner.titleAr ?? '—'}</span>
-            {banner.titleCkb && (
-              <Typography.Text type="secondary" lang="ckb">
-                {banner.titleCkb}
-              </Typography.Text>
-            )}
-            {missing && <Tag color="orange">{missing}</Tag>}
-          </Space>
-        )
-      },
+      render: (_: unknown, banner: AdminBanner) => <span lang="ar">{banner.titleAr ?? '—'}</span>,
     },
     {
       // الموضع أول ما يحتاج المسؤول معرفته: بنر في «الشريط الترويجي» لا
@@ -416,11 +383,8 @@ export default function BannersPage() {
           <BannerForm
             initialValues={{
               imageUrl: editor.banner.imageUrl,
-              // كل لغةٍ في حقليها كما حفظها الخادم — لا احتياط يملأ لغةً من أخرى.
               titleAr: editor.banner.titleAr ?? undefined,
               subtitleAr: editor.banner.subtitleAr ?? undefined,
-              titleCkb: editor.banner.titleCkb ?? undefined,
-              subtitleCkb: editor.banner.subtitleCkb ?? undefined,
               placement: editor.banner.placement,
               destinationType: editor.banner.destinationType,
               destinationValue: editor.banner.destinationValue ?? undefined,
@@ -532,38 +496,19 @@ function BannerForm({
       <SectionHeader title="محتوى البنر" />
       <Card
         size="small"
-        title="العربية"
         data-testid="banner-content-ar"
-        style={{ marginBottom: 12 }}
+        style={{ marginBottom: 24 }}
       >
-        <Form.Item name="titleAr" label="العنوان بالعربية" rules={textRules('title', 'العربية')}>
+        <Form.Item name="titleAr" label="العنوان" rules={textRules('title')}>
           <Input lang="ar" dir="rtl" placeholder="موسم جديد من عالم الأنمي" />
         </Form.Item>
         <Form.Item
           name="subtitleAr"
-          label="السطر الثاني بالعربية"
-          rules={textRules('subtitle', 'العربية')}
+          label="السطر الثاني"
+          rules={textRules('subtitle')}
           style={{ marginBottom: 0 }}
         >
           <Input lang="ar" dir="rtl" placeholder="تشكيلة جديدة" />
-        </Form.Item>
-      </Card>
-      <Card
-        size="small"
-        title="الكردية"
-        data-testid="banner-content-ckb"
-        style={{ marginBottom: 24 }}
-      >
-        <Form.Item name="titleCkb" label="العنوان بالكردية" rules={textRules('title', 'الكردية')}>
-          <Input lang="ckb" dir="rtl" />
-        </Form.Item>
-        <Form.Item
-          name="subtitleCkb"
-          label="السطر الثاني بالكردية"
-          rules={textRules('subtitle', 'الكردية')}
-          style={{ marginBottom: 0 }}
-        >
-          <Input lang="ckb" dir="rtl" />
         </Form.Item>
       </Card>
       <Form.Item

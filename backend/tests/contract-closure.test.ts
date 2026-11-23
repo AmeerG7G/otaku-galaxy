@@ -788,12 +788,9 @@ describe('Pre-staging contract closure (STEP 57)', () => {
       const loaded = (await api.get(`/api/catalog/products/${item}`).expect(200)).body.data;
       // ما تبنيه `ProductEditPage.handleSubmit` من النموذج المحمَّل.
       const form = {
-        // المحتوى بلغتيه صريحاً (066) — كما يبنيه النموذج من `nameAr`… لا من
-        // `name` المحسوم بلغة الطلب.
+        // المحتوى العربي صريحاً — كما يبنيه النموذج من `nameAr`.
         nameAr: loaded.nameAr,
         descriptionAr: loaded.descriptionAr,
-        ...(loaded.nameCkb !== null ? { nameCkb: loaded.nameCkb } : {}),
-        ...(loaded.descriptionCkb !== null ? { descriptionCkb: loaded.descriptionCkb } : {}),
         price: loaded.price,
         categoryId: loaded.categoryId,
         subcategoryId: loaded.subcategoryId ?? null,

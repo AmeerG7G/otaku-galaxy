@@ -9,7 +9,6 @@ import {
 import { formatExpectedRestockDate } from '../src/services/restockService.js';
 import { mapProduct } from '../src/repositories/catalogRepo.js';
 import { APP_LOCALES } from '../src/utils/locale.js';
-import { localizeProduct } from '../src/utils/localize.js';
 import { api, createAdminUser, registerAndLogin, seedTestCatalog } from './helpers.js';
 
 /**
@@ -89,88 +88,66 @@ describe('تفضيل لغة المستخدم', () => {
   });
 });
 
-describe('ردّ الكتالوج يتبع لغة القارئ', () => {
-  it('الزبون العربي يقرأ العربية', async () => {
+/**
+ * [I18N] لغة القارئ تحكم **الواجهة** (رسائل الخطأ، الإشعارات، المحافظات) لا
+ * المحتوى التجاري: اسم المنتج ووصفه عربيان في كل لغة منذ تقاعد المحتوى الكردي
+ * (2026-11-23) — والترجمة الخاملة في `name_ckb` لا تصل أحداً. حسمُ اللغة نفسه
+ * (العمود، الترويسة، أسبقيتها) يُقاس برسالة خطأٍ مترجمة.
+ */
+const MISSING_ID = '00000000-0000-4000-8000-000000000000';
+const NOT_FOUND = { ar: 'المنتج غير موجود', ckb: 'بەرهەمەکە نەدۆزرایەوە' };
+
+describe('ردّ الكتالوج: المحتوى عربي، والواجهة بلغة القارئ', () => {
+  it('[CRITICAL] المنتج عربيٌّ للزبون العربي والكردي — الكردية الخاملة لا تصل', async () => {
     const { token } = await registerAndLogin();
-    const res = await api
-      .get(`/api/catalog/products/${productId}`)
-      .set('Authorization', `Bearer ${token}`);
-    expect(res.status).toBe(200);
-    expect(res.body.data.name).toBe('منتج مترجَم');
-    expect(res.body.data.description).toBe('وصف عربي');
+    const ar = await api.get(`/api/catalog/products/${productId}`).set('Authorization', `Bearer ${token}`);
+    expect(ar.status).toBe(200);
+    expect(ar.body.data).toMatchObject({ name: 'منتج مترجَم', description: 'وصف عربي', nameAr: 'منتج مترجَم', descriptionAr: 'وصف عربي' });
+
+    await api.patch('/api/auth/me').set('Authorization', `Bearer ${token}`).send({ preferredLanguage: 'ckb' });
+    const ckb = await api.get(`/api/catalog/products/${productId}`).set('Authorization', `Bearer ${token}`);
+    expect(ckb.body.data).toMatchObject({ name: 'منتج مترجَم', description: 'وصف عربي' });
+    for (const key of ['nameCkb', 'descriptionCkb', 'kurdishMissing']) {
+      expect(ckb.body.data).not.toHaveProperty(key);
+    }
+    const header = await api.get(`/api/catalog/products/${productId}`).set('Accept-Language', 'ckb-IQ,ckb;q=0.9,ar;q=0.8');
+    expect(header.body.data.name).toBe('منتج مترجَم');
   });
 
-  it('[CRITICAL] الزبون الكردي يقرأ الكردية', async () => {
+  it('[CRITICAL] الزبون الكردي يقرأ الواجهة بالكردية (العمود)', async () => {
     const { token } = await registerAndLogin();
-    await api
-      .patch('/api/auth/me')
-      .set('Authorization', `Bearer ${token}`)
-      .send({ preferredLanguage: 'ckb' });
-
-    const res = await api
-      .get(`/api/catalog/products/${productId}`)
-      .set('Authorization', `Bearer ${token}`);
-    expect(res.body.data.name).toBe('بەرهەمی وەرگێڕدراو');
-    expect(res.body.data.description).toBe('وەسفی کوردی');
+    await api.patch('/api/auth/me').set('Authorization', `Bearer ${token}`).send({ preferredLanguage: 'ckb' });
+    const res = await api.get(`/api/catalog/products/${MISSING_ID}`).set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(404);
+    expect(res.body.message).toBe(NOT_FOUND.ckb);
   });
 
   it('[CRITICAL] الترويسة الصريحة تسبق العمود للمسجَّل — لا سباق مع المزامنة', async () => {
-    // العمود عربي (لم تصل المزامنة بعد أو فشلت)، والواجهة كردية الآن.
     const { token } = await registerAndLogin();
     const res = await api
-      .get(`/api/catalog/products/${productId}`)
+      .get(`/api/catalog/products/${MISSING_ID}`)
       .set('Authorization', `Bearer ${token}`)
       .set('Accept-Language', 'ckb');
-    expect(res.body.data.name).toBe('بەرهەمی وەرگێڕدراو');
+    expect(res.body.message).toBe(NOT_FOUND.ckb);
 
-    // والعكس: عمود كردي وواجهة عربية الآن → عربية.
-    await api
-      .patch('/api/auth/me')
-      .set('Authorization', `Bearer ${token}`)
-      .send({ preferredLanguage: 'ckb' });
+    await api.patch('/api/auth/me').set('Authorization', `Bearer ${token}`).send({ preferredLanguage: 'ckb' });
     const back = await api
-      .get(`/api/catalog/products/${productId}`)
+      .get(`/api/catalog/products/${MISSING_ID}`)
       .set('Authorization', `Bearer ${token}`)
       .set('Accept-Language', 'ar');
-    expect(back.body.data.name).toBe('منتج مترجَم');
+    expect(back.body.message).toBe(NOT_FOUND.ar);
 
     // ترويسة بلغة غير مدعومة لا تُلغي العمود.
     const unsupported = await api
-      .get(`/api/catalog/products/${productId}`)
+      .get(`/api/catalog/products/${MISSING_ID}`)
       .set('Authorization', `Bearer ${token}`)
       .set('Accept-Language', 'en-US,en;q=0.9');
-    expect(unsupported.body.data.name).toBe('بەرهەمی وەرگێڕدراو');
+    expect(unsupported.body.message).toBe(NOT_FOUND.ckb);
   });
 
   it('الزائر بلا مصادقة يتبع ترويسة Accept-Language', async () => {
-    const res = await api
-      .get(`/api/catalog/products/${productId}`)
-      .set('Accept-Language', 'ckb-IQ,ckb;q=0.9,ar;q=0.8');
-    expect(res.body.data.name).toBe('بەرهەمی وەرگێڕدراو');
-  });
-
-  /**
-   * العقد تغيّر عمداً في 066: محتوى المنتج يخرج بلغتيه صريحاً (`nameAr`…
-   * `descriptionCkb`) لأن التطبيق يعيد الاختيار من البيانات التي عنده حين
-   * يبدّل الزبون اللغة. `name`/`description` يبقيان محسومَين بلغة الطلب
-   * لعميلٍ أقدم — وقيمتهما هي اختيار الحقول الصريحة نفسها، لا نصٌّ ثالث.
-   * بقية المحتوى (الأقسام، الخيارات، المحافظات) لغةٌ واحدة محسومة كما كان.
-   */
-  it('المنتج يحمل لغتيه صريحتين، و`name` هو اختيارها بلغة الطلب', async () => {
-    const res = await api.get(`/api/catalog/products/${productId}`).set('Accept-Language', 'ar');
-    expect(res.body.data).toMatchObject({
-      name: 'منتج مترجَم',
-      description: 'وصف عربي',
-      nameAr: 'منتج مترجَم',
-      descriptionAr: 'وصف عربي',
-      nameCkb: 'بەرهەمی وەرگێڕدراو',
-      descriptionCkb: 'وەسفی کوردی',
-      kurdishMissing: false,
-    });
-    const ckb = await api.get(`/api/catalog/products/${productId}`).set('Accept-Language', 'ckb');
-    expect(ckb.body.data.name).toBe(ckb.body.data.nameCkb);
-    expect(ckb.body.data.description).toBe(ckb.body.data.descriptionCkb);
-    expect(ckb.body.data.nameAr).toBe('منتج مترجَم');
+    const res = await api.get(`/api/catalog/products/${MISSING_ID}`).set('Accept-Language', 'ckb-IQ,ckb;q=0.9,ar;q=0.8');
+    expect(res.body.message).toBe(NOT_FOUND.ckb);
   });
 });
 
@@ -244,34 +221,18 @@ describe('[CRITICAL] الاحتياط لا يُخرج فراغاً أبداً', 
     expect(res.body.data.name).not.toBe('');
   });
 
-  /**
-   * طبقتان: القاعدة لا تقبل كرديةً فارغة أصلاً (066 — «ناقص» صورته NULL
-   * وحدها)، وطبقة القراءة ما زالت تعامل الفراغ معاملة الغياب لو وصلها من أي
-   * مصدر — فلا يخرج للزبون وصفٌ فارغ على أنه «الكردية».
-   */
-  it('الكردية الفارغة تُعامَل معاملة الغائبة — والقاعدة لا تقبلها أصلاً', async () => {
-    await expect(
-      db.query(
-        `INSERT INTO products (name, description, price, category_id, stock, is_offer, is_selected,
-                               description_ckb)
-         VALUES ('منتج بفراغ', 'وصف عربي', 5000, $1, 3, FALSE, FALSE, '   ')`,
-        [categoryId],
-      ),
-    ).rejects.toMatchObject({ code: '23514' });
-
+  it('[CRITICAL] المُحوِّل لا يُخرج أي حقلٍ كردي — ولو كانت الأعمدة مملوءة', () => {
     const mapped = mapProduct({
       id: 'x',
-      name: 'منتج بفراغ',
+      name: 'منتج',
       description: 'وصف عربي',
       name_ckb: 'بەرهەم',
-      description_ckb: '   ',
+      description_ckb: 'وەسف',
       price: 5000,
       stock: 3,
     } as never);
-    expect(mapped.descriptionCkb).toBeNull();
-    expect(mapped.kurdishMissing).toBe(true);
-    expect(localizeProduct(mapped, 'ckb').description).toBe('وصف عربي');
-    expect(localizeProduct(mapped, 'ckb').name).toBe('بەرهەم');
+    expect(mapped).toMatchObject({ name: 'منتج', description: 'وصف عربي', nameAr: 'منتج', descriptionAr: 'وصف عربي' });
+    expect(Object.keys(mapped).filter((key) => /ckb|kurdish/i.test(key))).toEqual([]);
   });
 });
 

@@ -58,8 +58,6 @@ const _bilingualHero = model.Banner(
   imageUrl: _img,
   titleAr: 'موسم جديد من\nعالم الأنمي',
   subtitleAr: 'تشكيلة جديدة',
-  titleCkb: 'وەرزێکی نوێ لە\nجیهانی ئەنیمە',
-  subtitleCkb: 'کۆکراوەیەکی نوێ',
   placement: 'hero',
 );
 
@@ -256,7 +254,6 @@ void main() {
                 id: 'hero',
                 imageUrl: _img,
                 titleAr: 'اكتشف، اجمع، واستمتع!',
-                titleCkb: 'بدۆزەرەوە، کۆبکەرەوە و چێژ وەربگرە!',
                 placement: 'hero',
               ),
               textScale: scale,

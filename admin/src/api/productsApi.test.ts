@@ -26,21 +26,18 @@ import { getProductForEdit } from './productsApi'
  *
  * المسار العام يحسم `name`/`description` بلغة الطلب. حتى مع ترويسة `ar`
  * الثابتة في العميل، لا يجوز أن تعتمد صحّة الحقل العربي على ترويسة: المسودّة
- * تُبنى من `nameAr`/`descriptionAr`/`nameCkb`/`descriptionCkb` وحدها.
+ * تُبنى من `nameAr`/`descriptionAr` وحدهما (الكردي متقاعد، 2026-11-23).
  */
-describe('getProductForEdit — المحتوى بلغتين', () => {
+describe('getProductForEdit — المحتوى العربي', () => {
   beforeEach(() => vi.clearAllMocks())
 
   const publicProduct = {
     id: 'p1',
-    // محسومٌ كردياً (كأن الطلب خرج بلغة كردية) — يجب ألّا يُقرأ.
+    // حقلٌ قديم بقيمةٍ غير العربية — يجب ألّا يُقرأ.
     name: 'جانتای ناروتۆ',
     description: 'وەسفی کوردی',
     nameAr: 'حقيبة ناروتو',
     descriptionAr: 'وصف عربي',
-    nameCkb: 'جانتای ناروتۆ',
-    descriptionCkb: 'وەسفی کوردی',
-    kurdishMissing: false,
     price: 1000,
     stock: 1,
     images: [],
@@ -59,46 +56,25 @@ describe('getProductForEdit — المحتوى بلغتين', () => {
     franchiseIds: [],
   }
 
-  it('العربية من `nameAr` والكردية من `nameCkb` — مهما حُسم `name`', async () => {
+  it('العربية من `nameAr` — مهما حمل `name`، ولا حقل كردي في المسودّة', async () => {
     vi.mocked(client.get).mockResolvedValue({ data: { success: true, data: publicProduct } })
     const { draft } = await getProductForEdit('p1')
-    expect(draft).toMatchObject({
-      nameAr: 'حقيبة ناروتو',
-      descriptionAr: 'وصف عربي',
-      nameCkb: 'جانتای ناروتۆ',
-      descriptionCkb: 'وەسفی کوردی',
-    })
-  })
-
-  it('الكردية الناقصة (`null`) تصل حقلاً فارغاً — لا نسخةً من العربية', async () => {
-    vi.mocked(client.get).mockResolvedValue({
-      data: {
-        success: true,
-        data: { ...publicProduct, name: 'حقيبة ناروتو', nameCkb: null, descriptionCkb: null, kurdishMissing: true },
-      },
-    })
-    const { draft } = await getProductForEdit('p1')
-    expect(draft.nameCkb).toBe('')
-    expect(draft.descriptionCkb).toBe('')
-    expect(draft.nameAr).toBe('حقيبة ناروتو')
+    expect(draft).toMatchObject({ nameAr: 'حقيبة ناروتو', descriptionAr: 'وصف عربي' })
+    expect(Object.keys(draft).filter((key) => /ckb/i.test(key))).toEqual([])
   })
 })
 
 /**
- * [CRITICAL] صفحة التعديل تقرأ مسار الإدارة: خيارات المنتج بترجمتها الكردية
- * كما حُفظت، والموقوف أيضاً. كانت تقرأ المسار العام بالعربية فلا ترى
- * الترجمة، وكل حفظٍ بعدها كان يمحوها.
+ * [CRITICAL] صفحة التعديل تقرأ مسار الإدارة: خيارات المنتج كما حُفظت، والموقوف
+ * أيضاً (المسار العام يعيد الموقوف 404).
  */
-describe('getProductForEdit — الخيارات بلغتيها من مسار الإدارة', () => {
+describe('getProductForEdit — الخيارات من مسار الإدارة', () => {
   beforeEach(() => vi.clearAllMocks())
 
   const adminProduct = {
     id: 'p1',
     nameAr: 'تيشيرت',
     descriptionAr: 'وصف',
-    nameCkb: 'تیشێرت',
-    descriptionCkb: 'وەسف',
-    kurdishMissing: false,
     price: 1000,
     stock: 4,
     images: [],
@@ -117,20 +93,20 @@ describe('getProductForEdit — الخيارات بلغتيها من مسار ا
     franchiseIds: [],
     restockAt: null,
     options: [
-      { id: 'o1', name: 'اللون', nameCkb: 'ڕەنگ', values: ['أسود', 'أبيض'], valuesCkb: ['ڕەش', 'سپی'] },
-      { id: 'o2', name: 'المقاس', nameCkb: null, values: ['S'], valuesCkb: [] },
+      { id: 'o1', name: 'اللون', values: ['أسود', 'أبيض'] },
+      { id: 'o2', name: 'المقاس', values: ['S'] },
     ],
   }
 
-  it('reads /admin/products/:id and keeps each option\'s Kurdish name and values — inactive products included', async () => {
+  it('reads /admin/products/:id and keeps each option\'s name and values — inactive products included', async () => {
     vi.mocked(client.get).mockResolvedValue({ data: { success: true, data: adminProduct } })
     const { draft, optionsLoaded } = await getProductForEdit('p1')
     expect(client.get).toHaveBeenCalledWith('/admin/products/p1')
     expect(optionsLoaded).toBe(true)
     expect(draft.isActive).toBe(false)
     expect(draft.options).toEqual([
-      { name: 'اللون', nameCkb: 'ڕەنگ', values: ['أسود', 'أبيض'], valuesCkb: ['ڕەش', 'سپی'] },
-      { name: 'المقاس', nameCkb: null, values: ['S'], valuesCkb: [] },
+      { name: 'اللون', values: ['أسود', 'أبيض'] },
+      { name: 'المقاس', values: ['S'] },
     ])
   })
 

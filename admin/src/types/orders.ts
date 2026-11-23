@@ -31,7 +31,6 @@ export interface OrderItem {
   variantId?: string | null
   variantColorName?: string | null
   variantColorNameAr?: string | null
-  variantColorNameCkb?: string | null
   /** ما يمثّله الخيار لحظة الطلب (090) — لون أو تصميم أو مقاس؛ الغائب = لون. */
   variantKind?: 'color' | 'design' | 'size' | null
   variantColorHex?: string | null
