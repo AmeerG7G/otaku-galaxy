@@ -12864,7 +12864,7 @@ password entry.
 
 | | Rule |
 |---|---|
-| Token lifetime | Customer 90 days from issue (`domain/session.ts`). **Admin stays 7 days, no renewal** — the decision covers customers; a longer admin session is a separate owner decision. `JWT_EXPIRES_IN` is no longer read (every env template said `7d`; reading it would have kept Production at 7 days). |
+| Token lifetime | Customer 90 days from issue (`domain/session.ts`). **Admin stays 7 days, no renewal** — owner decision 2026-11-23 (admin tokens read every customer's data). `JWT_EXPIRES_IN` is no longer read (every env template said `7d`; reading it would have kept Production at 7 days). |
 | Renewal | `POST /api/auth/session/renew` (customer only, else 403 `SESSION_RENEWAL_CUSTOMERS_ONLY`) re-signs with the same `tv`. Token younger than 12 h → `{ renewed: false }`, no new token. Expired / revoked / suspended → the normal 401/403. |
 | Qualifying activity | App: session restore at launch and app resume (`AppLifecycleListener`), at most once a day (token `iat` ≥ 24 h). Web: a page navigation through `proxy.ts` (pages only — never BFF calls, assets or prefetches), at most once a day; the sealed cookie is rewritten with the new token's lifetime. Polling and retries never call the renew endpoint, so they never extend a session. |
 | Revocation | Unchanged: password change, admin reset, suspension, deletion bump `token_version`; the renewed token carries the same version, so both die together. |
