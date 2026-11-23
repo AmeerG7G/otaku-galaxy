@@ -13,6 +13,7 @@ import type { AuthUser, Gender, PublicUser } from '../types/index.js';
 import { Errors } from '../utils/errors.js';
 import { accountRequestRepo } from '../repositories/accountRequestRepo.js';
 import { findLevel } from '../domain/galaxyPoints.js';
+import { registrationClaimService, type RegistrationClaimTicket } from './registrationClaimService.js';
 
 export interface AuthResult {
   token: string;
@@ -111,12 +112,20 @@ export const authService = {
     const passwordHash = resumesPending
       ? null
       : await bcrypt.hash(input.password, config.bcryptRounds);
+    // [SECURITY] تذكرة الدخول التلقائي (`registrationClaimService`) لمن يعرف كلمة
+    // الحساب المعلَّق وحده: الاستئناف لا يكتب كلمة مرور، فتُصدر له تذكرةٌ فقط إن
+    // طابقت كلمتُه الكلمةَ المعلَّقة — وإلا أخذ من يعرف الرقم جلسةَ صاحبه بعد
+    // الموافقة. الردّ لا يقول «كلمة خاطئة»: الإيصال نفسه بلا تذكرة.
+    const resumeProvesPassword = resumesPending
+      && (await bcrypt.compare(input.password, existing.password_hash));
 
     // [CRITICAL] الصفّ المعلَّق وطلبه وحدةٌ واحدة (CA-9). كانا كتابتين
     // منفصلتين، فعطلٌ بينهما يترك حساباً غير مفعَّل بلا طلب: اللوحة لا تراه،
     // والدخول يقول للزبون «بانتظار موافقة الإدارة» عن طلبٍ لا يراه أحد.
-    const { user, request } = await withTransaction(async (tx) => {
+    const { user, request, claim } = await withTransaction(async (tx) => {
       let written: UserRow;
+      // تُصدر تذكرةٌ لمن كتب كلمة المرور الآن، أو أثبت الكلمة المعلَّقة.
+      let mayClaim = true;
       if (existing) {
         // [SECURITY] الحكم **كله** يُعاد تحت قفل الصفّ، لا من القراءتين قبله:
         //   • تفعيلٌ وقع بينهما (وافقت الإدارة): الرقم صار مأخوذاً. كان الطلب
@@ -124,8 +133,8 @@ export const authService = {
         //   • طلبٌ معلَّق رُفض بينهما: هذا تسجيلٌ جديد بكلمة مروره هو. كان
         //     يُعامَل استئنافاً فيفتح طلباً جديداً على كلمة الطالب السابق.
         // وتسجيلان متزامنان لا يقرأ أحدهما «لا طلب معلَّق» بعد أن فتحه الآخر.
-        const { rows } = await tx.query<{ phone_verified_at: Date | null }>(
-          'SELECT phone_verified_at FROM users WHERE id = $1 FOR UPDATE',
+        const { rows } = await tx.query<{ phone_verified_at: Date | null; password_hash: string }>(
+          'SELECT phone_verified_at, password_hash FROM users WHERE id = $1 FOR UPDATE',
           [existing.id],
         );
         if (!rows[0] || rows[0].phone_verified_at !== null) {
@@ -133,12 +142,16 @@ export const authService = {
         }
         if (await hasPendingRequest(tx, existing.phone)) {
           // استئناف معلَّق: الاسم والجنس فقط — كلمة المرور لا تُمسّ (انظر
-          // [SECURITY] أعلاه). زيادة النسخة كما كانت: لا توكن لحسابٍ معلَّق أصلاً.
+          // [SECURITY] أعلاه). [CRITICAL] **ولا نسخة التوكن**: لا توكن لحسابٍ
+          // معلَّق أصلاً يُبطَل، والنسخة هي ما تربط به تذاكر الدخول التلقائي —
+          // رفعُها هنا كان يُميت تذكرة صاحب الطلب كلما أعاد أحدٌ إرسال رقمه.
           written = await userRepo.update(tx, existing.id, {
             username: input.username,
             gender: input.gender,
-            bumpTokenVersion: true,
           });
+          // الإثبات كان على الكلمة المقروءة قبل القفل؛ إن تبدّلت منذئذٍ (رُفض
+          // الطلب وسجّل غيره بكلمته) فليس إثباتاً لهذا الطلب.
+          mayClaim = resumeProvesPassword && rows[0].password_hash === existing.password_hash;
         } else {
           // تسجيلٌ جديد على صفٍّ غير مفعَّل. زيادة نسخة التوكن تُبطل أي توكن
           // قد يكون صدر لمحاولةٍ سابقة. التجزئة هنا داخل القفل في حالةٍ واحدة
@@ -174,13 +187,22 @@ export const authService = {
           username: input.username,
         });
       }
-      return { user: written, request: pending };
+      const ticket: RegistrationClaimTicket | null = mayClaim
+        ? await registrationClaimService.issue(tx, {
+          userId: written.id,
+          accountRequestId: pending.id,
+          tokenVersion: written.token_version,
+        })
+        : null;
+      return { user: written, request: pending, claim: ticket };
     });
 
-    // لا جلسة ولا توكن: الحساب لا يُصادَق قبل موافقة الإدارة.
+    // لا جلسة ولا توكن: الحساب لا يُصادَق قبل موافقة الإدارة. التذكرة ليست
+    // جلسة — لا تفتح شيئاً قبل الموافقة (انظر `registrationClaimService`).
     return {
       user: toPublicUser(user),
       request: { id: request.id, status: request.status, createdAt: request.created_at.toISOString() },
+      claim,
     };
   },
 

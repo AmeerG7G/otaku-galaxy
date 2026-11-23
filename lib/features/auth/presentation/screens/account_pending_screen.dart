@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/l10n/app_strings.dart';
@@ -7,6 +10,8 @@ import '../../../../core/router/app_router.dart';
 import '../../../visuals/domain/visual_slot.dart';
 import '../../../visuals/presentation/character_artwork.dart';
 import '../../domain/entities/account_request.dart';
+import '../../domain/entities/registration_claim.dart';
+import '../cubit/auth_cubit.dart';
 
 /// شاشة «طلبك قيد المراجعة» — بعد التسجيل وبعد نسيان كلمة المرور.
 ///
@@ -18,6 +23,11 @@ import '../../domain/entities/account_request.dart';
 /// التصميم هو تصميم شاشة نجاح الطلب نفسه (`OrderSuccessView`): رسمٌ طافٍ،
 /// عنوان، كبسولة حالة، ملاحظة، ثم «الخطوات الجاية» — الزبون يعرف هذا
 /// النمط من الطلبات، ونفس الوعد: «سنتواصل معك عبر واتساب».
+///
+/// [2026-11-23] الدخول التلقائي بعد الموافقة: إن حفظ التسجيلُ تذكرةً على هذا
+/// الجهاز، فالخطوة الثالثة تقول إن الدخول تلقائي، وزرّ «التحقق من الموافقة» يسأل
+/// الخادم الآن (العودة إلى التطبيق تسأله وحدها — `PendingRegistrationWatcher`).
+/// بلا تذكرة تبقى الشاشة كما كانت: الدخول اليدوي بكلمة المرور.
 @RoutePage()
 class AccountPendingScreen extends StatefulWidget {
   const AccountPendingScreen({super.key, required this.kind});
@@ -35,6 +45,21 @@ class _AccountPendingScreenState extends State<AccountPendingScreen>
     duration: const Duration(milliseconds: 4600),
   )..repeat(reverse: true);
 
+  /// على هذا الجهاز تذكرةُ دخولٍ تلقائي لهذا التسجيل؟
+  bool _autoLogin = false;
+  bool _checking = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_isRegistration) unawaited(_loadAutoLogin());
+  }
+
+  Future<void> _loadAutoLogin() async {
+    final has = await context.read<AuthCubit>().hasPendingRegistration();
+    if (mounted && has != _autoLogin) setState(() => _autoLogin = has);
+  }
+
   @override
   void dispose() {
     _float.dispose();
@@ -42,6 +67,32 @@ class _AccountPendingScreenState extends State<AccountPendingScreen>
   }
 
   bool get _isRegistration => widget.kind == AccountRequestKind.registration;
+
+  /// يسأل الخادم الآن. الرفض والتعذّر يعرضهما `PendingRegistrationWatcher`؛
+  /// هنا الانتقال عند الموافقة، و«ما زال قيد المراجعة» أو انقطاع الشبكة.
+  Future<void> _checkNow() async {
+    if (_checking) return;
+    setState(() => _checking = true);
+    final outcome = await context.read<AuthCubit>().completePendingRegistration();
+    if (!mounted) return;
+    setState(() => _checking = false);
+    switch (outcome) {
+      case RegistrationClaimOutcome.approved:
+        context.router.replaceAll([const MainNavigationRoute()]);
+      case RegistrationClaimOutcome.pending:
+        showOtakuSnack(context, message: context.strings('stillPendingReview'));
+      case RegistrationClaimOutcome.unreachable:
+        showOtakuSnack(
+          context,
+          message: context.strings('offlineBody'),
+          tone: OtakuSnackTone.error,
+        );
+      case RegistrationClaimOutcome.rejected:
+      case RegistrationClaimOutcome.unavailable:
+      case RegistrationClaimOutcome.none:
+        setState(() => _autoLogin = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -53,10 +104,10 @@ class _AccountPendingScreenState extends State<AccountPendingScreen>
     final titleKey = _isRegistration ? 'accountPendingTitle' : 'resetPendingTitle';
     final bodyKey = _isRegistration ? 'accountPendingBody' : 'resetPendingBody';
     final steps = _isRegistration
-        ? const [
+        ? [
             'stepAdminContactsWhatsapp',
             'stepAdminApprovesAccount',
-            'stepLoginWithPassword',
+            _autoLogin ? 'stepAutoLoginAfterApproval' : 'stepLoginWithPassword',
           ]
         : const [
             'stepAdminContactsWhatsapp',
@@ -168,6 +219,14 @@ class _AccountPendingScreenState extends State<AccountPendingScreen>
                   padding: const EdgeInsets.fromLTRB(22, 12, 22, 20),
                   child: Column(
                     children: [
+                      if (_autoLogin) ...[
+                        AnimeTextButton(
+                          key: const ValueKey('check-approval-now'),
+                          label: context.strings('checkApprovalNow'),
+                          onPressed: _checking ? null : _checkNow,
+                        ),
+                        const SizedBox(height: 6),
+                      ],
                       AnimePrimaryButton(
                         label: context.strings('backToLogin'),
                         onPressed: () =>

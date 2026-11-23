@@ -14,6 +14,8 @@ import '../network/media_url.dart';
 import '../router/app_router.dart';
 import '../tracking/tracking_signals.dart';
 import '../../features/auth/data/datasources/auth_local_storage.dart';
+import '../../features/auth/data/datasources/pending_registration_store.dart';
+import '../../features/auth/data/repositories/registration_claim_api.dart';
 import '../../features/auth/data/repositories/auth_repository_impl.dart';
 import '../../features/whatsapp_signup/data/whatsapp_signup_repository.dart';
 import '../../features/auth/domain/repositories/auth_repository.dart';
@@ -352,6 +354,10 @@ void _initAuthFeature() {
         onSessionRenewed: () => sl<PushRegistrar>().onLogin(),
         // إلغاء تسجيل الجهاز والتوكن ما يزال صالحاً — بعد المسح يرتدّ بـ401.
         beforeLogout: () => sl<PushRegistrar>().onLogout(),
+        // الدخول التلقائي بعد موافقة الإدارة: التذكرة في التخزين الآمن نفسه،
+        // والاستبدال عبر عميل الـAPI المشترك.
+        pendingRegistrationStore: const SecurePendingRegistrationStore(),
+        registrationClaimApi: HttpRegistrationClaimApi(sl<ApiClient>()),
       ),
     );
 }

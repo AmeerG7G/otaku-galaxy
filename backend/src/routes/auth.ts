@@ -7,6 +7,7 @@ import {
   accountRequestRateLimiter,
   authRateLimiter,
   loginRateLimiter,
+  registrationClaimRateLimiter,
   whatsappSignupFloodLimiter,
   whatsappStatusRateLimiter,
 } from '../middleware/error-handler.js';
@@ -30,6 +31,9 @@ const floodGuard = authRateLimiter();
 
 authRoutes.post('/register', floodGuard, accountRequestRateLimiter(), authController.register);
 authRoutes.post('/login', floodGuard, loginRateLimiter(), authController.login);
+// الدخول التلقائي بعد موافقة الإدارة — تذكرةٌ أصدرها `/register` تُستبدل بجلسة
+// مرةً واحدة (`registrationClaimService`). لا يفعّل حساباً: الموافقة قرار اللوحة.
+authRoutes.post('/register/claim', registrationClaimRateLimiter(), authController.claimRegistration);
 authRoutes.post('/forgot-password', floodGuard, accountRequestRateLimiter(), authController.forgotPassword);
 
 /**

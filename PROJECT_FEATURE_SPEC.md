@@ -12898,3 +12898,38 @@ On 2026-11-15 the owner chose the **shared rules file** design over two alternat
   option.
 - The Kurdish search index (`idx_products_search_ckb_trgm`) and `product_search_text_ckb` stay in the
   schema unused until the cleanup migration.
+
+# STEP 89 — AUTOMATIC SIGN-IN AFTER ADMIN APPROVAL (2026-11-23)
+
+Owner requirement: after the dashboard approves a registration, the customer must not type the phone
+and password again — reopening or returning to the app completes sign-in and lands on Home.
+Registration, the admin approval workflow and the login gate are unchanged.
+
+## 89.1 Mechanism — a one-time registration claim (migration 099)
+
+- `POST /auth/register` (still 202, still no session) also returns `claim {id, secret, expiresAt}` when
+  the caller **wrote** the pending password (new registration, or a fresh one after rejection) or
+  **proved** it (resuming a pending request with the same password, bcrypt-compared). Resuming with a
+  different password gets `claim: null` — knowing someone's phone never yields their session.
+- `registration_claims` stores only SHA-256 of the 32-byte secret, bound to the user, the account
+  request and the user's `token_version` at issue. TTL 30 days. No password, no token, no phone.
+- `POST /auth/register/claim {claimId, secret}`: pending → 202 `{status:'pending'}`; approved → 200
+  `{token, user}` (exactly the login contract), once — consumption is atomic under the users row lock
+  and consumes every open claim of the account; rejected → 403 `ACCOUNT_REQUEST_REJECTED`; anything
+  else (wrong secret, unknown/malformed id, consumed, expired, token_version changed by an admin
+  password reset, suspension or deletion) → 410 `REGISTRATION_CLAIM_INVALID`, one response.
+- Resuming a pending request no longer bumps `token_version` (a pending account has no session to
+  revoke; the bump would have killed the owner's claim whenever anyone re-submitted their phone).
+- Own rate limiter (IP + claim id), outside the login flood bucket. No FCM involvement: a push is
+  never proof of approval and carries no secret.
+
+## 89.2 App
+
+- The claim goes to `FlutterSecureStorage` (`pending_registration_claim`) next to the token; the
+  password is never stored. `AuthCubit.loadSession` (cold start, bounded wait 8 s) and
+  `PendingRegistrationWatcher` (app resumed) exchange it; one request in flight at a time.
+- Approved → the session is saved through the normal path and the app goes to Home. Pending → claim
+  kept. Network/5xx/429 → claim kept, retried on the next open/resume. Rejected / invalid / suspended →
+  claim cleared, a message, and manual sign-in with the phone prefilled (the account and request stay).
+- The pending screen shows «الدخول تلقائي بعد الموافقة» as step 3 and a «التحقق من الموافقة الآن»
+  button when a claim exists; otherwise it is unchanged. Five new strings (Kurdish NEEDS_NATIVE_REVIEW).

@@ -96,7 +96,8 @@ backend/
 
 | Method | Path                              | Access |
 | ------ | --------------------------------- | ------ |
-| POST   | `/api/auth/register`              | public — ينشئ طلب تسجيل (202)، لا جلسة |
+| POST   | `/api/auth/register`              | public — ينشئ طلب تسجيل (202)، لا جلسة؛ يعيد `claim` (تذكرة دخولٍ تلقائي) لمن كتب كلمة المرور أو أثبتها |
+| POST   | `/api/auth/register/claim`        | public — `{claimId, secret}`: معلَّق 202، موافَق 200 `{token,user}` مرةً واحدة، مرفوض 403، غير صالحة 410 `REGISTRATION_CLAIM_INVALID` |
 | POST   | `/api/auth/login`                 | public — يرفض غير المفعَّل `ACCOUNT_PENDING_APPROVAL` |
 | POST   | `/api/auth/forgot-password`       | public — ينشئ طلب إعادة تعيين (202)، لا رمز |
 | PATCH  | `/api/auth/me/password`           | customer — تغيير اختياري بكلمة المرور الحالية |

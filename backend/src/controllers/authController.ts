@@ -2,6 +2,7 @@ import { trackingService } from '../services/trackingService.js';
 import type { RequestHandler } from 'express';
 import { accountDeletionService } from '../services/accountDeletionService.js';
 import { authService } from '../services/authService.js';
+import { registrationClaimService } from '../services/registrationClaimService.js';
 import { ok } from '../utils/response.js';
 import { parse } from '../utils/zod.js';
 import {
@@ -10,6 +11,7 @@ import {
   forgotPasswordSchema,
   loginSchema,
   registerSchema,
+  registrationClaimSchema,
   updateProfileSchema,
 } from '../validators/auth.js';
 
@@ -27,6 +29,20 @@ export const authController = {
     // [D3] تسجيل دخول زبون — عدّادٌ في يومه، مطفأ افتراضياً.
     if (result.user.role === 'customer') trackingService.customerLogin(result.user.id);
     return ok(res, result, 'تم تسجيل الدخول');
+  }) as RequestHandler,
+
+  /**
+   * الدخول التلقائي بعد الموافقة: ‏202 `{status: 'pending'}` ما دام الطلب معلَّقاً،
+   * و‏200 `{token, user}` — عقد الدخول بالضبط — بعدها.
+   */
+  claimRegistration: (async (req, res) => {
+    const input = parse(registrationClaimSchema, req.body);
+    const result = await registrationClaimService.exchange(input);
+    if (result.status === 'pending') {
+      return ok(res, { status: 'pending', expiresAt: result.expiresAt }, 'طلبك قيد مراجعة الإدارة', 202);
+    }
+    if (result.user.role === 'customer') trackingService.customerLogin(result.user.id);
+    return ok(res, { token: result.token, user: result.user }, 'تم تسجيل الدخول');
   }) as RequestHandler,
 
   forgotPassword: (async (req, res) => {

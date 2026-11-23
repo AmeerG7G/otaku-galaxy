@@ -1,3 +1,5 @@
+import 'registration_claim.dart';
+
 /// إيصال طلبٍ يحسمه المسؤول — إنشاء حساب أو إعادة تعيين كلمة مرور.
 ///
 /// ═══ القرار ═══ لا رمز SMS ولا بريد. الخادم يعيد **إيصالاً** لا جلسة:
@@ -9,6 +11,7 @@ class AccountRequestReceipt {
     required this.id,
     required this.status,
     required this.createdAt,
+    this.claim,
   });
 
   final String id;
@@ -17,6 +20,10 @@ class AccountRequestReceipt {
   /// قرارُ اللوحة ولا تصل التطبيق من هذا المسار.
   final String status;
   final DateTime? createdAt;
+
+  /// تذكرة الدخول التلقائي بعد الموافقة — للتسجيل وحده، و`null` حين لم يُصدرها
+  /// الخادم (انظر [RegistrationClaim]).
+  final RegistrationClaim? claim;
 
   factory AccountRequestReceipt.fromJson(Map<String, dynamic> json) =>
       AccountRequestReceipt(
