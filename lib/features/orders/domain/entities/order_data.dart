@@ -115,8 +115,9 @@ class OrderData {
         for (final item in items)
           {
             'productId': item.product.id,
-            // التصميم (096): لكل تصميمٍ سعره، فيُقارَن السعر بسطره هو.
-            'variantId': item.color?.variantId,
+            // التصميم (096): لكل تصميمٍ سعره، فيُقارَن السعر بسطره هو. سطرٌ
+            // بلا تصميم بشكله القديم حرفاً بحرف.
+            if (item.color != null) 'variantId': item.color!.variantId,
             'unitPrice': item.product.price,
             'pairPrice': item.product.pairPrice,
           },

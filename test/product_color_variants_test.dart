@@ -570,11 +570,12 @@ void main() {
       _drainImageErrors(tester);
     });
 
-    testWidgets('الكردية: اسم اللون الكردي، والناقص بالعربية', (tester) async {
+    testWidgets('الكردية: العنوان والزرّ كرديان، واسم اللون عربي (محتوى تجاري)', (tester) async {
       await _pumpDetail(tester, _variantProduct(), language: AppLanguage.kurdish);
       _drainImageErrors(tester);
       expect(find.text(AppStrings.kurdish('productColor')), findsOneWidget);
-      expect(find.descendant(of: _colour('red'), matching: find.text('سوور')), findsOneWidget);
+      expect(find.descendant(of: _colour('red'), matching: find.text('أحمر')), findsOneWidget);
+      expect(find.text('سوور'), findsNothing);
       expect(find.descendant(of: _colour('blue'), matching: find.text('أزرق')), findsOneWidget);
       expect(_addButton(tester).label, AppStrings.kurdish('chooseColorFirst'));
     });
@@ -637,7 +638,7 @@ void main() {
         );
         await tester.pump();
         final strings = AppStrings.of(language);
-        final red = language == AppLanguage.kurdish ? 'سوور' : 'أحمر';
+        const red = 'أحمر'; // عربيٌّ في الواجهتين (2026-11-23)
         expect(find.text(strings.p('colorValue', {'color': red})), findsOneWidget);
         expect(find.text(strings.p('colorValue', {'color': 'أزرق'})), findsOneWidget);
         expect(find.byKey(const Key('line_color_label')), findsNWidgets(2));
@@ -710,7 +711,8 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
-      expect(find.text(AppStrings.kurdish.p('colorValue', {'color': 'سوور'})), findsOneWidget);
+      // التسمية كردية، واسم اللون من اللقطة عربي — الكردية القديمة لا تُعرض.
+      expect(find.text(AppStrings.kurdish.p('colorValue', {'color': 'أحمر'})), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });
@@ -748,7 +750,7 @@ void main() {
           _app(language: language, home: Scaffold(body: LineColorLabel(color: color))),
         );
         final strings = AppStrings.of(language);
-        final red = language == AppLanguage.kurdish ? 'سوور' : 'أحمر';
+        const red = 'أحمر'; // عربيٌّ في الواجهتين (2026-11-23)
         expect(find.text(strings.p('sizeValue', {'color': red})), findsOneWidget);
         expect(tester.takeException(), isNull);
       });
