@@ -1,6 +1,6 @@
 import { resolveMediaUrl } from '../utils/media'
 import { useState } from 'react'
-import { App, Button, Flex, Image, Input, Space, Typography, Upload } from 'antd'
+import { App, Button, Flex, Image, Space, Typography, Upload } from 'antd'
 import { DeleteOutlined, UploadOutlined } from '@ant-design/icons'
 import { uploadImage, type UploadPurpose } from '../api/uploadsApi'
 
@@ -24,8 +24,8 @@ interface ImageUploadFieldProps {
 /**
  * حقل صورة واحدة: اختيار ملف من الجهاز ← رفع فعلي للخادم ← حفظ الرابط العائد.
  *
- * إدخال الرابط يدوياً يبقى متاحاً للحالات التي تستضيف فيها الصورة خارجياً،
- * لكنه لم يعد الطريقة الوحيدة — الرفع من الجهاز هو المسار الأساسي.
+ * الرفع من الجهاز هو الطريقة الوحيدة لإضافة الصورة أو استبدالها (لا إدخال رابط
+ * يدوياً). قيمةٌ محفوظة سابقاً — ومنها روابط مستضافة خارجياً — تُعرض كما هي.
  */
 export default function ImageUploadField({
   value,
@@ -53,56 +53,47 @@ export default function ImageUploadField({
   }
 
   return (
-    <Space direction="vertical" size={10} style={{ width: '100%' }}>
-      <Flex gap={12} align="flex-start" wrap>
-        <Image
-          src={resolveMediaUrl(value) ?? PLACEHOLDER}
-          width={72}
-          height={72}
-          style={{ objectFit: 'cover', borderRadius: 8 }}
-          fallback={PLACEHOLDER}
-          preview={Boolean(value)}
-        />
-        <Space direction="vertical" size={6}>
-          <Space wrap>
-            <Upload
-              accept="image/jpeg,image/png,image/webp"
-              showUploadList={false}
-              beforeUpload={handleUpload}
-              disabled={disabled || uploading}
-            >
-              <Button
-                type="primary"
-                icon={<UploadOutlined />}
-                loading={uploading}
-                disabled={disabled}
-              >
-                رفع صورة من الجهاز
-              </Button>
-            </Upload>
-            {allowClear && value && (
-              <Button
-                danger
-                icon={<DeleteOutlined />}
-                disabled={disabled || uploading}
-                onClick={() => onChange?.(null)}
-              >
-                إزالة
-              </Button>
-            )}
-          </Space>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            JPG أو PNG أو WebP — بحد أقصى ٥ ميغابايت.
-          </Typography.Text>
-        </Space>
-      </Flex>
-
-      <Input
-        value={value ?? ''}
-        onChange={(event) => onChange?.(event.target.value || null)}
-        placeholder="أو ألصق رابط صورة مستضافة خارجياً"
-        disabled={disabled || uploading}
+    <Flex gap={12} align="flex-start" wrap>
+      <Image
+        src={resolveMediaUrl(value) ?? PLACEHOLDER}
+        width={72}
+        height={72}
+        style={{ objectFit: 'cover', borderRadius: 8 }}
+        fallback={PLACEHOLDER}
+        preview={Boolean(value)}
       />
-    </Space>
+      <Space direction="vertical" size={6}>
+        <Space wrap>
+          <Upload
+            accept="image/jpeg,image/png,image/webp"
+            showUploadList={false}
+            beforeUpload={handleUpload}
+            disabled={disabled || uploading}
+          >
+            <Button
+              type="primary"
+              icon={<UploadOutlined />}
+              loading={uploading}
+              disabled={disabled}
+            >
+              رفع صورة من الجهاز
+            </Button>
+          </Upload>
+          {allowClear && value && (
+            <Button
+              danger
+              icon={<DeleteOutlined />}
+              disabled={disabled || uploading}
+              onClick={() => onChange?.(null)}
+            >
+              إزالة
+            </Button>
+          )}
+        </Space>
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          JPG أو PNG أو WebP — بحد أقصى ٥ ميغابايت.
+        </Typography.Text>
+      </Space>
+    </Flex>
   )
 }

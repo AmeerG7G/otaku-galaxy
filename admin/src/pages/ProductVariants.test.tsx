@@ -63,7 +63,8 @@ const fileInputOf = (index: number) =>
 /** حقول البطاقة بأسمائها: «اسم اللون 1»، «مخزون التصميم 2»… مهما كان النوع. */
 const nameOf = (index: number) => row(index).getByLabelText(new RegExp(`^اسم \\S+ ${index + 1}$`))
 const stockOf = (index: number) => row(index).getByLabelText(new RegExp(`^مخزون \\S+ ${index + 1}$`))
-const imageOf = (index: number) => row(index).getByLabelText(new RegExp(`^رابط صورة \\S+ ${index + 1}$`))
+/** الصورة المعروضة في البطاقة — لا حقلَ رابطٍ يُقرأ (الرفع من الجهاز هو الطريقة الوحيدة). */
+const imageOf = (index: number) => rows()[index]!.querySelector('img')?.getAttribute('src') ?? ''
 const addManually = () => screen.getByTestId('variants-add-manual')
 async function removeRow(user: ReturnType<typeof userEvent.setup>, index: number) {
   await user.click(row(index).getByRole('button', { name: /^حذف \S+ \d+$/ }))
@@ -87,6 +88,13 @@ async function put(user: ReturnType<typeof userEvent.setup>, input: HTMLElement,
   await user.paste(text)
 }
 
+/** صورة البطاقة تأتي من الرفع فقط: يرفع ملفاً يعيد الخادمُ له المرجع المعطى. */
+async function uploadInto(user: ReturnType<typeof userEvent.setup>, index: number, ref: string) {
+  vi.mocked(uploadImage).mockResolvedValueOnce(ref)
+  await user.upload(fileInputOf(index), pick())
+  await waitFor(() => expect(imageOf(index)).toContain(ref))
+}
+
 async function fillColor(
   user: ReturnType<typeof userEvent.setup>,
   index: number,
@@ -96,7 +104,7 @@ async function fillColor(
   await user.clear(nameInput)
   await put(user, nameInput, name)
   if (hex) await put(user, row(index).getByLabelText(`رمز اللون ${index + 1}`), hex)
-  if (image) await put(user, imageOf(index), image)
+  if (image) await uploadInto(user, index, image)
   const stockInput = stockOf(index)
   await user.clear(stockInput)
   await put(user, stockInput, stock)
@@ -132,7 +140,7 @@ describe('ProductNewPage — إنشاء منتجٍ بألوان', () => {
     await fillColor(user, 0, { name: 'أحمر', hex: '#ff0000', image: '/uploads/product/2026/10/red.png', stock: '3' })
     await fillColor(user, 1, { name: 'أزرق', stock: '4' })
     await user.upload(fileInputOf(1), pick())
-    await waitFor(() => expect(imageOf(1)).toHaveValue('/uploads/product/2026/10/blue.png'))
+    await waitFor(() => expect(imageOf(1)).toContain('/uploads/product/2026/10/blue.png'))
     expect(uploadImage).toHaveBeenCalledWith(expect.any(File), 'product')
     expect(screen.getByLabelText('المخزون الكلّي')).toHaveValue('7')
 
@@ -201,7 +209,10 @@ describe('ProductNewPage — إنشاء منتجٍ بألوان', () => {
     renderNew()
     await fillBasics(user)
     await user.click(addManually())
-    await put(user, imageOf(0), '/uploads/product/a.png')
+    // الرفع من الجهاز هو الطريقة الوحيدة لصورة البطاقة: لا حقلَ رابطٍ يدوي.
+    expect(row(0).queryByLabelText(/^رابط صورة/)).toBeNull()
+    expect(row(0).queryByPlaceholderText(/رابط/)).toBeNull()
+    await uploadInto(user, 0, '/uploads/product/a.png')
     await user.type(stockOf(0), '1')
     await user.click(screen.getByRole('button', { name: 'إضافة المنتج' }))
     expect((await screen.findAllByText('اسم التصميم مطلوب')).length).toBeGreaterThan(0)
@@ -378,10 +389,10 @@ describe('ProductEditPage — تعديل الألوان', () => {
     await act(async () => pending[1]!('/uploads/product/red-new.png'))
     await act(async () => pending[0]!('/uploads/product/blue-new.png'))
 
-    await waitFor(() => expect(imageOf(0)).toHaveValue('/uploads/product/blue-new.png'))
+    await waitFor(() => expect(imageOf(0)).toContain('/uploads/product/blue-new.png'))
     expect(nameOf(0)).toHaveValue('أزرق')
     expect(nameOf(1)).toHaveValue('أحمر')
-    expect(imageOf(1)).toHaveValue('/uploads/product/red-new.png')
+    expect(imageOf(1)).toContain('/uploads/product/red-new.png')
 
     await save(user)
     await waitFor(() => expect(updateProduct).toHaveBeenCalledTimes(1))
@@ -401,7 +412,7 @@ describe('ProductEditPage — تعديل الألوان', () => {
     await removeRow(user, 0)
     await act(async () => finish('/uploads/product/orphan.png'))
     expect(rows()).toHaveLength(1)
-    expect(imageOf(0)).toHaveValue('/uploads/product/blue.png')
+    expect(imageOf(0)).toContain('/uploads/product/blue.png')
   })
 
   it('[CRITICAL] STOCK_CHANGED: شرحٌ ثابت، والمخزون الحالي للّون في الحقل والأساس', async () => {

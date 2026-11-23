@@ -13275,3 +13275,58 @@ live customer preview removes all of it. A memoised plain-element preview gave n
 not kept; no other change is supported by a measurement, so none was made. The new form tests run in
 1–2 s each alone on the default timeout; earlier 20 s timeouts came from other suites running in
 parallel, not from the card.
+
+---
+
+# STEP 89 — DASHBOARD IMAGES ARE UPLOAD-ONLY: NO MANUAL IMAGE URL ENTRY (2026-11-23)
+
+Numbered 89 because STEP 88 (`feat/session-security-remind-me`)
+are taken on branches not yet merged. Branch `feat/admin-remove-image-url`, based on
+`feat/bulk-product-designs` (9ea747b, STEP 86).
+
+## 89.1 Decision (owner, 2026-11-23)
+
+- In the dashboard an image is added or replaced **only by uploading a file from the device**. No image
+  field accepts a typed or pasted URL.
+- **Dashboard only. Data and API are unchanged.** No migration. No stored image reference is rewritten
+  or deleted. The API still accepts and returns the same references it did before, so existing records
+  (including externally hosted `https://…` images) keep displaying in the dashboard, the app and the web
+  store. In the dashboard they are shown and saved back unchanged, and can only be replaced by an upload
+  or removed.
+
+## 89.2 Dashboard
+
+- Product gallery (`ImagesEditor`): the per-image «رابط الصورة» field and «إضافة برابط (n/10)» are gone.
+  Each stored image is a 72px thumbnail with preview and delete. The 10-image counter moved to
+  «رفع صورة من الجهاز (n/10)». The validity check (`isValidImageRef`) stays, so an invalid legacy value is
+  still flagged and can be deleted.
+- Colour/design cards (`VariantsEditor`, including STEP 86 bulk designs): the «أو رابط صورة» field is gone.
+  Only «رفع / استبدال» remains (`VariantImageUpload`). It is the direct child of the `Form.Item`, takes the
+  injected `value/onChange` and ignores `onChange`, so an `Upload` change event never writes to the
+  field. The reference is written only by the upload when it completes. Bulk selection, 3-at-a-time
+  uploads, retry, the save-blocking «انتظر» rule and ordering are unchanged.
+- Single image field (`ImageUploadField`, used only by Banners and the web-app promo card): the
+  «أو ألصق رابط صورة مستضافة خارجياً» field is gone. Upload, preview, «إزالة» (promo), the JPG/PNG/WebP
+  and 5 MB limits and the no-permission state are unchanged. The promo image was already
+  `/uploads/…`-only on the server (STEP 82).
+- Categories have no dashboard image field (unchanged).
+
+## 89.3 Tests
+
+- `ImageUpload.test.tsx`: no text input in either component; legacy `/uploads/…` and `https://…` images
+  render and stay in the form; «إزالة» clears.
+- `BannersPage.test.tsx`: no URL field or paste instructions; an external banner image is shown and sent
+  back unchanged on save; a replacement upload sends the new reference. `fillRequired` uploads.
+- `SettingsPage.test.tsx`: the saved promo image is shown as a preview with no URL field.
+- `ProductVariants.test.tsx` / `ProductDesignsBulk.test.tsx`: card images come from uploads (`uploadInto`)
+  and are read from the card's `<img>`; a guard asserts no «رابط صورة» field.
+
+## 89.4 Verification (2026-11-24)
+
+- `tsc -b` clean. `oxlint`: 0 errors (pre-existing warnings only). `vite build --mode prod` succeeds.
+- Full admin suite, `vitest run --maxWorkers=1`: **58 files, 582/582 passed** (569 s).
+- Load trap: with `--maxWorkers=2` while another session ran vitest on the same 4-core / 7 GB machine
+  (load average ~8), earlier runs failed 1 and then 10 tests, almost all timeouts. The failing set changed
+  every run, and each file passed on its own (ProductsPage 11/11 ×4, ProductVariants 19/19 ×2,
+  ProductEditPage 17/17, AdminsPage 14/14, CustomerDetailPage 9/9). The ProductsPage search/back-navigation
+  test waits only the default 1 s for a 350 ms debounce. It does not import any file this step changed.
