@@ -58,7 +58,7 @@ class _ColorChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final enabled = onTap != null;
-    final name = variant.nameIn(context.language);
+    final name = variant.name;
 
     return Semantics(
       button: true,

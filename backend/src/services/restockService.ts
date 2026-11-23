@@ -61,7 +61,7 @@ export const restockService = {
         await notifyExpected(tx, {
           userIds: [userId],
           productId,
-          productNames: { ar: product.nameAr, ckb: product.nameCkb },
+          productNames: { ar: product.nameAr },
           restockAt: product.restockAt,
           updated: false,
         });
@@ -173,11 +173,10 @@ export const restockService = {
       const wanted = new Set(ids);
       for (const row of consumed) {
         if (!wanted.has(row.userId)) continue;
-        const colour = locale === 'ckb' ? (row.colorNameCkb ?? row.colorNameAr) : row.colorNameAr;
         created += await notificationRepo.createMany(tx, {
           userIds: [row.userId],
           type: 'backInStock',
-          ...PARAM_TEMPLATES.backInStock[locale](`${pickProductName(productNames, locale)} — ${colour}`),
+          ...PARAM_TEMPLATES.backInStock[locale](`${pickProductName(productNames)} — ${row.colorNameAr}`),
           productId,
         });
       }
@@ -248,7 +247,7 @@ export const restockService = {
         userIds: ids,
         type: 'backInStock',
         // [I18N] اسم المنتج بلغة المستلم لا بالعربية وحدها (066).
-        ...PARAM_TEMPLATES.backInStock[locale](pickProductName(productNames, locale)),
+        ...PARAM_TEMPLATES.backInStock[locale](pickProductName(productNames)),
         productId,
       });
     }
@@ -334,7 +333,7 @@ async function notifyExpected(
       type: 'restockScheduled',
       ...PARAM_TEMPLATES[input.updated ? 'restockRescheduled' : 'restockScheduled'][
         locale
-      ](pickProductName(input.productNames, locale), when),
+      ](pickProductName(input.productNames), when),
       productId: input.productId,
     });
   }

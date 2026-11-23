@@ -42,16 +42,19 @@ export interface ProductOption {
  */
 export interface ProductVariant {
   id: string;
-  /** Resolved for the request language (the store asks for Arabic). */
+  /** Arabic — business content is Arabic-only (2026-11-23). */
   colorName: string;
   colorNameAr: string;
-  colorNameCkb: string | null;
   /** `#RRGGBB` or `null`. */
   colorHex: string | null;
   imageUrl: string;
   stock: number;
   isActive: boolean;
   sortOrder: number;
+  /** This design's own price (096); `null`/absent = inherits the product price. */
+  priceOverride?: number | null;
+  /** The price it sells at (server-computed); absent from an older API. */
+  price?: number | null;
 }
 
 /**
@@ -63,7 +66,6 @@ export interface LineVariant {
   variantId?: string | null;
   variantColorName?: string | null;
   variantColorNameAr?: string | null;
-  variantColorNameCkb?: string | null;
   variantColorHex?: string | null;
   /** What the option is (090): colour, design or size; absent/null = colour. */
   variantKind?: VariantKind | null;

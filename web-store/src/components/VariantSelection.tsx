@@ -2,7 +2,8 @@
 
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import type { ProductVariant, VariantKind } from '@/lib/types';
-import { initialVariantId, safeHex, variantAvailable, variantKindText } from '@/lib/variants';
+import { formatIqd } from '@/lib/format';
+import { hasOwnPrice, initialVariantId, safeHex, variantAvailable, variantKindText } from '@/lib/variants';
 
 /**
  * The colour chosen on a product page (STEP 74), shared by the gallery (the
@@ -69,6 +70,10 @@ export function ColorChoices() {
               />
               <Swatch hex={variant.colorHex} />
               <span>{variant.colorName}</span>
+              {/* سعرٌ خاص (096) يُعلَن بجانب التصميم — الخادم يحسبه في العربة والطلب. */}
+              {hasOwnPrice(variant) && variant.price != null ? (
+                <span className="hint" data-testid="variant-own-price">{formatIqd(variant.price)}</span>
+              ) : null}
               {available ? null : <span className="hint">(نفد)</span>}
             </label>
           );

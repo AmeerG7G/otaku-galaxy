@@ -1,6 +1,5 @@
-import '../../../../core/l10n/bilingual_text.dart';
+import '../../../../core/l10n/content_text.dart';
 import '../../../../core/network/media_url.dart';
-import '../../../settings/presentation/cubit/locale_cubit.dart';
 
 /// لون واحد من ألوان المنتج (STEP 74، هجرة ٠٨٧) — بصورته ومخزونه.
 ///
@@ -10,40 +9,42 @@ import '../../../settings/presentation/cubit/locale_cubit.dart';
 class ProductVariant {
   const ProductVariant({
     required this.id,
-    required this.names,
+    required this.name,
     this.colorHex,
     this.imageUrl,
     this.stock = 0,
     this.isActive = true,
     this.sortOrder = 0,
+    this.priceOverride,
+    this.price,
   });
 
   factory ProductVariant.fromJson(Map<String, dynamic> json) {
-    // الاسمان صريحان كاسم المنتج؛ `colorName` (المحسوم بلغة الطلب) لا يُقرأ
-    // إلا من ردٍّ لا يحمل غيره.
-    final names = BilingualText.fromJson(
+    // الحقل الصريح كاسم المنتج؛ `colorName` لردٍّ لا يحمل غيره.
+    final name = ContentText.fromJson(
       json,
       arKey: 'colorNameAr',
-      ckbKey: 'colorNameCkb',
       legacyKey: 'colorName',
     );
     final image = resolveMediaUrl(json['imageUrl'] as String?);
     final hex = json['colorHex']?.toString().trim();
     return ProductVariant(
       id: json['id']?.toString() ?? '',
-      names: names,
+      name: name.ar,
       colorHex: hex == null || hex.isEmpty ? null : hex,
       imageUrl: image == null || image.isEmpty ? null : image,
       stock: (json['stock'] as num?)?.toInt() ?? 0,
       isActive: json['isActive'] as bool? ?? true,
       sortOrder: (json['sortOrder'] as num?)?.toInt() ?? 0,
+      priceOverride: (json['priceOverride'] as num?)?.toDouble(),
+      price: (json['price'] as num?)?.toDouble(),
     );
   }
 
   final String id;
 
-  /// اسم اللون بلغتيه — الكردية الناقصة تسقط إلى العربية ([BilingualText]).
-  final BilingualText names;
+  /// اسم اللون/التصميم — عربيٌّ في كل لغة واجهة (محتوى تجاري، [ContentText]).
+  final String name;
 
   /// `#RRGGBB` أو `null` — بلا لونٍ معلن تُعرض صورة اللون مصغّرةً بدلاً منه.
   final String? colorHex;
@@ -59,10 +60,23 @@ class ProductVariant {
 
   final int sortOrder;
 
+  /// السعر الخاص بهذا التصميم (096)؛ `null` = يرث سعر المنتج. خادمٌ أقدم
+  /// لا يرسله فيرث.
+  final double? priceOverride;
+
+  /// السعر الذي يُباع به كما حسبه الخادم (الخاص وإلا سعر المنتج)؛ `null` من
+  /// خادمٍ أقدم أو لمنتجٍ «يُعلن سعره لاحقاً».
+  final double? price;
+
   /// لونٌ نفد مخزونه يُعرض معطَّلاً ولا يُختار.
   bool get inStock => stock > 0;
 
-  String nameIn(AppLanguage language) => names.of(language);
+  /// للتصميم سعرٌ خاص يختلف عن سعر المنتج؟ — يُباع به ولا يدخل عرض القطعتين.
+  bool get hasOwnPrice => priceOverride != null;
+
+  /// سعر هذا التصميم للعرض: سعر الخادم، وإلا الخاص، وإلا سعر المنتج [base].
+  /// العرض وحده — العربة والطلب يُسعَّران على الخادم.
+  double unitPriceOr(double base) => price ?? priceOverride ?? base;
 }
 
 /// ما تمثّله خيارات المنتج (090، STEP 77): لون أو تصميم أو مقاس.

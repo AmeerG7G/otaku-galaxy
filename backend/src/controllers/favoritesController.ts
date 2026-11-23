@@ -15,7 +15,7 @@ export const favoritesController = {
       page: (req.query as PaginationQuery).page,
       limit: (req.query as PaginationQuery).limit,
     });
-    const data = await favoritesService.list(req.auth!.id, page, limit, resolveLocale(req), wantsUnpriced(req));
+    const data = await favoritesService.list(req.auth!.id, page, limit, wantsUnpriced(req));
     return ok(res, data);
   }) as RequestHandler,
 

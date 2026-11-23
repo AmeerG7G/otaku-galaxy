@@ -12825,3 +12825,76 @@ On 2026-11-15 the owner chose the **shared rules file** design over two alternat
 - Dart has no NFKC normalisation. It folds full-width Latin letters, digits and the full-width space; Arabic presentation forms (U+FB50–FEFF) are not folded, so the server may reject such a password after submit.
 - Dart `trim()` also removes U+0085, which JavaScript does not.
 - The web store (`web-store/`) still checks length only. It is out of scope here.
+
+# STEP 86 — ARABIC-ONLY BUSINESS CONTENT, BULK PRODUCT DESIGNS, PER-DESIGN PRICE (2026-11-23)
+
+## 86.1 Decisions (owner, 2026-11-23)
+
+- **Kurdish is an interface language only.** Everything the dashboard manages — products, their
+  designs/colours/sizes and options, categories, subcategories, banners — is Arabic in both the
+  Arabic and the Kurdish interface. Supersedes the content parts of STEP 66/67 (migrations 066, 067)
+  and the Kurdish content backfill (047). UI strings, server error messages, notification templates,
+  loyalty level names and **governorates/delivery zones keep their Kurdish** (zones are delivery
+  reference data, owner's choice).
+- **Retire, keep data.** No migration drops or rewrites a `*_ckb` column. The API, dashboard, web store
+  and app no longer read or write them; every Kurdish content key on a write is refused with 400 and
+  «المحتوى الكردي لم يعد مدعوماً — المحتوى التجاري بالعربية فقط. حدّث لوحة التحكم» (never silently
+  dropped). Existing order/review snapshots (`product_name_ckb`, `variant_color_name_ckb`) stay in the
+  database; new orders and reviews write NULL there. A later cleanup migration needs a separate
+  owner approval.
+- **Bulk designs.** One product, many designs: the existing variant system (087, `variant_kind =
+  'design'`, 090) is the design entity — no parallel product system.
+- **Per-design price (migration 096).** `product_variants.price` NULL = inherits `products.price`;
+  a positive number = that design's own price. Changing the product price moves every inheriting
+  design and never a custom one; `price: null` restores inheritance.
+- **Pair offer (085) and previous price (016) apply to inheriting designs only.** A design with its own
+  price is sold at exactly that price and never completes a pair.
+
+## 86.2 Backend
+
+- `096_product_variant_price.sql` (+ `scripts/rollback/096_product_variant_price.down.sql`, which refuses
+  while any custom price exists). Non-destructive, no data migration.
+- Price resolution on the server only: cart line `unitPrice = COALESCE(variant.price, product.price)`,
+  `pairPrice` NULL for a custom-priced design; checkout quote and order creation use the same rule
+  (`linePricing` in `orderService`), and `order_items.price` stays the immutable snapshot.
+  `pairPricedLineTotals` counts only lines that carry the offer (unchanged result before 096).
+- `expectedPrices[]` accepts an optional `variantId`. With it, the price is checked against that line;
+  without it (older clients send one price per product) the price must match **one** of the product's
+  lines, so two designs at two prices never cause a false `PRODUCT_PRICE_CHANGED`.
+- Product variants in every product response carry `priceOverride` (NULL = inherits) and `price`
+  (effective). `VARIANT_PRICE_WITHOUT_BASE` (400): a custom price on a «price announced later» product.
+- Kurdish content removed from: product/variant/option/category/subcategory/banner DTOs, cart lines,
+  order items, reviews, restock lists, search (always the Arabic document, `idx_products_search_ar_trgm`),
+  the dashboard `missingKurdish` filter. Saving product options carries a dormant option translation
+  over to an option with identical name and values (in SQL), so a save never wipes stored data.
+
+## 86.3 Dashboard
+
+- Product form: Arabic content only. «إضافة منتج» defaults to «تصميم».
+- Designs editor (`VariantsEditor`): bulk image selection → one design per image in selection order,
+  named 1, 2, 3… (continuing after the highest number on an existing product), each with the shared
+  «الكمية لكل تصميم» (per design, not a pool). Uploads run 3 at a time with per-card progress, failure
+  and retry; save is blocked until every upload finishes. Drag-and-drop and arrow reordering, rename,
+  replace image, remove (ordered designs are deactivated by the server, never deleted), per-design
+  inherited/custom price with «استعادة», per-design stock, explicit bulk stock action (all or selected)
+  behind a confirmation, totals (designs, stock, custom-priced).
+- Categories and banners: Arabic fields only; the «الكردية ناقصة» badges and filter are gone.
+
+## 86.4 Flutter and web store
+
+- Flutter: `ContentText` replaces `BilingualText`; no model reads a Kurdish content field; the product
+  page shows a selected custom-priced design's price without strike-through or pair offer; order
+  submission sends `variantId` with each expected price. The `productKurdishMissingNote` string stays in
+  `AppStrings` unused (localization resources are not edited as a side effect).
+- Web store: design prices next to custom-priced designs, the pair-offer note excludes them, checkout
+  sends `expectedPrices` per (product, design).
+
+## 86.5 Known limits
+
+- Installed app builds older than this change show the product price for every design; the cart and
+  order (server-priced) are always right.
+- `MAX_PRODUCT_VARIANTS` stays 20 per product.
+- A cart line created earlier with a Kurdish option value is now refused at add/sync like any invalid
+  option.
+- The Kurdish search index (`idx_products_search_ckb_trgm`) and `product_search_text_ckb` stay in the
+  schema unused until the cleanup migration.

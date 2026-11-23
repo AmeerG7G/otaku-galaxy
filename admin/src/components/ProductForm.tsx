@@ -35,14 +35,9 @@ import { StoreDateInput } from './ui/StoreDateInput'
 import { DATE_FORMAT_HINT, isIsoInstant, parseDateText, storeDateFieldToIso } from '../utils/storeDate'
 
 export interface ProductFormValues {
-  /**
-   * محتوى المنتج بلغتين — أربعة حقول مستقلة يكتبها المسؤول بيده (هجرة ٠٦٦).
-   * لا ترجمة آلية ولا نسخ بين اللغتين.
-   */
+  /** محتوى المنتج — عربيٌّ وحده (المحتوى الكردي متقاعد، 2026-11-23). */
   nameAr: string
   descriptionAr: string
-  nameCkb: string
-  descriptionCkb: string
   /**
    * `null` = «السعر يُعلن لاحقاً» (084) — يُرسَل `null` صريحةً، لا صفراً. مصدره
    * مفتاح `priceLater` في النموذج (انظر [normalizePricing]).
@@ -64,7 +59,6 @@ export interface ProductFormValues {
   categoryId: string
   subcategoryId?: string | null
   images: string[]
-  /** بلغتيه — `onSubmit` يتلقّى الحقلين الكرديين صريحين دائماً (`optionsFromFields`). */
   options: ProductOptionInput[]
   /**
    * الألوان مقصوصةً بالترتيب الظاهر (STEP 74). غير فارغة ⇒ `stock` لا يُرسَل:
@@ -92,17 +86,14 @@ export interface ProductFormValues {
   restockAt?: string | null
 }
 
-/**
- * ما يحمله النموذج فعلاً: كل قيمة خيارٍ صفٌّ بلغتيه (`OptionFields`) — حذفُ
- * قيمةٍ يحذف ترجمتها معها، فلا تنزاح الكردية إلى قيمةٍ أخرى.
- */
+/** ما يحمله النموذج فعلاً: كل قيمة خيارٍ صفٌّ (`OptionFields`). */
 export type ProductFormStore = Omit<ProductFormValues, 'options' | 'variants'> & {
   options: OptionFields[]
   variants: VariantFields[]
 }
 
-/** حقول المحتوى الأربعة — تُقصّ قبل الإرسال كما يقصّها الخادم. */
-const CONTENT_FIELDS = ['nameAr', 'descriptionAr', 'nameCkb', 'descriptionCkb'] as const
+/** حقلا المحتوى — يُقصّان قبل الإرسال كما يقصّهما الخادم. */
+const CONTENT_FIELDS = ['nameAr', 'descriptionAr'] as const
 
 function trimContent(values: ProductFormStore): ProductFormValues {
   const trimmed: ProductFormValues = {
@@ -215,16 +206,11 @@ export default function ProductForm({
   )
 
   // ═══ الإلزام ═══
-  // العربية: إلزامية عند الإنشاء، وما كان مكتوباً لا يُفرَّغ بالتعديل (والناقص
-  // في منتجٍ قديم اختياريٌّ مع تنبيه). الكردية اختيارية دائماً (المالك،
-  // 2026-10-26): لا تحجب حفظاً ولا نشراً، والزبون الكردي يرى العربية بدلها —
-  // ولا يُدفع المسؤول إلى نصٍّ مختلَق.
+  // إلزامي عند الإنشاء، وما كان مكتوباً لا يُفرَّغ بالتعديل (والناقص في منتجٍ
+  // قديم اختياريٌّ مع تنبيه).
   const wasFilled = (field: (typeof CONTENT_FIELDS)[number]) =>
     Boolean((initialValues?.[field] ?? '').trim())
-  const isRequired = (field: (typeof CONTENT_FIELDS)[number]) =>
-    field.endsWith('Ar') && (mode === 'create' || wasFilled(field))
-  const kurdishIncomplete =
-    mode === 'edit' && (!wasFilled('nameCkb') || !wasFilled('descriptionCkb'))
+  const isRequired = (field: (typeof CONTENT_FIELDS)[number]) => mode === 'create' || wasFilled(field)
   const arabicDescriptionEmpty = mode === 'edit' && !wasFilled('descriptionAr')
 
   function changeCategory(categoryId: string) {
@@ -263,10 +249,10 @@ export default function ProductForm({
       )}
 
       <Card
-        title="العربية"
+        title="المحتوى"
         variant="outlined"
         data-testid="content-ar"
-        extra={<Typography.Text type="secondary">يظهر للزبون الذي يستعمل التطبيق بالعربية</Typography.Text>}
+        extra={<Typography.Text type="secondary">بالعربية — يظهر كما هو في واجهتي التطبيق العربية والكردية</Typography.Text>}
       >
         {arabicDescriptionEmpty && (
           <Alert
@@ -290,45 +276,6 @@ export default function ProductForm({
           style={{ marginBottom: 0 }}
         >
           <Input.TextArea lang="ar" dir="rtl" rows={4} />
-        </Form.Item>
-      </Card>
-
-      <Card
-        title="الكردية"
-        variant="outlined"
-        data-testid="content-ckb"
-        style={{ marginTop: 16 }}
-        extra={
-          <Typography.Text type="secondary">
-            اختياري — سوراني يكتبه المسؤول، لا ترجمة آلية. الفارغ يُعرض بالعربية
-          </Typography.Text>
-        }
-      >
-        {kurdishIncomplete && (
-          <Alert
-            type="warning"
-            showIcon
-            style={{ marginBottom: 16 }}
-            message="الكردية ناقصة لهذا المنتج"
-            description="الترجمة اختيارية — الزبون الكردي يراه بالعربية حتى تُكتب. اكتب الاسم والوصف بالكردية متى شئت ليظهر بلغته."
-          />
-        )}
-        <Form.Item
-          name="nameCkb"
-          label="ناوی بەرهەم بە کوردی"
-          tooltip="اسم المنتج بالكردية"
-          rules={contentRules('name', 'الكردية', isRequired('nameCkb'))}
-        >
-          <Input lang="ckb" dir="rtl" />
-        </Form.Item>
-        <Form.Item
-          name="descriptionCkb"
-          label="وەسفی بەرهەم بە کوردی"
-          tooltip="وصف المنتج بالكردية"
-          rules={contentRules('description', 'الكردية', isRequired('descriptionCkb'))}
-          style={{ marginBottom: 0 }}
-        >
-          <Input.TextArea lang="ckb" dir="rtl" rows={4} />
         </Form.Item>
       </Card>
 
@@ -494,7 +441,7 @@ export default function ProductForm({
         title="الصور العامة"
         variant="outlined"
         style={{ marginTop: 16 }}
-        extra={<Typography.Text type="secondary">صورٌ إضافية للمنتج — صورة كل لونٍ تُرفع في قسم الألوان</Typography.Text>}
+        extra={<Typography.Text type="secondary">صورٌ إضافية للمنتج — صورة كل خيارٍ تُرفع في بطاقته</Typography.Text>}
       >
         <ImagesEditor purpose="product" />
       </Card>
@@ -504,7 +451,7 @@ export default function ProductForm({
         variant="outlined"
         style={{ marginTop: 16 }}
         data-testid="variants-card"
-        extra={<Typography.Text type="secondary">اختياري — حتى ٢٠ خياراً، لكلٍّ صورته ومخزونه</Typography.Text>}
+        extra={<Typography.Text type="secondary">اختياري — حتى ٢٠، لكلٍّ صورته ومخزونه وسعره</Typography.Text>}
       >
         {/* نظام الخيارات نفسه (صورةٌ ومخزونٌ لكل خيار) يمثّل تصميماً أو مقاساً
             أيضاً (090) — النوع يسمّي المحدّد للزبون، فلا يُقال «اللون» لتصميم. */}
@@ -523,7 +470,7 @@ export default function ProductForm({
             ]}
           />
         </Form.Item>
-        <VariantsEditor stockBase={variantStockBase} />
+        <VariantsEditor stockBase={variantStockBase} kind={variantKind} />
       </Card>
 
       <Card title="معرض المنتج كما يراه الزبون" variant="outlined" style={{ marginTop: 16 }}>

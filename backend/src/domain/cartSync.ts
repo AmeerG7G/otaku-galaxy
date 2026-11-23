@@ -20,10 +20,8 @@
 export interface CartSyncLine {
   id: string;
   productId: string;
-  /** الاسم العربي. */
+  /** الاسم العربي — اسم المنتج الوحيد. */
   productName: string;
-  /** الاسم الكردي؛ `null` = ناقص (066). */
-  productNameCkb: string | null;
   optionValue: string | null;
   quantity: number;
   stock: number;
@@ -33,7 +31,6 @@ export interface CartSyncLine {
   /** لون السطر (087)؛ `null` لمنتجٍ بلا ألوان. `stock` حينها مخزون اللون. */
   variantId: string | null;
   variantColorName: string | null;
-  variantColorNameCkb: string | null;
   /**
    * `false`: اللون موقوف، أو السطر بلا لون ومنتجه صار بألوان — لا يُعرف أيّ
    * لونٍ أراد الزبون، فلا يُختار عنه: يُزال السطر.
@@ -48,15 +45,13 @@ export interface CartAdjustment {
   productId: string;
   /** الاسم العربي — الحقل القديم، باقٍ بمعناه. */
   productName: string;
-  /** الاسم باللغتين صراحةً (066) — التطبيق يسمّي المنتج بلغة واجهته. */
+  /** الاسم العربي صراحةً — مساوٍ لـ`productName` (المحتوى عربيٌّ وحده). */
   productNameAr: string;
-  productNameCkb: string | null;
   optionValue: string | null;
-  /** لون السطر (087) — الاسم العربي في الحقل القديم واللغتان صريحتان. */
+  /** لون/تصميم السطر (087) — الاسم العربي. */
   variantId: string | null;
   variantColorName: string | null;
   variantColorNameAr: string | null;
-  variantColorNameCkb: string | null;
   /** `unavailable`: المنتج معطَّل أو نفد أو بلا سعرٍ معلن — أُزيل السطر. `reduced`: خُفِّضت الكمية (إلى صفر = أُزيل). */
   reason: CartAdjustmentReason;
   previousQuantity: number;
@@ -85,12 +80,10 @@ export function planCartSync(lines: readonly CartSyncLine[]): CartAdjustment[] {
       productId: line.productId,
       productName: line.productName,
       productNameAr: line.productName,
-      productNameCkb: line.productNameCkb,
       optionValue: line.optionValue,
       variantId: line.variantId,
       variantColorName: line.variantColorName,
       variantColorNameAr: line.variantColorName,
-      variantColorNameCkb: line.variantColorNameCkb,
       previousQuantity: line.quantity,
     };
 

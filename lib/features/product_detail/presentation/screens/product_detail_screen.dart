@@ -329,7 +329,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                           ),
                         const SizedBox(height: 8),
                         Text(
-                          localizedProductName(product, context.language),
+                          product.nameAr,
                           style: theme.textTheme.headlineSmall?.copyWith(
                             fontFamily: AppFonts.heading,
                             fontFamilyFallback: AppFonts.headingFallback,
@@ -373,13 +373,21 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                 ],
               ),
 
-              // السعر — السابق والنسبة يظهران فقط ببيانات خصم حقيقية.
+              // السعر — السابق والنسبة يظهران فقط ببيانات خصم حقيقية. تصميمٌ
+              // مختارٌ بسعرٍ خاص (096) يُعرض سعره هو، بلا سعرٍ مشطوب ولا عرض
+              // قطعتين: لا يشمله أيٌّ منهما. الحساب كله على الخادم.
               const SizedBox(height: 14),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Text(
-                    formatProductPrice(context, product),
+                    switch (_selectedVariantOf(product)) {
+                      final variant?
+                          when product.priceAnnounced && variant.hasOwnPrice =>
+                        formatPrice(context, variant.unitPriceOr(product.price)),
+                      _ => formatProductPrice(context, product),
+                    },
+                    key: const Key('product_price'),
                     textDirection:
                         product.priceAnnounced ? TextDirection.ltr : null,
                     style: theme.textTheme.headlineMedium?.copyWith(
@@ -391,7 +399,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                       color: AppColors.secondary,
                     ),
                   ),
-                  if (product.hasDiscount) ...[
+                  if (product.hasDiscount &&
+                      !(_selectedVariantOf(product)?.hasOwnPrice ?? false)) ...[
                     const SizedBox(width: 11),
                     Text(
                       product.previousPrice!.toStringAsFixed(0),
@@ -429,7 +438,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
 
               // [STEP 70] عرض القطعتين (085): المبلغ نفسه الذي تحسبه العربة على
               // الخادم لقطعتين من هذا المنتج — عرضٌ فقط، والحساب على الخادم.
-              if (product.pairPrice != null) ...[
+              if (product.pairPrice != null &&
+                  !(_selectedVariantOf(product)?.hasOwnPrice ?? false)) ...[
                 const SizedBox(height: 10),
                 Align(
                   alignment: AlignmentDirectional.centerStart,
@@ -556,10 +566,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
               const SizedBox(height: 9),
               Builder(
                 builder: (context) {
-                  final description = localizedProductDescription(
-                    product,
-                    context.language,
-                  );
+                  final description = product.descriptionAr;
                   return Text(
                     description.trim().isEmpty
                         ? context.strings('noDescriptionYet')
@@ -572,13 +579,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                   );
                 },
               ),
-              // [CRITICAL] كرديةٌ ناقصة (منتج قديم) تُعلَن لا تُخفى: العربي
-              // يُعرض لأنه المتاح، لا لأنه «الكردية».
-              if (product.names.isFallbackIn(context.language) ||
-                  product.descriptions.isFallbackIn(context.language)) ...[
-                const SizedBox(height: 10),
-                const _KurdishMissingNote(),
-              ],
 
               // الألوان (STEP 74) — الفعّالة وحدها؛ غير الفعّال مخفيّ.
               if (product.activeVariants.isNotEmpty) ...[
@@ -593,7 +593,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                       const SizedBox(width: 8),
                       Flexible(
                         child: Text(
-                          variant.nameIn(context.language),
+                          variant.name,
                           key: const Key('product_selected_color_name'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -906,7 +906,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
   /// يُشارَك الاسم وحده بدل أن يتأخّر الزرّ.
   Future<void> _shareProduct(Product product) async {
     final strings = context.strings;
-    final name = localizedProductName(product, context.language);
+    final name = product.nameAr;
     final settings = sl<StoreSettingsRepository>();
     var storeUrl = settings.links.shareUrl;
     if (storeUrl.isEmpty) {
@@ -967,38 +967,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
     'VARIANT_UNAVAILABLE',
     'VARIANT_OUT_OF_STOCK',
   };
-}
-
-/// إعلان أن المنتج معروضٌ بالعربية لأن كرديته ناقصة (منتج أقدم من إلزام
-/// الحقول الأربعة، هجرة ٠٦٦). يظهر في الواجهة الكردية وحدها.
-class _KurdishMissingNote extends StatelessWidget {
-  const _KurdishMissingNote();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(
-          Icons.translate_rounded,
-          size: 15,
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Text(
-            context.strings('productKurdishMissingNote'),
-            style: theme.textTheme.bodySmall?.copyWith(
-              fontSize: 12,
-              height: 1.6,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 /// زرّ عائم فوق فتحة صورة المنتج — ٤٠×٤٠ بنصف قطر ١٤ وظلّ خفيف.

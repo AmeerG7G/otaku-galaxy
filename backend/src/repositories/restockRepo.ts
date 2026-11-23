@@ -1,5 +1,5 @@
 import type pg from 'pg';
-import { kurdishOrNull } from '../utils/locale.js';
+
 
 /**
  * «أخبرني عند توفره»: اشتراك العميل بمنتج نافد المخزون.
@@ -66,10 +66,9 @@ export const restockRepo = {
   ): Promise<
     {
       productId: string;
-      /** الاسم العربي — الحقل القديم؛ الاسمان الصريحان بجانبه (066). */
+      /** الاسم العربي — الحقل القديم؛ `nameAr` مساوٍ له. */
       name: string;
       nameAr: string;
-      nameCkb: string | null;
       restockAt: string | null;
       inStock: boolean;
     }[]
@@ -77,11 +76,10 @@ export const restockRepo = {
     const { rows } = await db.query<{
       product_id: string;
       name: string;
-      name_ckb: string | null;
       restock_at: Date | string | null;
       in_stock: boolean;
     }>(
-      `SELECT rs.product_id, p.name, p.name_ckb, p.restock_at, (p.stock > 0) AS in_stock
+      `SELECT rs.product_id, p.name, p.restock_at, (p.stock > 0) AS in_stock
          FROM restock_subscriptions rs
          JOIN products p ON p.id = rs.product_id
         WHERE rs.user_id = $1
@@ -92,7 +90,6 @@ export const restockRepo = {
       productId: r.product_id,
       name: r.name,
       nameAr: r.name,
-      nameCkb: kurdishOrNull(r.name_ckb),
       restockAt: r.restock_at ? new Date(r.restock_at).toISOString() : null,
       inStock: r.in_stock === true,
     }));
@@ -179,9 +176,7 @@ export const restockRepo = {
       productId: string;
       variantId: string;
       nameAr: string;
-      nameCkb: string | null;
       colorNameAr: string;
-      colorNameCkb: string | null;
       colorHex: string | null;
       inStock: boolean;
     }[]
@@ -190,14 +185,12 @@ export const restockRepo = {
       product_id: string;
       variant_id: string;
       name: string;
-      name_ckb: string | null;
       color_name: string;
-      color_name_ckb: string | null;
       color_hex: string | null;
       in_stock: boolean;
     }>(
-      `SELECT rv.product_id, rv.variant_id, p.name, p.name_ckb,
-              v.color_name, v.color_name_ckb, v.color_hex,
+      `SELECT rv.product_id, rv.variant_id, p.name,
+              v.color_name, v.color_hex,
               (v.is_active AND v.stock > 0) AS in_stock
          FROM restock_variant_subscriptions rv
          JOIN products p ON p.id = rv.product_id
@@ -210,9 +203,7 @@ export const restockRepo = {
       productId: r.product_id,
       variantId: r.variant_id,
       nameAr: r.name,
-      nameCkb: kurdishOrNull(r.name_ckb),
       colorNameAr: r.color_name,
-      colorNameCkb: kurdishOrNull(r.color_name_ckb),
       colorHex: r.color_hex,
       inStock: r.in_stock === true,
     }));
@@ -232,16 +223,15 @@ export const restockRepo = {
     db: pg.Pool | pg.PoolClient,
     productId: string,
   ): Promise<
-    { userId: string; variantId: string; colorNameAr: string; colorNameCkb: string | null }[]
+    { userId: string; variantId: string; colorNameAr: string }[]
   > {
     const { rows } = await db.query<{
       user_id: string;
       variant_id: string;
       color_name: string;
-      color_name_ckb: string | null;
     }>(
       `WITH available AS (
-         SELECT v.id, v.color_name, v.color_name_ckb
+         SELECT v.id, v.color_name
            FROM product_variants v
            JOIN products p ON p.id = v.product_id
           WHERE v.product_id = $1
@@ -253,7 +243,7 @@ export const restockRepo = {
           WHERE rv.product_id = $1 AND rv.variant_id = a.id
          RETURNING rv.user_id, rv.variant_id, rv.created_at
        )
-       SELECT c.user_id, c.variant_id, a.color_name, a.color_name_ckb
+       SELECT c.user_id, c.variant_id, a.color_name
          FROM consumed c JOIN available a ON a.id = c.variant_id
         ORDER BY c.created_at`,
       [productId],
@@ -262,7 +252,6 @@ export const restockRepo = {
       userId: r.user_id,
       variantId: r.variant_id,
       colorNameAr: r.color_name,
-      colorNameCkb: kurdishOrNull(r.color_name_ckb),
     }));
   },
 

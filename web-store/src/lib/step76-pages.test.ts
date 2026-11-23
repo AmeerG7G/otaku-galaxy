@@ -126,7 +126,6 @@ describe('product page', () => {
       id,
       colorName: name,
       colorNameAr: name,
-      colorNameCkb: null,
       colorHex: '#ff0000',
       imageUrl: '/uploads/product/x.png',
       stock,

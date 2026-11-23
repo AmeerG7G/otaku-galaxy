@@ -161,12 +161,10 @@ describe('ضبط خصم التوصيل في نموذج المنتج', () => {
 })
 
 /**
- * [CRITICAL] محتوى المنتج بلغتين — أربعة حقول يكتبها المسؤول (هجرة ٠٦٦).
+ * [CRITICAL] محتوى المنتج عربيٌّ وحده (المحتوى الكردي متقاعد، 2026-11-23).
  *
- * لا حقل «اسم المنتج» عامٌّ واحد: الاسم والوصف بالعربية تحت «العربية»،
- * والاسم والوصف بالكردية تحت «الكردية». الإنشاء يُلزم العربية؛ الكردية
- * اختيارية (المالك، 2026-10-26) ويجوز مسحها بالتعديل. العربية المكتوبة لا تُفرَّغ،
- * ولا يُجبَر المسؤول على اختلاق ما نقص في منتجٍ قديم.
+ * الاسم والوصف بالعربية، إلزاميان عند الإنشاء، والمكتوب منهما لا يُفرَّغ
+ * بالتعديل. لا حقل كردي في النموذج، ولا مفتاح كردي في ما يُرسَل.
  */
 function renderFormIn(mode: 'create' | 'edit', initialValues = {}) {
   const onSubmit = vi.fn()
@@ -198,9 +196,8 @@ function renderFormIn(mode: 'create' | 'edit', initialValues = {}) {
 }
 
 const REQUIRED_MESSAGES = ['اسم المنتج بالعربية مطلوب', 'وصف المنتج بالعربية مطلوب']
-const KURDISH_REQUIRED = ['اسم المنتج بالكردية مطلوب', 'وصف المنتج بالكردية مطلوب']
 
-describe('[CRITICAL] محتوى المنتج بلغتين في النموذج', () => {
+describe('[CRITICAL] محتوى المنتج في النموذج — عربيٌّ وحده', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(listAdminCategories).mockResolvedValue({
@@ -209,49 +206,27 @@ describe('[CRITICAL] محتوى المنتج بلغتين في النموذج', 
     vi.mocked(listFranchises).mockResolvedValue({ items: [] } as never)
   })
 
-  it('الإنشاء يعرض الحقول الأربعة مجمَّعةً تحت «العربية» و«الكردية» — لا حقل اسمٍ عامّ', async () => {
+  it('الإنشاء يعرض الاسم والوصف بالعربية — ولا حقل كردي', async () => {
     renderFormIn('create')
     const ar = await screen.findByTestId('content-ar')
-    const ckb = screen.getByTestId('content-ckb')
-    expect(within(ar).getByText('العربية')).toBeInTheDocument()
     expect(within(ar).getByLabelText('اسم المنتج بالعربي')).toBeInTheDocument()
     expect(within(ar).getByLabelText('وصف المنتج بالعربي')).toBeInTheDocument()
-    expect(within(ckb).getByText('الكردية')).toBeInTheDocument()
-    expect(within(ckb).getByLabelText('ناوی بەرهەم بە کوردی')).toBeInTheDocument()
-    expect(within(ckb).getByLabelText('وەسفی بەرهەم بە کوردی')).toBeInTheDocument()
-    expect(screen.queryByLabelText('اسم المنتج')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('الوصف')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('content-ckb')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('ناوی بەرهەم بە کوردی')).not.toBeInTheDocument()
+    expect(screen.queryByText(/الكردية ناقصة/)).not.toBeInTheDocument()
   })
 
-  it('الإرسال الفارغ يُرفض برسالةٍ لكل حقلٍ عربي — ولا رسالة «مطلوب» للكردية', async () => {
+  it('الإرسال الفارغ يُرفض برسالةٍ لكل حقلٍ عربي', async () => {
     const { onSubmit } = renderFormIn('create')
     await screen.findByTestId('content-ar')
     await userEvent.click(screen.getByRole('button', { name: 'إضافة المنتج' }))
     for (const text of REQUIRED_MESSAGES) {
       expect(await screen.findByText(text)).toBeInTheDocument()
     }
-    for (const text of KURDISH_REQUIRED) {
-      expect(screen.queryByText(text)).not.toBeInTheDocument()
-    }
     expect(onSubmit).not.toHaveBeenCalled()
   })
 
-  it('[CRITICAL] الإنشاء بلا كردية يُرسَل — الكردية اختيارية (2026-10-26)', async () => {
-    const { onSubmit } = renderFormIn('create')
-    await screen.findByTestId('content-ar')
-    await userEvent.type(screen.getByLabelText('اسم المنتج بالعربي'), 'حقيبة')
-    await userEvent.type(screen.getByLabelText('وصف المنتج بالعربي'), 'وصف')
-    await userEvent.click(screen.getByRole('button', { name: 'إضافة المنتج' }))
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
-    expect(onSubmit.mock.calls[0]![0]).toMatchObject({
-      nameAr: 'حقيبة',
-      descriptionAr: 'وصف',
-      nameCkb: '',
-      descriptionCkb: '',
-    })
-  })
-
-  it('المسافات وحدها فارغة — تُرفض كالغياب في العربية', async () => {
+  it('المسافات وحدها فارغة — تُرفض كالغياب', async () => {
     const { onSubmit } = renderFormIn('create')
     await screen.findByTestId('content-ar')
     for (const label of ['اسم المنتج بالعربي', 'وصف المنتج بالعربي']) {
@@ -264,32 +239,25 @@ describe('[CRITICAL] محتوى المنتج بلغتين في النموذج', 
     expect(onSubmit).not.toHaveBeenCalled()
   })
 
-  it('القيم تصل مقصوصةً كلٌّ في حقله — واليونيكود الكردي كما كُتب', async () => {
+  it('[CRITICAL] القيم تصل مقصوصةً — ولا مفتاح كردي في المُرسَل', async () => {
     const { onSubmit } = renderFormIn('create')
     await screen.findByTestId('content-ar')
     await userEvent.type(screen.getByLabelText('اسم المنتج بالعربي'), '  حقيبة ناروتو ')
     await userEvent.type(screen.getByLabelText('وصف المنتج بالعربي'), 'حقيبة مدرسية بتصميم ناروتو')
-    await userEvent.type(screen.getByLabelText('ناوی بەرهەم بە کوردی'), ' جانتای ناروتۆ  ')
-    await userEvent.type(screen.getByLabelText('وەسفی بەرهەم بە کوردی'), 'جانتای قوتابخانە بە دیزاینی ناروتۆ')
     await userEvent.click(screen.getByRole('button', { name: 'إضافة المنتج' }))
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
-    expect(onSubmit.mock.calls[0]![0]).toMatchObject({
+    const sent = onSubmit.mock.calls[0]![0]
+    expect(sent).toMatchObject({
       nameAr: 'حقيبة ناروتو',
       descriptionAr: 'حقيبة مدرسية بتصميم ناروتو',
-      nameCkb: 'جانتای ناروتۆ',
-      descriptionCkb: 'جانتای قوتابخانە بە دیزاینی ناروتۆ',
       price: 1000,
       stock: 2,
     })
+    expect(Object.keys(sent).filter((key) => /ckb/i.test(key))).toEqual([])
   })
 
   it('التعديل: العربية المكتوبة لا تُفرَّغ — مسح الاسم العربي يُرفض', async () => {
-    const { onSubmit } = renderFormIn('edit', {
-      nameAr: 'حقيبة',
-      descriptionAr: 'وصف',
-      nameCkb: 'جانتا',
-      descriptionCkb: 'وەسف',
-    })
+    const { onSubmit } = renderFormIn('edit', { nameAr: 'حقيبة', descriptionAr: 'وصف' })
     const input = await screen.findByLabelText('اسم المنتج بالعربي')
     await userEvent.clear(input)
     await userEvent.click(screen.getByRole('button', { name: 'حفظ التعديلات' }))
@@ -297,37 +265,12 @@ describe('[CRITICAL] محتوى المنتج بلغتين في النموذج', 
     expect(onSubmit).not.toHaveBeenCalled()
   })
 
-  it('التعديل: مسح الاسم الكردي مقبول — يصل فارغاً (الصفحة ترسله `null`)', async () => {
-    const { onSubmit } = renderFormIn('edit', {
-      nameAr: 'حقيبة',
-      descriptionAr: 'وصف',
-      nameCkb: 'جانتا',
-      descriptionCkb: 'وەسف',
-    })
-    const input = await screen.findByLabelText('ناوی بەرهەم بە کوردی')
-    expect(input).toHaveValue('جانتا')
-    await userEvent.clear(input)
+  it('منتجٌ قديم بوصفٍ عربي فارغ: النقص معلَن، والحفظ لا يُحجَب', async () => {
+    const { onSubmit } = renderFormIn('edit', { nameAr: 'منتج قديم', descriptionAr: '' })
+    expect(await screen.findByText('الوصف العربي فارغ لهذا المنتج')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'حفظ التعديلات' }))
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
-    expect(onSubmit.mock.calls[0]![0]).toMatchObject({ nameAr: 'حقيبة', nameCkb: '', descriptionCkb: 'وەسف' })
-  })
-
-  it('[CRITICAL] منتجٌ قديم بلا كردية: النقص معلَن، والحفظ لا يُحجَب ولا يُختلق نصّ', async () => {
-    const { onSubmit } = renderFormIn('edit', {
-      nameAr: 'منتج قديم',
-      descriptionAr: '',
-      nameCkb: '',
-      descriptionCkb: '',
-    })
-    expect(await screen.findByText('الكردية ناقصة لهذا المنتج')).toBeInTheDocument()
-    expect(screen.getByText('الوصف العربي فارغ لهذا المنتج')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'حفظ التعديلات' }))
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
-    expect(onSubmit.mock.calls[0]![0]).toMatchObject({
-      nameAr: 'منتج قديم',
-      nameCkb: '',
-      descriptionCkb: '',
-    })
+    expect(onSubmit.mock.calls[0]![0]).toMatchObject({ nameAr: 'منتج قديم' })
   })
 })
 

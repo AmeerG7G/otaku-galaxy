@@ -312,8 +312,6 @@ export interface ReviewDto {
   productName: string;
   /** لقطة الاسم بالعربية صراحةً (= `productName`). */
   productNameAr: string;
-  /** لقطة الاسم بالكردية؛ `null` = بلا كردية وقت الطلب. التطبيق يختار بلغة واجهته. */
-  productNameCkb: string | null;
   orderId: string;
   rating: number;
   comment: string;

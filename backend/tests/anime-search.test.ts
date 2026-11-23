@@ -62,8 +62,6 @@ describe('البحث بالأنمي', () => {
         .send({
           nameAr: name,
           descriptionAr: 'وصف',
-          nameCkb: name,
-          descriptionCkb: 'وەسف',
           price: 9000,
           categoryId: catalog.categoryId,
           subcategoryId,
@@ -83,8 +81,6 @@ describe('البحث بالأنمي', () => {
       .send({
         nameAr: PIN,
         descriptionAr: 'وصف',
-        nameCkb: PIN,
-        descriptionCkb: 'وەسف',
         price: 3000,
         categoryId: catalog.categoryId,
         stock: 5,

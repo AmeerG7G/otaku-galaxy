@@ -31,8 +31,6 @@ describe('حذف الأنمي ولو ارتبط بمنتجات — المنتج�
       .send({
         nameAr: name,
         descriptionAr: 'وصف',
-        nameCkb: name,
-        descriptionCkb: 'وەسف',
         price: 9000,
         categoryId: catalog.categoryId,
         subcategoryId: catalog.subcategoryId,

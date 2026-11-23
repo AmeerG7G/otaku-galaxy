@@ -9,23 +9,20 @@ export interface OrderItemSnapshot {
    * وللوحة التحكم.
    */
   productName: string;
-  /** لقطة الاسم بالعربية صراحةً (= `productName`) — 066. */
-  productNameAr: string;
   /**
-   * لقطة الاسم بالكردية وقت الطلب؛ `null` = لم تكن للمنتج كردية حينها، أو
-   * طلبٌ أقدم من 066 (لا تُختلق لقطةٌ لتاريخٍ مضى). التطبيق يختار بلغة واجهته.
+   * لقطة الاسم بالعربية صراحةً (= `productName`) — 066. لقطة الكردية القديمة
+   * (`product_name_ckb`) باقيةٌ في القاعدة ولا تُقرأ ولا تُكتب (2026-11-23).
    */
-  productNameCkb: string | null;
+  productNameAr: string;
   /** صورة المنتج وقت الطلب — ولبندٍ بلون صورةُ اللون (087). */
   imageUrl: string | null;
   /**
-   * لقطة اللون وقت الطلب (087) — `null` كلها لبندٍ بلا لون. الاسم العربي في
-   * `variantColorName` كاسم المنتج، و`variantColorNameAr`/`Ckb` صريحان.
+   * لقطة اللون/التصميم وقت الطلب (087) — `null` كلها لبندٍ بلا خيار. الاسم
+   * العربي في `variantColorName` كاسم المنتج.
    */
   variantId: string | null;
   variantColorName: string | null;
   variantColorNameAr?: string | null;
-  variantColorNameCkb: string | null;
   variantColorHex: string | null;
   /** ما يمثّله الخيار لحظة الطلب (090); NULL في القاعدة = لون (سطرٌ أقدم). */
   variantKind?: 'color' | 'design' | 'size' | null;
@@ -140,12 +137,12 @@ const ORDER_WITH_CUSTOMER = `
               'productId', oi.product_id,
               'productName', oi.product_name,
               'productNameAr', oi.product_name,
-              'productNameCkb', oi.product_name_ckb,
+
               'imageUrl', oi.image_url,
               'variantId', oi.variant_id,
               'variantColorName', oi.variant_color_name,
               'variantColorNameAr', oi.variant_color_name,
-              'variantColorNameCkb', oi.variant_color_name_ckb,
+
               'variantColorHex', oi.variant_color_hex,
               'variantKind', CASE WHEN oi.variant_id IS NULL THEN NULL
                                   ELSE COALESCE(oi.variant_kind, 'color') END,
@@ -417,16 +414,15 @@ export const orderRepo = {
     for (const item of input.items) {
       await db.query(
         `INSERT INTO order_items (
-           order_id, product_id, product_name, product_name_ckb, image_url, option_value,
+           order_id, product_id, product_name, image_url, option_value,
            price, quantity, line_total, pair_price,
-           variant_id, variant_color_name, variant_color_name_ckb, variant_color_hex,
+           variant_id, variant_color_name, variant_color_hex,
            variant_kind
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
         [
           order.id,
           item.productId,
           item.productNameAr,
-          item.productNameCkb,
           item.imageUrl,
           item.optionValue,
           item.price,
@@ -435,7 +431,6 @@ export const orderRepo = {
           item.pairPrice,
           item.variantId,
           item.variantColorName,
-          item.variantColorNameCkb,
           item.variantColorHex,
           item.variantId ? (item.variantKind ?? 'color') : null,
         ],

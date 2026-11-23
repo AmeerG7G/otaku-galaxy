@@ -1,6 +1,5 @@
-import '../../../../core/l10n/bilingual_text.dart';
+import '../../../../core/l10n/content_text.dart';
 import '../../../../core/network/media_url.dart';
-import '../../../settings/presentation/cubit/locale_cubit.dart';
 
 /// وجهة البنر عند الضغط — تطابق `destination_type` في القاعدة.
 enum BannerDestination { product, category, subcategory, anime, none }
@@ -26,18 +25,14 @@ BannerDestination _destinationFrom(String? raw) {
 /// أعلى الرئيسية، و`promo` الشريط الأفقي تحتها. الوجهة كذلك بيانات لا كود —
 /// لا مسار تنقّل مخبوز في الواجهة.
 ///
-/// النصّ بلغتين (هجرة ٠٦٧): عنوانٌ وسطرٌ ثانٍ بالعربية، ومثلهما بالكردية —
-/// يكتبها المسؤول مستقلةً، وكلٌّ اختياري. لا `title` واحداً: الشاشة تقرأ
-/// [titleIn]/[subtitleIn] بلغة واجهتها **الآن**، فيتبدّل النصّ مع تبديل اللغة
-/// بلا جلبٍ ثانٍ.
+/// النصّ (هجرة ٠٦٧): عنوانٌ وسطرٌ ثانٍ، كلٌّ اختياري — محتوى تجاري **عربيٌّ في
+/// كل لغة واجهة** (2026-11-23). الشاشة تقرأ [title]/[subtitle].
 class Banner {
   const Banner({
     required this.id,
     this.imageUrl,
     this.titleAr,
     this.subtitleAr,
-    this.titleCkb,
-    this.subtitleCkb,
     this.placement = 'promo',
     this.destination = BannerDestination.none,
     this.destinationValue,
@@ -52,25 +47,17 @@ class Banner {
   /// السطر الثاني بالعربية؛ `null` = لا سطر عربي.
   final String? subtitleAr;
 
-  /// العنوان بالكردية (سوراني)؛ `null` = ناقص.
-  final String? titleCkb;
-
-  /// السطر الثاني بالكردية (سوراني)؛ `null` = ناقص.
-  final String? subtitleCkb;
-
   final String placement;
   final BannerDestination destination;
 
   /// معرّف الوجهة (منتج/قسم/أنمي) — يفسَّر حسب [destination].
   final String? destinationValue;
 
-  /// العنوان بلغة الواجهة — لغتها إن حضرت وإلا الأخرى، أو `null` بلا نصّ.
-  String? titleIn(AppLanguage language) =>
-      pickEitherLanguage(ar: titleAr, ckb: titleCkb, language: language);
+  /// العنوان المعروض — `null` بلا نصّ (فتعرض الواجهة نصّها الافتراضي).
+  String? get title => presentContent(titleAr);
 
-  /// السطر الثاني بلغة الواجهة — القاعدة نفسها ([pickEitherLanguage]).
-  String? subtitleIn(AppLanguage language) =>
-      pickEitherLanguage(ar: subtitleAr, ckb: subtitleCkb, language: language);
+  /// السطر الثاني المعروض — `null` بلا نصّ.
+  String? get subtitle => presentContent(subtitleAr);
 
   /// هل للبنر وجهة قابلة للفتح؟
   bool get isTappable =>
@@ -83,8 +70,6 @@ class Banner {
       imageUrl: resolveMediaUrl(json['imageUrl'] as String?),
       titleAr: _explicitOrLegacy(json, 'titleAr', legacyKey: 'title'),
       subtitleAr: _explicitOrLegacy(json, 'subtitleAr', legacyKey: 'subtitle'),
-      titleCkb: _text(json['titleCkb']),
-      subtitleCkb: _text(json['subtitleCkb']),
       placement: json['placement']?.toString() ?? 'promo',
       destination: _destinationFrom(json['destinationType'] as String?),
       destinationValue: json['destinationValue'] as String?,

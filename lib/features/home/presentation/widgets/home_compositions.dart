@@ -7,7 +7,6 @@ import '../../../../core/design_system/design_system.dart';
 import '../../../visuals/domain/visual_slot.dart';
 import '../../../visuals/presentation/character_artwork.dart';
 import '../../../products/domain/entities/banner.dart' as model;
-import '../../../settings/presentation/cubit/locale_cubit.dart';
 
 /// عنوان قسم بتصميم v2: عنوان عريض بخط Tajawal + رابط «عرض الكل» اختياري.
 class SectionHeader extends StatelessWidget {
@@ -190,22 +189,17 @@ class HomeHeroCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // نصّ البنر بلغة الواجهة الآن — الكردية الناقصة تسقط إلى العربية والعكس.
-    final title = banner.titleIn(context.language);
-    final subtitle = banner.subtitleIn(context.language);
+    // نصّ البنر عربيٌّ في كل واجهة (محتوى تجاري، 2026-11-23).
+    final title = banner.title;
+    final subtitle = banner.subtitle;
     // [CRITICAL] (البوّابة ٥، 2026-10-10) نصّا البطل منطقتان تحجزان ما تحتاجه
     // أطول ترجمتيهما (`BoundedText.reserveFor`): ارتفاع البطاقة يتبع النصّ،
     // والشخصية موسَّطةٌ فيها — عنوانٌ كردي أطول بسطرٍ كان يطيلها ٣٩ ويُنزل
     // الشخصية ١٩٫٥ عند ×١٫٣. الأطول يُصغَّر أولاً حتى ٠٫٨، ولا يُحجز سطرٌ
     // زائد بكل لغة إلا لما لا يتّسع حتى عنده.
-    // الاحتياط ثنائي الاتجاه (`pickEitherLanguage`): النصّ موجودٌ بكل لغة أو
-    // غائبٌ بكلّها، فالقائمتان كاملتان أو فارغتان.
-    final titles = [
-      for (final l in AppLanguage.values) ?banner.titleIn(l),
-    ];
-    final subtitles = [
-      for (final l in AppLanguage.values) ?banner.subtitleIn(l),
-    ];
+    // النصّ واحدٌ في كل لغة واجهة الآن، فالحجز له وحده.
+    final titles = [?title];
+    final subtitles = [?subtitle];
     final kicker = subtitle == null ? null : BoundedText(
       subtitle,
       maxLines: 2,
@@ -474,9 +468,9 @@ class HomePromoRail extends StatelessWidget {
                   if (index > 0) const SizedBox(width: AppDimens.space4),
                   _PromoCard(
                     title:
-                        banner.titleIn(context.language) ??
+                        banner.title ??
                         context.strings('promoBadge'),
-                    subtitle: banner.subtitleIn(context.language) ?? '',
+                    subtitle: banner.subtitle ?? '',
                     // الأولى بلا شخصية احتياطية: كانت الصورة 4، وحُذفت
                     // (2026-09-28) — صورة البنر المرفوعة وحدها تُعرض.
                     slot: index == 0 ? null : VisualSlots.homePromoSecondary,

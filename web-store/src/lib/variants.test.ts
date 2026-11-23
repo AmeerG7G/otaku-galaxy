@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProductVariant } from './types';
 import type { SessionData } from './session';
-import { cartAddBody, customerVariants, initialVariantId, lineColorName, safeHex, variantAvailable, variantKindText } from './variants';
+import { cartAddBody, customerVariants, initialVariantId, hasOwnPrice, lineColorName, safeHex, variantAvailable, variantKindText } from './variants';
 
 /** Product colours on the storefront (STEP 74, contract §2–§4). */
 
@@ -9,7 +9,6 @@ const variant = (overrides: Partial<ProductVariant>): ProductVariant => ({
   id: 'v',
   colorName: 'أحمر',
   colorNameAr: 'أحمر',
-  colorNameCkb: null,
   colorHex: '#FF0000',
   imageUrl: 'http://api.test/uploads/product/red.png',
   stock: 3,
@@ -45,13 +44,18 @@ describe('customer colours', () => {
     expect(safeHex(null)).toBeNull();
   });
 
-  it('line colour names: Arabic by default, Kurdish only when rendering Kurdish and present', () => {
-    const line = { variantColorName: 'أحمر', variantColorNameAr: 'أحمر', variantColorNameCkb: 'سوور' };
+  it('line colour names are Arabic — business content is Arabic-only (2026-11-23)', () => {
+    const line = { variantColorName: 'أحمر', variantColorNameAr: 'أحمر' };
     expect(lineColorName(line)).toBe('أحمر');
-    expect(lineColorName(line, 'ckb')).toBe('سوور');
-    expect(lineColorName({ ...line, variantColorNameCkb: null }, 'ckb')).toBe('أحمر');
+    expect(lineColorName({ variantColorNameAr: 'أزرق' })).toBe('أزرق');
     expect(lineColorName({ variantColorName: null })).toBeNull();
     expect(lineColorName({})).toBeNull();
+  });
+
+  it('a design with its own price (096) is told apart from one inheriting the product price', () => {
+    expect(hasOwnPrice({ priceOverride: 25000 })).toBe(true);
+    expect(hasOwnPrice({ priceOverride: null })).toBe(false);
+    expect(hasOwnPrice({})).toBe(false);
   });
 });
 

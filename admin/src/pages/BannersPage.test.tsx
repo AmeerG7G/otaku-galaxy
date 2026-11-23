@@ -30,8 +30,8 @@ import BannersPage from './BannersPage'
 import type { AdminBanner } from '../types/banners'
 
 /**
- * [CRITICAL] نصّ البنر بلغتين (هجرة ٠٦٧) — عنوانٌ وسطرٌ ثانٍ تحت «العربية»،
- * ومثلهما تحت «الكردية». لا ترجمة ولا نسخ؛ وحفظ لغةٍ لا يعيد كتابة الأخرى.
+ * [CRITICAL] نصّ البنر عربيٌّ وحده (067، والكردي متقاعد منذ 2026-11-23) — عنوانٌ
+ * وسطرٌ ثانٍ؛ التعديل يرسل ما تغيّر وحده، ولا حقل كردي في النموذج ولا المُرسَل.
  */
 function banner(overrides: Partial<AdminBanner> = {}): AdminBanner {
   return {
@@ -41,8 +41,6 @@ function banner(overrides: Partial<AdminBanner> = {}): AdminBanner {
     subtitle: 'نص عربي تجريبي',
     titleAr: 'عنوان عربي تجريبي',
     subtitleAr: 'نص عربي تجريبي',
-    titleCkb: 'ناونیشانی تاقیکردنەوە',
-    subtitleCkb: 'دەقی تاقیکردنەوە',
     placement: 'promo',
     destinationType: 'none',
     destinationValue: null,
@@ -71,12 +69,11 @@ function renderPage() {
 }
 
 const LABELS = {
-  titleAr: 'العنوان بالعربية',
-  subtitleAr: 'السطر الثاني بالعربية',
-  titleCkb: 'العنوان بالكردية',
-  subtitleCkb: 'السطر الثاني بالكردية',
+  titleAr: 'العنوان',
+  subtitleAr: 'السطر الثاني',
 } as const
 
+/** المفاتيح النصّية الممكنة — الكرديان لكشف أي تسرّبٍ إلى المُرسَل. */
 const CONTENT_KEYS = ['titleAr', 'subtitleAr', 'titleCkb', 'subtitleCkb'] as const
 
 type User = ReturnType<typeof userEvent.setup>
@@ -130,40 +127,29 @@ beforeEach(() => {
   vi.mocked(updateBanner).mockResolvedValue({ row: banner(), message: 'حُدّث البنر' })
 })
 
-describe('إضافة بنر — العربية والكردية منفصلتان', () => {
-  it('النموذج يعرض الحقول الأربعة مجمَّعةً تحت «العربية» و«الكردية» — لا حقل عنوانٍ عامّ', async () => {
+describe('إضافة بنر — النصّ عربيٌّ وحده', () => {
+  it('النموذج يعرض العنوان والسطر الثاني بالعربية — ولا حقل كردي', async () => {
     const user = userEvent.setup({ delay: null })
     renderPage()
     const dialog = await openCreator(user)
     const ar = within(dialog).getByTestId('banner-content-ar')
-    const ckb = within(dialog).getByTestId('banner-content-ckb')
     expect(within(dialog).getByText('محتوى البنر')).toBeInTheDocument()
-    expect(within(ar).getByText('العربية')).toBeInTheDocument()
-    expect(within(ckb).getByText('الكردية')).toBeInTheDocument()
-
     for (const key of ['titleAr', 'subtitleAr'] as const) {
       const input = within(ar).getByLabelText(LABELS[key])
       expect(input).toHaveAttribute('lang', 'ar')
       expect(input).toHaveAttribute('dir', 'rtl')
     }
-    for (const key of ['titleCkb', 'subtitleCkb'] as const) {
-      const input = within(ckb).getByLabelText(LABELS[key])
-      expect(input).toHaveAttribute('lang', 'ckb')
-      expect(input).toHaveAttribute('dir', 'rtl')
-    }
-    expect(within(dialog).queryByLabelText('العنوان')).not.toBeInTheDocument()
-    expect(within(dialog).queryByLabelText('السطر الثاني')).not.toBeInTheDocument()
+    expect(within(dialog).queryByTestId('banner-content-ckb')).not.toBeInTheDocument()
+    expect(within(dialog).queryByLabelText('العنوان بالكردية')).not.toBeInTheDocument()
   })
 
-  it('[CRITICAL] كل لغةٍ تصل في حقليها مقصوصةً — واليونيكود الكردي كما كُتب، بلا المفتاحين القديمين', async () => {
+  it('[CRITICAL] النصّ يصل مقصوصاً، بلا المفتاحين القديمين ولا أي مفتاحٍ كردي', async () => {
     const user = userEvent.setup({ delay: null })
     renderPage()
     const dialog = await openCreator(user)
     await fillRequired(user, dialog)
     await fill(user, within(dialog).getByLabelText(LABELS.titleAr), '  عنوان عربي تجريبي ')
     await fill(user, within(dialog).getByLabelText(LABELS.subtitleAr), 'نص عربي تجريبي')
-    await fill(user, within(dialog).getByLabelText(LABELS.titleCkb), ' ناونیشانی تاقیکردنەوە  ')
-    await fill(user, within(dialog).getByLabelText(LABELS.subtitleCkb), 'دەقی تاقیکردنەوە')
     await save(user, dialog)
 
     await waitFor(() => expect(createBanner).toHaveBeenCalledTimes(1))
@@ -174,55 +160,46 @@ describe('إضافة بنر — العربية والكردية منفصلتان
       destinationType: 'none',
       titleAr: 'عنوان عربي تجريبي',
       subtitleAr: 'نص عربي تجريبي',
-      titleCkb: 'ناونیشانی تاقیکردنەوە',
-      subtitleCkb: 'دەقی تاقیکردنەوە',
     })
+    expect(sentContentKeys(payload)).toEqual(['titleAr', 'subtitleAr'])
     expect(payload).not.toHaveProperty('title')
     expect(payload).not.toHaveProperty('subtitle')
   })
 
-  it('النصّ اختياري: بلا كردية يُرسل null صريحة — لا نسخ من العربية', async () => {
+  it('النصّ اختياري: الفارغ يُرسَل null صريحة', async () => {
     const user = userEvent.setup({ delay: null })
     renderPage()
     const dialog = await openCreator(user)
     await fillRequired(user, dialog)
-    await fill(user, within(dialog).getByLabelText(LABELS.titleAr), 'عربي وحده')
+    await fill(user, within(dialog).getByLabelText(LABELS.titleAr), 'عنوان وحده')
     await save(user, dialog)
-
     await waitFor(() => expect(createBanner).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(createBanner).mock.calls[0]![0]).toMatchObject({
-      titleAr: 'عربي وحده',
-      subtitleAr: null,
-      titleCkb: null,
-      subtitleCkb: null,
-    })
+    expect(vi.mocked(createBanner).mock.calls[0]![0]).toMatchObject({ titleAr: 'عنوان وحده', subtitleAr: null })
   })
 
-  it('الحدّ لكل لغة: عنوانٌ كردي فوق ١٠٠ حرف يُرفض برسالةٍ تسمّي لغته ولا يصل الخادم', async () => {
+  it('الحدّ: عنوانٌ فوق ١٠٠ حرف يُرفض ولا يصل الخادم', async () => {
     const user = userEvent.setup({ delay: null })
     renderPage()
     const dialog = await openCreator(user)
     await fillRequired(user, dialog)
-    await fill(user, within(dialog).getByLabelText(LABELS.titleCkb), 'ک'.repeat(101))
-    expect(await within(dialog).findByText('العنوان بالكردية يجب ألا يتجاوز 100 حرف')).toBeInTheDocument()
+    await fill(user, within(dialog).getByLabelText(LABELS.titleAr), 'ع'.repeat(101))
+    expect(await within(dialog).findByText('العنوان يجب ألا يتجاوز 100 حرف')).toBeInTheDocument()
     await save(user, dialog)
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(createBanner).not.toHaveBeenCalled()
   })
 })
 
-describe('[CRITICAL] تعديل بنر — كل لغةٍ مستقلة', () => {
-  it('الحقول تُملأ كلٌّ بلغتها كما حفظها الخادم', async () => {
+describe('[CRITICAL] تعديل بنر — ما تغيّر وحده', () => {
+  it('الحقلان يُملآن كما حفظهما الخادم', async () => {
     const user = userEvent.setup({ delay: null })
     renderPage()
     const dialog = await openEditor(user)
     expect(within(dialog).getByLabelText(LABELS.titleAr)).toHaveValue('عنوان عربي تجريبي')
     expect(within(dialog).getByLabelText(LABELS.subtitleAr)).toHaveValue('نص عربي تجريبي')
-    expect(within(dialog).getByLabelText(LABELS.titleCkb)).toHaveValue('ناونیشانی تاقیکردنەوە')
-    expect(within(dialog).getByLabelText(LABELS.subtitleCkb)).toHaveValue('دەقی تاقیکردنەوە')
   })
 
-  it('تعديل العربية وحدها يُرسل العربية وحدها — الكردية لا تُعاد كتابتها', async () => {
+  it('تعديل العنوان وحده يُرسله وحده', async () => {
     const user = userEvent.setup({ delay: null })
     renderPage()
     const dialog = await openEditor(user)
@@ -238,60 +215,27 @@ describe('[CRITICAL] تعديل بنر — كل لغةٍ مستقلة', () => {
     expect(payload.titleAr).toBe('عنوان عربي معدَّل')
   })
 
-  it('تعديل الكردية وحدها يُرسل الكردية وحدها — العربية لا تُعاد كتابتها', async () => {
+  it('مسح حقلٍ يُرسل null لذلك الحقل وحده؛ والحفظ بلا تغيير لا يكتب نصاً', async () => {
     const user = userEvent.setup({ delay: null })
     renderPage()
     const dialog = await openEditor(user)
-    const input = within(dialog).getByLabelText(LABELS.subtitleCkb)
-    await user.clear(input)
-    await fill(user, input, 'دەقی نوێ')
+    await user.clear(within(dialog).getByLabelText(LABELS.subtitleAr))
     await save(user, dialog)
-
     await waitFor(() => expect(updateBanner).toHaveBeenCalledTimes(1))
     const payload = vi.mocked(updateBanner).mock.calls[0]![1]
-    expect(sentContentKeys(payload)).toEqual(['subtitleCkb'])
-    expect(payload.subtitleCkb).toBe('دەقی نوێ')
-  })
-
-  it('مسح حقلٍ يُرسل null لذلك الحقل وحده', async () => {
-    const user = userEvent.setup({ delay: null })
-    renderPage()
-    const dialog = await openEditor(user)
-    await user.clear(within(dialog).getByLabelText(LABELS.titleCkb))
-    await save(user, dialog)
-
-    await waitFor(() => expect(updateBanner).toHaveBeenCalledTimes(1))
-    const payload = vi.mocked(updateBanner).mock.calls[0]![1]
-    expect(sentContentKeys(payload)).toEqual(['titleCkb'])
-    expect(payload.titleCkb).toBeNull()
-  })
-
-  it('[CRITICAL] بنرٌ قديم بلا كردية: حقولها فارغة لا منسوخة من العربية، والحفظ بلا تغيير لا يكتب نصاً', async () => {
-    vi.mocked(listAdminBanners).mockResolvedValue({
-      items: [banner({ titleCkb: null, subtitleCkb: null })],
-    })
-    const user = userEvent.setup({ delay: null })
-    renderPage()
-    const dialog = await openEditor(user)
-    expect(within(dialog).getByLabelText(LABELS.titleCkb)).toHaveValue('')
-    expect(within(dialog).getByLabelText(LABELS.subtitleCkb)).toHaveValue('')
-    await save(user, dialog)
-
-    await waitFor(() => expect(updateBanner).toHaveBeenCalledTimes(1))
-    expect(sentContentKeys(vi.mocked(updateBanner).mock.calls[0]![1])).toEqual([])
+    expect(sentContentKeys(payload)).toEqual(['subtitleAr'])
+    expect(payload.subtitleAr).toBeNull()
   })
 
   it('القيم تبقى بعد إعادة التحميل: الحفظ يعيد جلب القائمة، والنموذج يُفتح بما أعاده الخادم', async () => {
     const user = userEvent.setup({ delay: null })
     renderPage()
     const dialog = await openEditor(user)
-    const input = within(dialog).getByLabelText(LABELS.titleCkb)
+    const input = within(dialog).getByLabelText(LABELS.subtitleAr)
     await user.clear(input)
-    await fill(user, input, 'ناونیشانی نوێ')
-    // ما يعيده الخادم بعد الحفظ يختلف عمّا في النموذج (عنوانٌ عربي عدّله غيرُنا)
-    // — فالنموذج المُعاد فتحه يُثبت أنه مُلئ من الجلب الجديد لا من حالته القديمة.
+    await fill(user, input, 'سطر جديد')
     vi.mocked(listAdminBanners).mockResolvedValue({
-      items: [banner({ titleAr: 'عنوان من الخادم', titleCkb: 'ناونیشانی نوێ' })],
+      items: [banner({ titleAr: 'عنوان من الخادم', subtitleAr: 'سطر جديد' })],
     })
     await save(user, dialog)
     await waitFor(() => expect(listAdminBanners).toHaveBeenCalledTimes(2))
@@ -301,24 +245,18 @@ describe('[CRITICAL] تعديل بنر — كل لغةٍ مستقلة', () => {
     await waitFor(() =>
       expect(within(reopened).getByLabelText(LABELS.titleAr)).toHaveValue('عنوان من الخادم'),
     )
-    expect(within(reopened).getByLabelText(LABELS.titleCkb)).toHaveValue('ناونیشانی نوێ')
-    expect(within(reopened).getByLabelText(LABELS.subtitleCkb)).toHaveValue('دەقی تاقیکردنەوە')
+    expect(within(reopened).getByLabelText(LABELS.subtitleAr)).toHaveValue('سطر جديد')
   })
 })
 
 describe('قائمة البنرات', () => {
-  it('العنوان باللغتين، و«الكردية ناقصة» لبنرٍ قديم عربيٍّ وحده', async () => {
+  it('العنوان العربي وحده — لا شارة «الكردية ناقصة»', async () => {
     vi.mocked(listAdminBanners).mockResolvedValue({
-      items: [
-        banner(),
-        banner({ id: 'b2', titleAr: 'بنر قديم', title: 'بنر قديم', titleCkb: null, subtitleCkb: null }),
-      ],
+      items: [banner(), banner({ id: 'b2', titleAr: 'بنر قديم', title: 'بنر قديم' })],
     })
     renderPage()
-    expect(await screen.findByText('ناونیشانی تاقیکردنەوە')).toBeInTheDocument()
-    const legacyRow = screen.getByText('بنر قديم').closest('tr') as HTMLElement
-    expect(within(legacyRow).getByText('الكردية ناقصة')).toBeInTheDocument()
-    const fullRow = screen.getByText('عنوان عربي تجريبي').closest('tr') as HTMLElement
-    expect(within(fullRow).queryByText(/ناقصة/)).not.toBeInTheDocument()
+    expect(await screen.findByText('بنر قديم')).toBeInTheDocument()
+    expect(screen.getByText('عنوان عربي تجريبي')).toBeInTheDocument()
+    expect(screen.queryByText(/ناقصة/)).not.toBeInTheDocument()
   })
 })

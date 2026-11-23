@@ -37,8 +37,6 @@ import { createQueryClient } from '../queryClient'
 const draft = {
   nameAr: 'منتج معطّل',
   descriptionAr: 'وصف عربي',
-  nameCkb: 'بەرهەمی ناچالاک',
-  descriptionCkb: 'وەسفی کوردی',
   price: 1000,
   stock: 3,
   categoryId: 'c1',
@@ -116,24 +114,17 @@ describe('ProductEditPage — منتج معطّل بلا خيارات محمَّ
 
     await waitFor(() => expect(updateProduct).toHaveBeenCalledTimes(1))
     const payload = vi.mocked(updateProduct).mock.calls[0]![1]
-    // الحقلان الكرديان صريحان دائماً — خيارٌ بلا ترجمة يُرسَل «بلا ترجمة».
-    expect(payload.options).toEqual([{ name: 'اللون', values: ['أحمر'], nameCkb: null, valuesCkb: [] }])
+    // الخيار عربيٌّ وحده — لا حقل كردي يُرسَل (2026-11-23).
+    expect(payload.options).toEqual([{ name: 'اللون', values: ['أحمر'] }])
   })
 })
 
-/**
- * [CRITICAL] الترجمة الكردية للخيارات تُحمَّل وتُعدَّل وتُحفظ — لا تُمحى.
- *
- * كان النموذج لا يعرف الترجمة أصلاً: يحمّل الخيارات بالعربية ويُعيدها بلا
- * كردية، والخادم يكتب ما وصله فيمحو `name_ckb`/`values_ckb`.
- */
-describe('ProductEditPage — Kurdish option translations', () => {
-  const translated = {
+/** خيارات المنتج عربيةٌ وحدها: حذف قيمةٍ يحذفها، ولا حقل كردي في النموذج. */
+describe('ProductEditPage — product options (Arabic only)', () => {
+  const withOptions = {
     ...draft,
     isActive: true,
-    options: [
-      { name: 'اللون', nameCkb: 'ڕەنگ', values: ['أسود', 'أبيض', 'أحمر'], valuesCkb: ['ڕەش', 'سپی', 'سوور'] },
-    ],
+    options: [{ name: 'اللون', values: ['أسود', 'أبيض', 'أحمر'] }],
   }
 
   beforeEach(() => {
@@ -142,7 +133,7 @@ describe('ProductEditPage — Kurdish option translations', () => {
       items: [{ id: 'c1', name: 'قسم', imageUrl: null, sortOrder: 0, isActive: true, subcategories: [] }],
     } as never)
     vi.mocked(listFranchises).mockResolvedValue({ items: [] } as never)
-    vi.mocked(getProductForEdit).mockResolvedValue({ draft: translated, optionsLoaded: true })
+    vi.mocked(getProductForEdit).mockResolvedValue({ draft: withOptions, optionsLoaded: true })
     vi.mocked(updateProduct).mockResolvedValue({ product: {} as never, message: 'تم' })
   })
 
@@ -152,93 +143,31 @@ describe('ProductEditPage — Kurdish option translations', () => {
     return vi.mocked(updateProduct).mock.calls[0]![1]
   }
 
-  it('loads the saved translation into the form and saves it back unchanged', async () => {
+  it('loads the options and saves them back unchanged — no Kurdish fields anywhere', async () => {
     const user = userEvent.setup()
     renderPage()
     await screen.findByRole('button', { name: 'حفظ التعديلات' })
-    expect(screen.getByDisplayValue('ڕەنگ')).toBeInTheDocument()
-    expect(screen.getAllByLabelText('القيمة بالكردية').map((input) => (input as HTMLInputElement).value))
-      .toEqual(['ڕەش', 'سپی', 'سوور'])
-
+    expect(screen.queryByLabelText('اسم الخيار بالكردية (اختياري)')).not.toBeInTheDocument()
+    expect(screen.queryAllByLabelText('القيمة بالكردية')).toHaveLength(0)
     const payload = await save(user)
-    expect(payload.options).toEqual(translated.options)
+    expect(payload.options).toEqual(withOptions.options)
   })
 
-  it('an edited Kurdish name and value are saved as edited', async () => {
-    const user = userEvent.setup()
-    renderPage()
-    await screen.findByRole('button', { name: 'حفظ التعديلات' })
-    await user.clear(screen.getByDisplayValue('ڕەنگ'))
-    await user.type(screen.getByLabelText('اسم الخيار بالكردية (اختياري)'), 'ڕەنگی نوێ')
-    const second = screen.getAllByLabelText('القيمة بالكردية')[1]!
-    await user.clear(second)
-    await user.type(second, 'سپیی تەواو')
-
-    const payload = await save(user)
-    expect(payload.options).toEqual([
-      { name: 'اللون', nameCkb: 'ڕەنگی نوێ', values: ['أسود', 'أبيض', 'أحمر'], valuesCkb: ['ڕەش', 'سپیی تەواو', 'سوور'] },
-    ])
-  })
-
-  it('removing a value removes its own translation — the others stay on their values', async () => {
+  it('removing a value removes it — the others keep their order', async () => {
     const user = userEvent.setup()
     renderPage()
     await screen.findByRole('button', { name: 'حفظ التعديلات' })
     await user.click(screen.getAllByRole('button', { name: 'حذف القيمة' })[1]!)
-
     const payload = await save(user)
-    expect(payload.options).toEqual([
-      { name: 'اللون', nameCkb: 'ڕەنگ', values: ['أسود', 'أحمر'], valuesCkb: ['ڕەش', 'سوور'] },
-    ])
-  })
-
-  it('clearing every Kurdish field is sent as an explicit clear (null and [])', async () => {
-    const user = userEvent.setup()
-    renderPage()
-    await screen.findByRole('button', { name: 'حفظ التعديلات' })
-    await user.clear(screen.getByLabelText('اسم الخيار بالكردية (اختياري)'))
-    for (const input of screen.getAllByLabelText('القيمة بالكردية')) await user.clear(input)
-
-    const payload = await save(user)
-    expect(payload.options).toEqual([
-      { name: 'اللون', nameCkb: null, values: ['أسود', 'أبيض', 'أحمر'], valuesCkb: [] },
-    ])
-  })
-
-  it('a half-translated option is stopped in the form with an Arabic message — nothing is sent', async () => {
-    const user = userEvent.setup()
-    renderPage()
-    await screen.findByRole('button', { name: 'حفظ التعديلات' })
-    await user.clear(screen.getAllByLabelText('القيمة بالكردية')[2]!)
-    await user.click(screen.getByRole('button', { name: 'حفظ التعديلات' }))
-
-    // antd يُبقي الخطأ السابق في DOM أثناء حركة خروجه (`…-leave`، شفافية ٠)
-    // حين يعيد الحفظ التحقّق، فقد يظهر النص مرتين؛ المطلوب أن يُرى مرةً على الأقل.
-    const shown = await screen.findAllByText('ترجم كل قيم الخيار أو اترك ترجمتها فارغة كلها')
-    expect(shown.some((el) => !el.closest('.ant-form-show-help-item-leave'))).toBe(true)
-    expect(updateProduct).not.toHaveBeenCalled()
-
-    // إفراغ البقية يُسقط الخطأ عن الصفّ الأول فوراً — لا يبقى خطأٌ قديم حتى الحفظ.
-    for (const input of screen.getAllByLabelText('القيمة بالكردية').slice(0, 2)) await user.clear(input)
-    // لا خطأ ظاهر: ما يبقى في DOM عقدُ خروجٍ لا تُكمل حركتَها في jsdom.
-    await waitFor(() =>
-      expect(
-        screen
-          .queryAllByText('ترجم كل قيم الخيار أو اترك ترجمتها فارغة كلها')
-          .filter((el) => !el.closest('.ant-form-show-help-item-leave')),
-      ).toHaveLength(0),
-    )
+    expect(payload.options).toEqual([{ name: 'اللون', values: ['أسود', 'أحمر'] }])
   })
 })
 
 /**
- * [CRITICAL] التعديل يحفظ كل لغة في حقليها وحدهما.
- *
- * كانت الصفحة تقرأ `name`/`description` من المسار العام — محسومَين بلغة
- * الطلب — فمتصفّحٌ كردي كان سيضع الكردية في حقل العربية ويكتبها الحفظ في
- * العمود العربي. المسودّة الآن من الحقول الصريحة (`nameAr`…`descriptionCkb`).
+ * [CRITICAL] المسودّة من الحقلين الصريحين `nameAr`/`descriptionAr` — لا من `name`
+ * — ولا يُرسَل أي حقلٍ كردي (المحتوى الكردي متقاعد، 2026-11-23).
  */
-describe('ProductEditPage — المحتوى بلغتين', () => {
+describe('ProductEditPage — المحتوى العربي', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(listAdminCategories).mockResolvedValue({
@@ -248,51 +177,15 @@ describe('ProductEditPage — المحتوى بلغتين', () => {
     vi.mocked(updateProduct).mockResolvedValue({ product: {} as never, message: 'تم' })
   })
 
-  it('كل لغة تُحمَّل في حقليها', async () => {
+  it('العربية تُحمَّل في حقليها، ولا حقل كردي', async () => {
     vi.mocked(getProductForEdit).mockResolvedValue({ draft: { ...draft, isActive: true }, optionsLoaded: true })
     renderPage()
     expect(await screen.findByLabelText('اسم المنتج بالعربي')).toHaveValue('منتج معطّل')
     expect(screen.getByLabelText('وصف المنتج بالعربي')).toHaveValue('وصف عربي')
-    expect(screen.getByLabelText('ناوی بەرهەم بە کوردی')).toHaveValue('بەرهەمی ناچالاک')
-    expect(screen.getByLabelText('وەسفی بەرهەم بە کوردی')).toHaveValue('وەسفی کوردی')
+    expect(screen.queryByLabelText('ناوی بەرهەم بە کوردی')).not.toBeInTheDocument()
   })
 
-  it('[CRITICAL] تعديل الكردية وحدها يرسلها ويترك العربية كما حُمِّلت', async () => {
-    vi.mocked(getProductForEdit).mockResolvedValue({ draft: { ...draft, isActive: true }, optionsLoaded: true })
-    const user = userEvent.setup()
-    renderPage()
-    const kurdishName = await screen.findByLabelText('ناوی بەرهەم بە کوردی')
-    await user.clear(kurdishName)
-    await user.type(kurdishName, 'ناوی نوێ')
-    await user.click(screen.getByRole('button', { name: 'حفظ التعديلات' }))
-
-    await waitFor(() => expect(updateProduct).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(updateProduct).mock.calls[0]![1]).toMatchObject({
-      nameAr: 'منتج معطّل',
-      descriptionAr: 'وصف عربي',
-      nameCkb: 'ناوی نوێ',
-      descriptionCkb: 'وەسفی کوردی',
-    })
-  })
-
-  it('[CRITICAL] مسح الكردية يرسل `null` (يمسحها على الخادم) — والعربية كما حُمِّلت', async () => {
-    vi.mocked(getProductForEdit).mockResolvedValue({ draft: { ...draft, isActive: true }, optionsLoaded: true })
-    const user = userEvent.setup()
-    renderPage()
-    await user.clear(await screen.findByLabelText('ناوی بەرهەم بە کوردی'))
-    await user.clear(screen.getByLabelText('وەسفی بەرهەم بە کوردی'))
-    await user.click(screen.getByRole('button', { name: 'حفظ التعديلات' }))
-
-    await waitFor(() => expect(updateProduct).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(updateProduct).mock.calls[0]![1]).toMatchObject({
-      nameAr: 'منتج معطّل',
-      descriptionAr: 'وصف عربي',
-      nameCkb: null,
-      descriptionCkb: null,
-    })
-  })
-
-  it('[CRITICAL] تعديل العربية وحدها لا يمسّ الكردية', async () => {
+  it('[CRITICAL] تعديل العربية يُرسَل وحده — ولا مفتاح كردي في الحفظ', async () => {
     vi.mocked(getProductForEdit).mockResolvedValue({ draft: { ...draft, isActive: true }, optionsLoaded: true })
     const user = userEvent.setup()
     renderPage()
@@ -302,28 +195,9 @@ describe('ProductEditPage — المحتوى بلغتين', () => {
     await user.click(screen.getByRole('button', { name: 'حفظ التعديلات' }))
 
     await waitFor(() => expect(updateProduct).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(updateProduct).mock.calls[0]![1]).toMatchObject({
-      nameAr: 'اسم عربي جديد',
-      nameCkb: 'بەرهەمی ناچالاک',
-      descriptionCkb: 'وەسفی کوردی',
-    })
-  })
-
-  it('منتجٌ قديم بلا كردية: الحفظ لا يرسل حقلاً كردياً فارغاً — يبقى «ناقصاً» على الخادم', async () => {
-    vi.mocked(getProductForEdit).mockResolvedValue({
-      draft: { ...draft, isActive: true, nameCkb: '', descriptionCkb: '' },
-      optionsLoaded: true,
-    })
-    const user = userEvent.setup()
-    renderPage()
-    expect(await screen.findByText('الكردية ناقصة لهذا المنتج')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'حفظ التعديلات' }))
-
-    await waitFor(() => expect(updateProduct).toHaveBeenCalledTimes(1))
     const payload = vi.mocked(updateProduct).mock.calls[0]![1]
-    expect(payload).not.toHaveProperty('nameCkb')
-    expect(payload).not.toHaveProperty('descriptionCkb')
-    expect(payload).toMatchObject({ nameAr: 'منتج معطّل' })
+    expect(payload).toMatchObject({ nameAr: 'اسم عربي جديد', descriptionAr: 'وصف عربي' })
+    expect(Object.keys(payload).filter((key) => /ckb/i.test(key))).toEqual([])
   })
 })
 

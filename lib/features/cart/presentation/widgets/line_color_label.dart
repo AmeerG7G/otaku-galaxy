@@ -77,7 +77,7 @@ class LineColorLabel extends StatelessWidget {
         Flexible(
           child: Text(
             context.strings.p(color.kind.lineValueKey, {
-              'color': color.nameIn(context.language),
+              'color': color.name,
             }),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,

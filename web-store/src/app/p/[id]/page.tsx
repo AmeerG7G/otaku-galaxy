@@ -17,7 +17,7 @@ import { COMING_SOON, displayRestockAt, formatIqd, formatStoreDate, pairOfferLab
 import { breadcrumbJsonLd, HOME_LABEL, openGraph, productCanonical, productDescription, productJsonLd, type Crumb } from '@/lib/seo';
 import { readSession } from '@/lib/server-session';
 import type { Category, Product } from '@/lib/types';
-import { customerVariants, variantAvailable } from '@/lib/variants';
+import { customerVariants, hasOwnPrice, variantAvailable } from '@/lib/variants';
 import { loadProduct } from './load';
 
 export const dynamic = 'force-dynamic';
@@ -120,6 +120,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
             {product.pairPrice != null ? (
               <p className="pill pill-promo pill-offer">
                 {pairOfferLabel(product.pairPrice)} بدل {formatIqd(product.price * 2)} — ولو اختلف الخيار
+                {variants.some(hasOwnPrice) ? ' (عدا ذات السعر الخاص)' : ''}
               </p>
             ) : null}
             {product.hasDeliveryPromo && product.deliveryPromoAmount > 0 ? (

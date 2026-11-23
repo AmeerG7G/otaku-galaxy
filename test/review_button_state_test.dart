@@ -52,7 +52,7 @@ final _order = Order(
 Review _review(ReviewStatus status) => Review(
   id: 'r1',
   productId: _product.id,
-  productNames: _product.names,
+  productName: _product.nameAr,
   orderId: _order.id,
   rating: 5,
   comment: 'ممتاز',
