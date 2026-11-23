@@ -1,9 +1,12 @@
 import { NextResponse } from 'next/server';
-import { ApiError } from './api';
+import { ApiError, endsSession } from './api';
 import { siteOrigin } from './config';
 import { isMutating, isSameOriginRequest } from './security';
-import { clearSession, readSession } from './server-session';
+import { readSession } from './server-session';
 import type { SessionData } from './session';
+
+/** Set on a BFF error whose API code ends the session — see `handleBff`. */
+export const SESSION_ENDED_HEADER = 'X-OG-Session-Ended';
 
 /**
  * The single wrapper every `/bff/*` route handler goes through.
@@ -56,8 +59,15 @@ export async function handleBff(
     return await run({ session });
   } catch (error) {
     if (error instanceof ApiError) {
-      if (error.status === 401 || error.code === 'ACCOUNT_SUSPENDED') await clearSession();
-      return bffJson(error.status, { error: { code: error.code, message: error.message, details: error.details } });
+      const response = bffJson(error.status, { error: { code: error.code, message: error.message, details: error.details } });
+      // [CRITICAL] (2026-11-20) No cookie is cleared here. This request carried the
+      // cookie the browser had when it was sent; a sign-in that finished meanwhile
+      // set a newer one, and a `Set-Cookie: og_session=` on this late response would
+      // wipe it. The browser is told instead, and asks `/bff/session/check` — a new
+      // request that carries its CURRENT cookie and clears it only if the API rejects
+      // that one (`components/client-api.ts`).
+      if (endsSession(error)) response.headers.set(SESSION_ENDED_HEADER, '1');
+      return response;
     }
     // No request body, headers or token in the log — only what failed.
     console.error(`[bff] ${request.method} ${new URL(request.url).pathname} failed:`, (error as Error)?.message);

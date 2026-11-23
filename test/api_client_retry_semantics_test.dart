@@ -72,7 +72,7 @@ class _FailingAdapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
-ApiClient _client(_FailingAdapter adapter, {void Function()? onUnauthorized}) {
+ApiClient _client(_FailingAdapter adapter, {void Function(String?)? onUnauthorized}) {
   final dio = Dio(BaseOptions(baseUrl: 'http://stub.invalid/api'))
     ..httpClientAdapter = adapter;
   return ApiClient(
@@ -89,7 +89,7 @@ void main() {
       test('[CRITICAL] POST تحت «$mode»: محاولة واحدة بالضبط ثم AppException', () async {
         final adapter = _FailingAdapter(mode);
         var loggedOut = false;
-        final api = _client(adapter, onUnauthorized: () => loggedOut = true);
+        final api = _client(adapter, onUnauthorized: (_) => loggedOut = true);
 
         await expectLater(
           api.post('/orders', body: const {'governorateId': 'g'}),

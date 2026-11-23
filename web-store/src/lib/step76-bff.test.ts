@@ -141,11 +141,20 @@ describe('[CRITICAL] every STEP 76 mutation', () => {
     }
   });
 
-  it('ends the browser session when the API rejects the token', async () => {
+  it('reports a session the API rejected — without clearing a cookie a newer sign-in may have set', async () => {
+    // (2026-11-20) The browser re-checks its CURRENT cookie (`/bff/session/check`).
     state.respond = () => Promise.reject(new ApiError(401, 'SESSION_REVOKED', 'انتهت صلاحية الجلسة'));
     const response = await mutations[0]![1]();
     expect(response.status).toBe(401);
-    expect(state.cleared).toBe(1);
+    expect(response.headers.get('X-OG-Session-Ended')).toBe('1');
+    expect(state.cleared).toBe(0);
+  });
+
+  it('a 401 without an auth code is not a session end', async () => {
+    state.respond = () => Promise.reject(new ApiError(401, 'UPSTREAM_ERROR', 'x'));
+    const response = await mutations[0]![1]();
+    expect(response.headers.get('X-OG-Session-Ended')).toBeNull();
+    expect(state.cleared).toBe(0);
   });
 });
 

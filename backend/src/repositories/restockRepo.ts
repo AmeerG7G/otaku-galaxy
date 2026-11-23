@@ -8,18 +8,26 @@ import { kurdishOrNull } from '../utils/locale.js';
  * فوق تُنشأ إشعارات `backInStock` للمشتركين وتُحذف اشتراكاتهم (الاشتراك
  * يُستهلَك بإشعار واحد لا يتكرر).
  */
+/** «أخبرني عند توفره» (034) أو «ذكرني» لمنتجٍ لم يُعلن سعره (098). */
+export type RestockSubscriptionKind = 'restock' | 'reminder';
+
 export const restockRepo = {
   /** تسجيل اشتراك — مكرَّر آمن (الفريد على الثنائي لا خطأ). */
+  /**
+   * اشتراكٌ واحد لكل (زبون، منتج) — المكرَّر لا يُنشئ صفاً ولا يغيّر نوع القائم:
+   * من طلب «ذكرني» ثم ضغط «أخبرني» بعد إعلان السعر يبقى على تذكيره (098).
+   */
   async subscribe(
     db: pg.Pool | pg.PoolClient,
     userId: string,
     productId: string,
+    kind: RestockSubscriptionKind = 'restock',
   ): Promise<{ alreadySubscribed: boolean }> {
     const { rowCount } = await db.query(
-      `INSERT INTO restock_subscriptions (user_id, product_id)
-       VALUES ($1, $2)
+      `INSERT INTO restock_subscriptions (user_id, product_id, kind)
+       VALUES ($1, $2, $3)
        ON CONFLICT (user_id, product_id) DO NOTHING`,
-      [userId, productId],
+      [userId, productId, kind],
     );
     return { alreadySubscribed: (rowCount ?? 0) === 0 };
   },
@@ -99,6 +107,18 @@ export const restockRepo = {
   },
 
   /** كل المشتركين بمنتج — مسار الإعلام عند عودة التوفر. */
+  /** المشتركون ونوع اشتراك كلٍّ منهم — نصّ الإشعار يتبع النوع (098). */
+  async subscribers(
+    db: pg.Pool | pg.PoolClient,
+    productId: string,
+  ): Promise<{ userId: string; kind: RestockSubscriptionKind }[]> {
+    const { rows } = await db.query<{ user_id: string; kind: RestockSubscriptionKind }>(
+      'SELECT user_id, kind FROM restock_subscriptions WHERE product_id = $1',
+      [productId],
+    );
+    return rows.map((r) => ({ userId: r.user_id, kind: r.kind }));
+  },
+
   async subscriberIds(
     db: pg.Pool | pg.PoolClient,
     productId: string,

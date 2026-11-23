@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { ApiError, apiFetch, type ApiRequest } from './api';
+import { apiFetch, endsSession, type ApiRequest } from './api';
 import { readSession } from './server-session';
 import type { SessionData } from './session';
 
@@ -27,7 +27,7 @@ export async function sessionRead<T>(
   try {
     return (await apiFetch<T>(path, { ...request, token: session.token })).data;
   } catch (error) {
-    if (error instanceof ApiError && (error.status === 401 || error.code === 'ACCOUNT_SUSPENDED')) {
+    if (endsSession(error)) {
       redirect(`/bff/session/expired?returnTo=${encodeURIComponent(returnTo)}`);
     }
     throw error;

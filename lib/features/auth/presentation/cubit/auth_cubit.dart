@@ -9,6 +9,7 @@ import '../../../settings/presentation/cubit/locale_cubit.dart';
 
 import '../../data/datasources/auth_local_storage.dart';
 import '../../domain/entities/account_request.dart';
+import '../../domain/entities/session_renewal.dart';
 import '../../domain/entities/user.dart';
 import '../../domain/usecases/change_password_usecase.dart';
 import '../../domain/usecases/get_me_usecase.dart';
@@ -35,7 +36,11 @@ class AuthCubit extends Cubit<AuthState> {
     this.onSessionRenewed,
     this.beforeLogout,
     this.beforeLogoutTimeout = const Duration(seconds: 5),
-  }) : super(const AuthInitializing());
+    this.renewSession,
+    this.renewAfter = const Duration(days: 1),
+    DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now,
+       super(const AuthInitializing());
 
   final AuthLocalStorage localStorage;
   final LoginUsecase loginUsecase;
@@ -70,6 +75,19 @@ class AuthCubit extends Cubit<AuthState> {
 
   final Duration beforeLogoutTimeout;
 
+  /// `POST /auth/session/renew` — جلسة الزبون المنزلقة (٩٠ يوماً بلا نشاط).
+  ///
+  /// تُستدعى من [renewIfDue] وحدها، و[renewIfDue] تُستدعى من حدثَي نشاطٍ
+  /// حقيقيّين: استعادة الجلسة عند فتح التطبيق، وعودته إلى الواجهة. لا مؤقّت
+  /// ولا إعادة محاولة يمدّ الجلسة: من لا يفتح التطبيق ٩٠ يوماً يدخل من جديد.
+  final Future<SessionRenewal> Function()? renewSession;
+
+  /// عمر التوكن الذي يُطلب عنده التجديد — مرةً في اليوم على الأكثر.
+  final Duration renewAfter;
+
+  final DateTime Function() _clock;
+  Future<void>? _renewing;
+
   User? _user;
   bool _sessionLoaded = false;
 
@@ -95,16 +113,21 @@ class AuthCubit extends Cubit<AuthState> {
       return;
     }
 
+    final restoring = localStorage.token;
     try {
       final user = await getMeUsecase.call();
       _user = user;
       await localStorage.updateUser(jsonEncode(user.toJson()));
       emit(AuthAuthenticated(user: user));
       await _syncPreferredLanguage();
+      // فتح التطبيق نشاطٌ حقيقي — تمديد الجلسة إن حان (لا يُنتظر ولا يُفشل).
+      unawaited(renewIfDue());
     } on AppException catch (e) {
-      if (e.isUnauthorized) {
-        await _clearSession();
-        return;
+      // [CRITICAL] رمزٌ يقول إن الجلسة انتهت، وللتوكن نفسه الذي أُرسل — لا 401
+      // بلا رمز من وسيطٍ ما، ولا ردٌّ لتوكنٍ استُبدل أثناء الطلب.
+      if (e.endsSession) {
+        await sessionRejected(restoring);
+        if (!localStorage.isLoggedIn) return;
       }
       _restoreCachedUser();
     } catch (_) {
@@ -130,12 +153,6 @@ class AuthCubit extends Cubit<AuthState> {
     } catch (_) {
       emit(const AuthUnauthenticated());
     }
-  }
-
-  Future<void> _clearSession() async {
-    await localStorage.logout();
-    _user = null;
-    emit(const AuthUnauthenticated());
   }
 
   /// تسجيل الدخول برقم الهاتف وكلمة المرور.
@@ -214,7 +231,69 @@ class AuthCubit extends Cubit<AuthState> {
     if (renewed != null) unawaited(renewed().catchError((Object _) {}));
   }
 
-  /// مسح الجلسة بشكل إجباري (انتهاء صلاحية التوكن / استجابة 401).
+  /// الخادم رفض الجلسة (401 برمز توكن، أو 403 حسابٌ موقوف) للطلب الذي حمل
+  /// [rejectedToken].
+  ///
+  /// [CRITICAL] (2026-11-20) تُمسح الجلسة **فقط** إن كان التوكن المرفوض هو
+  /// المحفوظ الآن. طلبٌ بطيء أُرسل بتوكنٍ قديم ثم دخل المستخدم من جديد (أو غيّر
+  /// كلمة مروره فحُفظ توكنٌ جديد) كان ردُّه المتأخّر يمسح الجلسة الجديدة —
+  /// خروجٌ «من لا شيء» بعد دخولٍ ناجح. طلبٌ بلا توكن لا جلسة له تُمسح.
+  Future<void> sessionRejected(String? rejectedToken) async {
+    if (rejectedToken == null) return;
+    if (localStorage.token != rejectedToken) {
+      if (kDebugMode) debugPrint('[auth] ignored a rejection for a token that is no longer current');
+      return;
+    }
+    await forceLogout();
+  }
+
+  /// تجديد الجلسة إن بلغ عمر التوكن [renewAfter] — من حدث نشاطٍ حقيقي فقط.
+  ///
+  /// لا يُخرج المستخدم أبداً بنفسه: فشل الشبكة يُبقي التوكن كما هو (يُجرَّب في
+  /// النشاط التالي)، ورفضُ الخادم (منتهٍ أو مُبطل) يمرّ عبر معترِض العميل إلى
+  /// [sessionRejected] بالتوكن الذي أُرسل. والتوكن الجديد لا يُحفظ إن تغيّر
+  /// المحفوظ أثناء الطلب (دخولٌ آخر أو خروج) — الأحدث يفوز.
+  Future<void> renewIfDue() {
+    final running = _renewing;
+    if (running != null) return running;
+    final next = _renewIfDue().whenComplete(() => _renewing = null);
+    _renewing = next;
+    return next;
+  }
+
+  Future<void> _renewIfDue() async {
+    final renew = renewSession;
+    final token = localStorage.token;
+    if (renew == null || token == null || token.isEmpty) return;
+    final issuedAt = _issuedAt(token);
+    if (issuedAt == null || _clock().difference(issuedAt) < renewAfter) return;
+    try {
+      final result = await renew();
+      final fresh = result.token;
+      if (!result.renewed || fresh == null || fresh.isEmpty) return;
+      if (localStorage.token != token) return;
+      await localStorage.replaceToken(fresh);
+    } catch (error) {
+      if (kDebugMode) debugPrint('[auth] session renewal skipped: $error');
+    }
+  }
+
+  /// `iat` من حمولة التوكن — قراءةٌ محلية لتقرير «هل حان التجديد؟» فقط. لا
+  /// تحقّق من التوقيع هنا: الحكم للخادم دائماً.
+  static DateTime? _issuedAt(String token) {
+    final parts = token.split('.');
+    if (parts.length != 3) return null;
+    try {
+      final payload = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
+      final iat = payload is Map<String, dynamic> ? payload['iat'] : null;
+      return iat is num ? DateTime.fromMillisecondsSinceEpoch(iat.toInt() * 1000) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// مسح الجلسة بشكل إجباري — الخروج الذي يطلبه المستخدم ([logout]) أو رفضٌ
+  /// تحقّق أنه للتوكن الحالي ([sessionRejected]).
   Future<void> forceLogout() async {
     if (!isLoggedIn && _user == null) return;
     await localStorage.logout();

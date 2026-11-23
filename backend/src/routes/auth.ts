@@ -29,6 +29,9 @@ authRoutes.post('/register', floodGuard, accountRequestRateLimiter(), authContro
 authRoutes.post('/login', floodGuard, loginRateLimiter(), authController.login);
 authRoutes.post('/forgot-password', floodGuard, accountRequestRateLimiter(), authController.forgotPassword);
 
+// تجديد جلسة الزبون عند نشاطٍ حقيقي — انظر `domain/session.ts`.
+authRoutes.post('/session/renew', authenticate, authController.renewSession);
+
 authRoutes.get('/me', authenticate, authController.me);
 authRoutes.patch('/me', authenticate, authController.updateProfile);
 authRoutes.patch('/me/password', authenticate, authController.changePassword);

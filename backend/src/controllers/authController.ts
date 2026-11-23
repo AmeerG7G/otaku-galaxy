@@ -35,6 +35,11 @@ export const authController = {
     return ok(res, result, 'استلمنا طلبك — ستتواصل معك الإدارة عبر واتساب لإعادة تعيين كلمة المرور', 202);
   }) as RequestHandler,
 
+  renewSession: (async (req, res) => {
+    const result = await authService.renewSession(req.auth!);
+    return ok(res, result);
+  }) as RequestHandler,
+
   me: (async (req, res) => {
     const user = await authService.me(req.auth!);
     return ok(res, { user });

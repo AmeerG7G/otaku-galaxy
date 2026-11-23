@@ -8,12 +8,12 @@ import { cspNonce, JsonLd } from '@/components/JsonLd';
 import { ProductGrid } from '@/components/ProductCard';
 import { ProductGallery } from '@/components/ProductGallery';
 import { ProductReviews } from '@/components/ProductReviews';
-import { ColorRestockList, ProductRestockButton, RestockLoginPrompt } from '@/components/RestockAlerts';
+import { ColorRestockList, ProductReminderButton, ProductRestockButton, ReminderLoginPrompt, RestockLoginPrompt } from '@/components/RestockAlerts';
 import { VariantSelectionProvider } from '@/components/VariantSelection';
 import { listCategories, listProductReviews, listProducts } from '@/lib/catalog';
 import { siteOrigin } from '@/lib/config';
 import { coverImage } from '@/lib/gallery';
-import { COMING_SOON, displayRestockAt, formatIqd, formatStoreDate, pairOfferLabel, PRICE_COMING_SOON } from '@/lib/format';
+import { COMING_SOON, displayRestockAt, formatIqd, formatStoreDate, isReminderEligible, pairOfferLabel, PRICE_COMING_SOON } from '@/lib/format';
 import { breadcrumbJsonLd, HOME_LABEL, openGraph, productCanonical, productDescription, productJsonLd, type Crumb } from '@/lib/seo';
 import { readSession } from '@/lib/server-session';
 import type { Category, Product } from '@/lib/types';
@@ -109,6 +109,13 @@ export default async function ProductPage({ params, searchParams }: Props) {
             {restockOn ? <p className="pill pill-low">متوقع التوفر: {formatStoreDate(restockOn)}</p> : null}
             {product.description ? <p>{product.description}</p> : null}
             <p className="hint">يُتاح الطلب حين يُعلن السعر.</p>
+            {isReminderEligible(product) ? (
+              viewer ? (
+                <ProductReminderButton productId={product.id} initial={viewer.restockSubscribed} />
+              ) : !session ? (
+                <ReminderLoginPrompt productId={product.id} />
+              ) : null
+            ) : null}
           </>
         ) : (
           <>

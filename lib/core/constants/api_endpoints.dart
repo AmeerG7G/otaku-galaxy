@@ -8,6 +8,8 @@ class ApiEndpoints {
   static const String forgotPassword = '/auth/forgot-password';
   static const String me = '/auth/me';
   static const String changePassword = '/auth/me/password';
+  /// تجديد جلسة الزبون عند نشاطٍ حقيقي (فتح التطبيق أو عودته للواجهة).
+  static const String renewSession = '/auth/session/renew';
 
   // الكتالوج.
   static const String homeData = '/catalog/home';

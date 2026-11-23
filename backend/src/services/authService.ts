@@ -10,9 +10,12 @@ import { adminPushRepo } from '../repositories/adminPushRepo.js';
 import { mediaRepo } from '../repositories/mediaRepo.js';
 import { userRepo, toPublicUser, type UserRow } from '../repositories/userRepo.js';
 import type { AuthUser, Gender, PublicUser } from '../types/index.js';
-import { Errors } from '../utils/errors.js';
+import { AppError, Errors } from '../utils/errors.js';
 import { accountRequestRepo } from '../repositories/accountRequestRepo.js';
 import { findLevel } from '../domain/galaxyPoints.js';
+import { loginThrottleRepo } from '../repositories/loginThrottleRepo.js';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { RENEW_MIN_TOKEN_AGE_SECONDS, sessionTtlSeconds } from '../domain/session.js';
 
 export interface AuthResult {
   token: string;
@@ -21,10 +24,17 @@ export interface AuthResult {
 
 export function signToken(user: UserRow): string {
   // `tv` هو مفتاح الإبطال: يقارنه وسيط المصادقة بنسخة الصف في كل طلب.
+  // المدّة من الدور لا من البيئة — انظر `domain/session.ts`.
   const payload = { sub: user.id, role: user.role, phone: user.phone, tv: user.token_version };
-  return jwt.sign(payload, config.jwtSecret, {
-    expiresIn: config.jwtExpiresIn as jwt.SignOptions['expiresIn'],
-  });
+  return jwt.sign(payload, config.jwtSecret, { expiresIn: sessionTtlSeconds(user.role) });
+}
+
+export interface RenewResult {
+  renewed: boolean;
+  /** التوكن الجديد — غائبٌ حين لم يُجدَّد (`renewed: false`). */
+  token?: string;
+  /** موعد انتهاء الجلسة بعد هذا الردّ (الجديدة أو القائمة)، ISO. */
+  expiresAt: string | null;
 }
 
 /**
@@ -55,6 +65,36 @@ async function assertOwnedAvatar(
     throw Errors.badRequest('صورة الملف الشخصي غير صالحة — أعد رفعها', 'INVALID_AVATAR_URL');
   }
   return trimmed;
+}
+
+/**
+ * تجزئةٌ وهمية لرقمٍ بلا حساب — بالكلفة نفسها (`bcryptRounds`).
+ *
+ * [SECURITY] كان الدخول برقمٍ غير مسجَّل يعود فوراً بلا bcrypt، والمسجَّل بعد
+ * ~٧٠ ملّي ثانية من المقارنة — فرقٌ يُقاس من الخارج ويكشف أيّ الأرقام لها
+ * حسابات رغم أن الرسالة واحدة. والتسجيل كذلك: الرقم المأخوذ والطلب المعلَّق لا
+ * يجزّئان كلمة مرور. الآن يمرّ كل مسارٍ بكلفة bcrypt واحدة. القيمة عشوائية لكل
+ * عملية، فلا كلمة مرور تطابقها.
+ */
+let dummyHash: Promise<string> | null = null;
+function dummyPasswordHash(): Promise<string> {
+  dummyHash ??= bcrypt.hash(randomBytes(24).toString('hex'), config.bcryptRounds);
+  return dummyHash;
+}
+async function spendHashTime(password: string): Promise<void> {
+  await bcrypt.compare(password, await dummyPasswordHash());
+}
+
+/**
+ * إيصال طلب تسجيلٍ لا يُميَّز عن الحقيقي — للرقم المفعَّل سلفاً.
+ *
+ * المعرّف عشوائي ولا يقابله صفّ: العميلان لا يستعملانه (لا متابعة بالمعرّف)،
+ * ولا مسار عام يقرأ طلباً بمعرّفه.
+ */
+function indistinguishableReceipt() {
+  return {
+    request: { id: randomUUID(), status: 'pending' as const, createdAt: new Date().toISOString() },
+  };
 }
 
 export const authService = {
@@ -97,8 +137,13 @@ export const authService = {
     });
     const existing = await userRepo.findByPhone(db, input.phone);
 
+    // [SECURITY] رقمٌ مفعَّل: ردٌّ **مطابق** لطلبٍ جديد (202 وإيصالٌ معلَّق)، لا
+    // 409 `PHONE_TAKEN`. كان الفرق يجعل التسجيل أداةَ تعداد لأرقام الزبائن. لا
+    // شيء يُكتب ولا تُنبَّه الإدارة؛ صاحب الرقم الحقيقي يدخل بكلمته أو يطلب
+    // إعادة تعيينها — والعميلان يقولان له ذلك تحت إيصال الطلب.
     if (existing && existing.phone_verified_at !== null) {
-      throw Errors.conflict('هذا الرقم مسجّل بالفعل — جرّب تسجيل الدخول', 'PHONE_TAKEN');
+      await spendHashTime(input.password);
+      return indistinguishableReceipt();
     }
 
     const hasPendingRequest = async (client: pg.Pool | pg.PoolClient, phone: string) =>
@@ -108,87 +153,113 @@ export const authService = {
     // الفحوص: الرقم المأخوذ واستئناف المعلَّق لا يكتبان كلمة مرور، فلا تُستهلك
     // عليهما دورة bcrypt.
     const resumesPending = existing !== null && (await hasPendingRequest(db, existing.phone));
-    const passwordHash = resumesPending
-      ? null
-      : await bcrypt.hash(input.password, config.bcryptRounds);
+    // الاستئناف لا يكتب كلمة مرور، لكنه يدفع كلفة التجزئة نفسها: زمن الردّ لا
+    // يجوز أن يميّز «رقمٌ له طلب معلَّق» من «رقمٌ جديد».
+    let passwordHash: string | null = null;
+    if (resumesPending) await spendHashTime(input.password);
+    else passwordHash = await bcrypt.hash(input.password, config.bcryptRounds);
 
     // [CRITICAL] الصفّ المعلَّق وطلبه وحدةٌ واحدة (CA-9). كانا كتابتين
     // منفصلتين، فعطلٌ بينهما يترك حساباً غير مفعَّل بلا طلب: اللوحة لا تراه،
     // والدخول يقول للزبون «بانتظار موافقة الإدارة» عن طلبٍ لا يراه أحد.
-    const { user, request } = await withTransaction(async (tx) => {
-      let written: UserRow;
-      if (existing) {
-        // [SECURITY] الحكم **كله** يُعاد تحت قفل الصفّ، لا من القراءتين قبله:
-        //   • تفعيلٌ وقع بينهما (وافقت الإدارة): الرقم صار مأخوذاً. كان الطلب
-        //     يمضي فيكتب كلمة مروره على حسابٍ مفعَّل — دخولٌ لمن لا يملكه.
-        //   • طلبٌ معلَّق رُفض بينهما: هذا تسجيلٌ جديد بكلمة مروره هو. كان
-        //     يُعامَل استئنافاً فيفتح طلباً جديداً على كلمة الطالب السابق.
-        // وتسجيلان متزامنان لا يقرأ أحدهما «لا طلب معلَّق» بعد أن فتحه الآخر.
-        const { rows } = await tx.query<{ phone_verified_at: Date | null }>(
-          'SELECT phone_verified_at FROM users WHERE id = $1 FOR UPDATE',
-          [existing.id],
-        );
-        if (!rows[0] || rows[0].phone_verified_at !== null) {
-          throw Errors.conflict('هذا الرقم مسجّل بالفعل — جرّب تسجيل الدخول', 'PHONE_TAKEN');
-        }
-        if (await hasPendingRequest(tx, existing.phone)) {
-          // استئناف معلَّق: الاسم والجنس فقط — كلمة المرور لا تُمسّ (انظر
-          // [SECURITY] أعلاه). زيادة النسخة كما كانت: لا توكن لحسابٍ معلَّق أصلاً.
-          written = await userRepo.update(tx, existing.id, {
-            username: input.username,
-            gender: input.gender,
-            bumpTokenVersion: true,
-          });
+    let request: Awaited<ReturnType<typeof accountRequestRepo.upsertPending>>;
+    try {
+      request = await withTransaction(async (tx) => {
+        let written: UserRow;
+        if (existing) {
+          // [SECURITY] الحكم **كله** يُعاد تحت قفل الصفّ، لا من القراءتين قبله:
+          //   • تفعيلٌ وقع بينهما (وافقت الإدارة): الرقم صار مأخوذاً. كان الطلب
+          //     يمضي فيكتب كلمة مروره على حسابٍ مفعَّل — دخولٌ لمن لا يملكه.
+          //   • طلبٌ معلَّق رُفض بينهما: هذا تسجيلٌ جديد بكلمة مروره هو. كان
+          //     يُعامَل استئنافاً فيفتح طلباً جديداً على كلمة الطالب السابق.
+          // وتسجيلان متزامنان لا يقرأ أحدهما «لا طلب معلَّق» بعد أن فتحه الآخر.
+          const { rows } = await tx.query<{ phone_verified_at: Date | null }>(
+            'SELECT phone_verified_at FROM users WHERE id = $1 FOR UPDATE',
+            [existing.id],
+          );
+          if (!rows[0] || rows[0].phone_verified_at !== null) {
+            throw Errors.conflict('هذا الرقم مسجّل بالفعل — جرّب تسجيل الدخول', 'PHONE_TAKEN');
+          }
+          if (await hasPendingRequest(tx, existing.phone)) {
+            // استئناف معلَّق: الاسم والجنس فقط — كلمة المرور لا تُمسّ (انظر
+            // [SECURITY] أعلاه). زيادة النسخة كما كانت: لا توكن لحسابٍ معلَّق أصلاً.
+            written = await userRepo.update(tx, existing.id, {
+              username: input.username,
+              gender: input.gender,
+              bumpTokenVersion: true,
+            });
+          } else {
+            // تسجيلٌ جديد على صفٍّ غير مفعَّل. زيادة نسخة التوكن تُبطل أي توكن
+            // قد يكون صدر لمحاولةٍ سابقة. التجزئة هنا داخل القفل في حالةٍ واحدة
+            // نادرة: ظُنّ استئنافاً قبل القفل ثم رُفض الطلب.
+            written = await userRepo.update(tx, existing.id, {
+              username: input.username,
+              gender: input.gender,
+              passwordHash: passwordHash ?? (await bcrypt.hash(input.password, config.bcryptRounds)),
+              bumpTokenVersion: true,
+            });
+          }
         } else {
-          // تسجيلٌ جديد على صفٍّ غير مفعَّل. زيادة نسخة التوكن تُبطل أي توكن
-          // قد يكون صدر لمحاولةٍ سابقة. التجزئة هنا داخل القفل في حالةٍ واحدة
-          // نادرة: ظُنّ استئنافاً قبل القفل ثم رُفض الطلب.
-          written = await userRepo.update(tx, existing.id, {
+          written = await userRepo.create(tx, {
             username: input.username,
+            phone: input.phone,
+            passwordHash: passwordHash!,
             gender: input.gender,
-            passwordHash: passwordHash ?? (await bcrypt.hash(input.password, config.bcryptRounds)),
-            bumpTokenVersion: true,
           });
         }
-      } else {
-        written = await userRepo.create(tx, {
-          username: input.username,
-          phone: input.phone,
-          passwordHash: passwordHash!,
-          gender: input.gender,
-        });
-      }
 
-      const pending = await accountRequestRepo.upsertPending(tx, {
-        kind: 'registration',
-        userId: written.id,
-        submittedPhone: written.phone,
-        submittedUsername: input.username,
-        submittedGender: input.gender,
-      });
-      // تنبيه المسؤول بطلبٍ **جديد** فقط: استئناف طلبٍ معلَّق لا يرنّ ثانيةً.
-      if (pending.inserted) {
-        await adminEvents.accountRequest(tx, {
-          id: pending.id,
+        const pending = await accountRequestRepo.upsertPending(tx, {
           kind: 'registration',
-          username: input.username,
+          userId: written.id,
+          submittedPhone: written.phone,
+          submittedUsername: input.username,
+          submittedGender: input.gender,
         });
-      }
-      return { user: written, request: pending };
-    });
+        // تنبيه المسؤول بطلبٍ **جديد** فقط: استئناف طلبٍ معلَّق لا يرنّ ثانيةً.
+        if (pending.inserted) {
+          await adminEvents.accountRequest(tx, {
+            id: pending.id,
+            kind: 'registration',
+            username: input.username,
+          });
+        }
+        return pending;
+      });
+    } catch (error) {
+      // تفعيلٌ وقع بين القراءة والقفل: الرقم صار مأخوذاً — الردّ نفسه كالمأخوذ أعلاه.
+      if (error instanceof AppError && error.code === 'PHONE_TAKEN') return indistinguishableReceipt();
+      throw error;
+    }
 
-    // لا جلسة ولا توكن: الحساب لا يُصادَق قبل موافقة الإدارة.
+    // لا جلسة ولا توكن: الحساب لا يُصادَق قبل موافقة الإدارة. ولا بيانات حساب
+    // في الردّ — الإيصال وحده، بالشكل نفسه في كل المسارات.
     return {
-      user: toPublicUser(user),
       request: { id: request.id, status: request.status, createdAt: request.created_at.toISOString() },
     };
   },
 
   async login(phone: string, password: string): Promise<AuthResult> {
+    // [SECURITY] حدّ الرقم عبر كل العناوين (097) — قبل أي قراءةٍ أو تجزئة، ولكل
+    // رقمٍ مسجَّلاً كان أم لا (الرقم مطبَّعٌ في `loginSchema`).
+    const claim = await withTransaction((tx) => loginThrottleRepo.claim(tx, phone));
+    if (!claim.allowed) {
+      throw Errors.tooManyRequests(
+        'محاولات دخول كثيرة لهذا الرقم — حاول بعد قليل',
+        'LOGIN_RATE_LIMITED',
+        claim.retryAfterSeconds,
+      );
+    }
+
     const user = await userRepo.findByPhone(db, phone);
-    if (!user) throw Errors.unauthorized('رقم الهاتف أو كلمة المرور غير صحيحة');
+    if (!user) {
+      await spendHashTime(password);
+      throw Errors.unauthorized('رقم الهاتف أو كلمة المرور غير صحيحة');
+    }
     const ok = await bcrypt.compare(password, user.password_hash);
     if (!ok) throw Errors.unauthorized('رقم الهاتف أو كلمة المرور غير صحيحة');
+    // كلمة المرور صحيحة: العدّاد يُمحى — حتى لو رُفض الدخول بعدها لحسابٍ موقوف
+    // أو معلَّق، فصاحب الكلمة أثبت معرفتها ولا يُحسب عليه خطؤه السابق.
+    await loginThrottleRepo.clear(db, phone);
 
     if (!user.is_active) throw Errors.forbidden('الحساب موقوف — تواصل مع الدعم', 'ACCOUNT_SUSPENDED');
 
@@ -252,6 +323,38 @@ export const authService = {
     return {
       request: { id: request.id, status: request.status, createdAt: request.created_at.toISOString() },
     };
+  },
+
+  /**
+   * تجديد جلسة زبونٍ نشِط — نافذة التسعين يوماً تبدأ من جديد.
+   *
+   * لا يصل هنا إلا توكنٌ اجتاز `authenticate`: صالح التوقيع، غير منتهٍ، حسابٌ
+   * فعّال، ونسخةٌ مطابقة. فالمنتهي والمُبطَل يُرفضان بـ401 كأي طلب، وتجديدُهما
+   * مستحيل. التوكن الجديد يحمل النسخة **من الصفّ** — والصفّ يطابق التوكن
+   * القائم وإلا ما وصلنا هنا.
+   *
+   * [SECURITY] للزبائن وحدهم: جلسة المسؤول سبعة أيام ثابتة (`domain/session.ts`).
+   * والتوكن الأحدث من `RENEW_MIN_TOKEN_AGE_SECONDS` لا يُعاد توقيعه — عميلٌ معطوب
+   * يجدّد مع كل طلب لا يحوّل الخادم إلى آلة توقيع.
+   */
+  async renewSession(auth: AuthUser): Promise<RenewResult> {
+    if (auth.role !== 'customer') {
+      throw Errors.forbidden('تجديد الجلسة متاح لحسابات الزبائن فقط', 'SESSION_RENEWAL_CUSTOMERS_ONLY');
+    }
+    const current = auth.sessionExpiresAt ? auth.sessionExpiresAt.toISOString() : null;
+    const issuedAt = auth.sessionIssuedAt;
+    if (issuedAt && Date.now() - issuedAt.getTime() < RENEW_MIN_TOKEN_AGE_SECONDS * 1000) {
+      return { renewed: false, expiresAt: current };
+    }
+    const user = await userRepo.findById(db, auth.id);
+    if (!user || !user.is_active || user.role !== 'customer') throw Errors.unauthorized('الحساب غير موجود أو موقوف');
+    if (user.token_version !== auth.sessionTokenVersion) {
+      // أُبطلت بين المصادقة والقراءة (تغيير كلمة مرور متزامن): لا تجديد لجلسةٍ ميتة.
+      throw Errors.unauthorized('انتهت صلاحية الجلسة — سجّل الدخول من جديد', 'SESSION_REVOKED');
+    }
+    const token = signToken(user);
+    const exp = (jwt.decode(token) as jwt.JwtPayload | null)?.exp;
+    return { renewed: true, token, expiresAt: typeof exp === 'number' ? new Date(exp * 1000).toISOString() : null };
   },
 
   async me(auth: AuthUser): Promise<PublicUser> {

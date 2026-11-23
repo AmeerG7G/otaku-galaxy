@@ -265,8 +265,9 @@ describe('تسجيل حساب جديد — المسار الحقيقي كامل�
       password: 'intruder-pass-1',
       gender: 'male',
     });
-    expect(res.status).toBe(409);
-    expect(res.body.error.code).toBe('PHONE_TAKEN');
+    // الردّ لا يميّز الرقم المأخوذ (2026-11-20) — المهمّ أن لا كلمة مرور كُتبت.
+    expect(res.status).toBe(202);
+    expect(res.body.data.user).toBeUndefined();
     await api.post('/api/auth/login').send({ phone, password: 'intruder-pass-1' }).expect(401);
     await api.post('/api/auth/login').send({ phone, password: 'owner-pass-1' }).expect(200);
   });
@@ -384,13 +385,15 @@ describe('تسجيل حساب جديد — المسار الحقيقي كامل�
     await api.post('/api/auth/login').send({ phone, password: 'second-try-4' }).expect(401);
   });
 
-  it('الرقم المفعَّل مأخوذ فعلاً — لا تسجيل ثانٍ عليه', async () => {
-    const { phone } = await registerAndLogin();
+  it('الرقم المفعَّل مأخوذ فعلاً — لا تسجيل ثانٍ عليه، والردّ لا يكشف ذلك', async () => {
+    const { phone, password } = await registerAndLogin();
     const res = await api
       .post('/api/auth/register')
-      .send({ username: 'منتحل', phone, password: 'other123', gender: 'male' });
-    expect(res.status).toBe(409);
-    expect(res.body.error.code).toBe('PHONE_TAKEN');
+      .send({ username: 'منتحل', phone, password: 'other-pass-123', gender: 'male' });
+    // 202 كأي طلبٍ جديد (لا تعداد — `registration-enumeration.test.ts`)، ولا أثر.
+    expect(res.status).toBe(202);
+    await api.post('/api/auth/login').send({ phone, password: 'other-pass-123' }).expect(401);
+    await api.post('/api/auth/login').send({ phone, password }).expect(200);
   });
 
   it('بيانات دخول خاطئة مرفوضة بلا كشف أيّ الحقلين خطأ', async () => {

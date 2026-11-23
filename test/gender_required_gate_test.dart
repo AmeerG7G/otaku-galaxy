@@ -90,6 +90,9 @@ class _Storage implements AuthLocalStorage {
     _token = null;
     _userJson = null;
   }
+
+  @override
+  Future<void> replaceToken(String token) => saveSession(token, getUserJson() ?? '');
 }
 
 Map<String, dynamic> _user({String? gender, String role = 'customer'}) => {

@@ -57,13 +57,14 @@ async function scheduleNotices(userId: string, productId: string) {
   return rows;
 }
 
-const SEP_15 = '2026-09-15T09:00:00.000Z';
-const SEP_20 = '2026-09-20T09:00:00.000Z';
+// موعدٌ قادم دائماً: موعدٌ في الماضي لا يُعلَن (STEP 88).
+const SEP_15 = '2099-09-15T09:00:00.000Z';
+const SEP_20 = '2099-09-20T09:00:00.000Z';
 
 describe('صياغة التاريخ', () => {
   // STEP 77: رقمياً `YYYY-MM-DD`، الشهر واليوم محشوّان بصفر، بلا اسم شهر.
   it('تاريخ رقمي YYYY-MM-DD', () => {
-    expect(formatExpectedRestockDate(SEP_15)).toBe('2026-09-15');
+    expect(formatExpectedRestockDate(SEP_15)).toBe('2099-09-15');
     expect(formatExpectedRestockDate('2026-01-03T09:00:00.000Z')).toBe('2026-01-03');
   });
 
@@ -102,7 +103,7 @@ describe('ضبط الموعد بعد اشتراك الزبائن (الحالة �
     for (const user of [a, b]) {
       const notices = await scheduleNotices(user.userId, productId);
       expect(notices).toHaveLength(1);
-      expect(notices[0]!.body).toContain('2026-09-15');
+      expect(notices[0]!.body).toContain('2099-09-15');
       expect(notices[0]!.body).toContain('متوقّع توفره');
     }
   });
@@ -125,11 +126,11 @@ describe('ضبط الموعد بعد اشتراك الزبائن (الحالة �
     const user = await registerAndLogin();
     await subscribe(user.token, productId).expect(200);
 
-    await setRestockAt(productId, '2026-09-15T09:00:00.000Z').expect(200);
+    await setRestockAt(productId, '2099-09-15T09:00:00.000Z').expect(200);
     expect(await scheduleNotices(user.userId, productId)).toHaveLength(1);
 
     // نفس اللحظة مكتوبة بإزاحة +03:00.
-    await setRestockAt(productId, '2026-09-15T12:00:00+03:00').expect(200);
+    await setRestockAt(productId, '2099-09-15T12:00:00+03:00').expect(200);
     expect(await scheduleNotices(user.userId, productId)).toHaveLength(1);
   });
 
@@ -143,7 +144,7 @@ describe('ضبط الموعد بعد اشتراك الزبائن (الحالة �
 
     const notices = await scheduleNotices(user.userId, productId);
     expect(notices).toHaveLength(2);
-    expect(notices[1]!.body).toContain('2026-09-20');
+    expect(notices[1]!.body).toContain('2099-09-20');
     expect(notices[1]!.body).toContain('تم تحديث');
   });
 
@@ -189,7 +190,7 @@ describe('الاشتراك بعد ضبط الموعد (الحالة ب)', () => 
 
     const notices = await scheduleNotices(user.userId, productId);
     expect(notices).toHaveLength(1);
-    expect(notices[0]!.body).toContain('2026-09-15');
+    expect(notices[0]!.body).toContain('2099-09-15');
   });
 
   it('[CRITICAL] الاشتراك المتكرّر لا يُكرّر الإشعار', async () => {
@@ -361,7 +362,7 @@ describe('التوفر الفعلي يتقدّم على الموعد المتو�
     await setRestockAt(productId, SEP_20).expect(200);
     const notices = await scheduleNotices(user.userId, productId);
     expect(notices).toHaveLength(1);
-    expect(notices[0]!.body).toContain('2026-09-20');
+    expect(notices[0]!.body).toContain('2099-09-20');
   });
 });
 
