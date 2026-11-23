@@ -140,8 +140,14 @@ describe('إعدادات المتجر', () => {
       })
       const user = userEvent.setup()
       renderPage()
-      await screen.findByDisplayValue(image)
+      await screen.findByDisplayValue('حمّل تطبيقنا')
       const scope = within(promoCard())
+      // الصورة المحفوظة تُعرض معاينةً — ولا حقلَ رابطٍ يدوي لها.
+      await waitFor(() =>
+        expect(promoCard().querySelector('.ant-image img')?.getAttribute('src')).toContain(image),
+      )
+      expect(scope.queryByPlaceholderText(/ألصق رابط/)).not.toBeInTheDocument()
+      expect(scope.queryByDisplayValue(image)).not.toBeInTheDocument()
       expect(scope.getByText('صورة الإعلان (اختيارية)')).toBeInTheDocument()
       await user.click(scope.getByRole('button', { name: /حفظ/ }))
       await waitFor(() => expect(updateSettings).toHaveBeenCalledTimes(1))

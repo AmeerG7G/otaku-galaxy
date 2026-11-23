@@ -58,7 +58,8 @@ const rows = () => screen.queryAllByTestId('variant-row')
 const row = (index: number) => within(rows()[index]!)
 const nameOf = (index: number) => row(index).getByLabelText(new RegExp(`^اسم \\S+ ${index + 1}$`))
 const stockOf = (index: number) => row(index).getByLabelText(new RegExp(`^مخزون \\S+ ${index + 1}$`))
-const imageOf = (index: number) => row(index).getByLabelText(new RegExp(`^رابط صورة \\S+ ${index + 1}$`))
+/** الصورة المعروضة في البطاقة — لا حقلَ رابطٍ يُقرأ (الرفع من الجهاز هو الطريقة الوحيدة). */
+const imageOf = (index: number) => rows()[index]!.querySelector('img')?.getAttribute('src') ?? ''
 const priceOf = (index: number) => row(index).getByLabelText(new RegExp(`^السعر الخاص لـ\\S+ ${index + 1}$`))
 const bulkInput = () =>
   screen.getByTestId('variants-toolbar').querySelector('input[type="file"]') as HTMLInputElement
@@ -101,7 +102,7 @@ describe('إنشاء منتجٍ بتصاميم بالجملة', () => {
     await setBulkQuantity(user, '3')
     await user.upload(bulkInput(), [file('a.png')])
     await waitFor(() => expect(rows()).toHaveLength(1))
-    await waitFor(() => expect(imageOf(0)).toHaveValue('/uploads/product/2026/11/a.png'))
+    await waitFor(() => expect(imageOf(0)).toContain('/uploads/product/2026/11/a.png'))
     expect(nameOf(0)).toHaveValue('1')
     expect(stockOf(0)).toHaveValue('3')
 
@@ -140,7 +141,7 @@ describe('إنشاء منتجٍ بتصاميم بالجملة', () => {
     renderNew()
     await basics(user)
     await user.upload(bulkInput(), [file('a.png'), file('b.png'), file('c.png')])
-    await waitFor(() => expect(imageOf(2)).toHaveValue('/uploads/product/2026/11/c.png'))
+    await waitFor(() => expect(imageOf(2)).toContain('/uploads/product/2026/11/c.png'))
 
     // نقل «3» إلى الأمام مرّتين، وإعادة تسمية «1»، واستبدال صورة «2»، وحذف «2».
     fireEvent.click(row(2).getByLabelText('نقل التصميم 3 للأمام'))
@@ -150,7 +151,7 @@ describe('إنشاء منتجٍ بتصاميم بالجملة', () => {
     await user.clear(renamed)
     await put(user, renamed, 'سوكونا')
     await user.upload(rows()[2]!.querySelector('input[type="file"]') as HTMLInputElement, file('b2.png'))
-    await waitFor(() => expect(imageOf(2)).toHaveValue('/uploads/product/2026/11/b2.png'))
+    await waitFor(() => expect(imageOf(2)).toContain('/uploads/product/2026/11/b2.png'))
     fireEvent.click(row(2).getByLabelText('حذف التصميم 3'))
     fireEvent.click(await screen.findByText('حذف', { selector: 'button span' }))
     await waitFor(() => expect(rows()).toHaveLength(2))
@@ -168,7 +169,7 @@ describe('إنشاء منتجٍ بتصاميم بالجملة', () => {
     renderNew()
     await basics(user)
     await user.upload(bulkInput(), [file('a.png'), file('b.png'), file('c.png')])
-    await waitFor(() => expect(imageOf(2)).toHaveValue('/uploads/product/2026/11/c.png'))
+    await waitFor(() => expect(imageOf(2)).toContain('/uploads/product/2026/11/c.png'))
     expect(row(0).getByTestId('price-inherited')).toHaveTextContent('موروث')
 
     await put(user, priceOf(2), '25000')
@@ -200,7 +201,7 @@ describe('إنشاء منتجٍ بتصاميم بالجملة', () => {
 
     fail = false
     fireEvent.click(row(1).getByText('إعادة المحاولة'))
-    await waitFor(() => expect(imageOf(1)).toHaveValue('/uploads/product/2026/11/bad.png'))
+    await waitFor(() => expect(imageOf(1)).toContain('/uploads/product/2026/11/bad.png'))
     fireEvent.click(screen.getByText('إضافة المنتج'))
     await waitFor(() => expect(createProduct).toHaveBeenCalledTimes(1))
   })
@@ -217,7 +218,7 @@ describe('إنشاء منتجٍ بتصاميم بالجملة', () => {
     expect((await screen.findAllByText('انتظر اكتمال رفع الصورة')).length).toBeGreaterThan(0)
     expect(createProduct).not.toHaveBeenCalled()
     await act(async () => finish('/uploads/product/2026/11/slow.png'))
-    await waitFor(() => expect(imageOf(0)).toHaveValue('/uploads/product/2026/11/slow.png'))
+    await waitFor(() => expect(imageOf(0)).toContain('/uploads/product/2026/11/slow.png'))
   })
 })
 
@@ -316,7 +317,7 @@ describe('إدارة تصاميم منتجٍ قائم', () => {
     await put(user, first, 'غوكو')
     await user.upload(bulkInput(), [file('n1.png'), file('n2.png')])
     await waitFor(() => expect(rows()).toHaveLength(5))
-    await waitFor(() => expect(imageOf(4)).toHaveValue('/uploads/product/2026/11/n2.png'))
+    await waitFor(() => expect(imageOf(4)).toContain('/uploads/product/2026/11/n2.png'))
     expect(rows().map((_, i) => (nameOf(i) as HTMLInputElement).value)).toEqual(['غوكو', '2', '3', '4', '5'])
 
     save()

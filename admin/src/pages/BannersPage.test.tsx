@@ -26,6 +26,7 @@ import {
 } from '../api/bannersApi'
 import { listAdminCategories } from '../api/categoriesApi'
 import { listProducts } from '../api/productsApi'
+import { uploadImage } from '../api/uploadsApi'
 import BannersPage from './BannersPage'
 import type { AdminBanner } from '../types/banners'
 
@@ -99,10 +100,14 @@ async function fill(user: User, input: HTMLElement, text: string) {
 
 /** الحقول الإلزامية غير النصّية: صورة، وموضع، ونوع وجهة. */
 async function fillRequired(user: User, dialog: HTMLElement) {
-  await fill(
-    user,
-    within(dialog).getByPlaceholderText('أو ألصق رابط صورة مستضافة خارجياً'),
-    '/uploads/banner/new.png',
+  // الصورة تأتي من الرفع من الجهاز وحده — لا حقلَ رابطٍ يدوي.
+  vi.mocked(uploadImage).mockResolvedValueOnce('/uploads/banner/new.png')
+  await user.upload(
+    dialog.querySelector('input[type="file"]') as HTMLInputElement,
+    new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'b.png', { type: 'image/png' }),
+  )
+  await waitFor(() =>
+    expect(dialog.querySelector('img')?.getAttribute('src')).toContain('/uploads/banner/new.png'),
   )
   await user.click(within(dialog).getByText('الشريط الترويجي'))
   await user.click(within(dialog).getByRole('combobox'))
@@ -258,5 +263,48 @@ describe('قائمة البنرات', () => {
     expect(await screen.findByText('بنر قديم')).toBeInTheDocument()
     expect(screen.getByText('عنوان عربي تجريبي')).toBeInTheDocument()
     expect(screen.queryByText(/ناقصة/)).not.toBeInTheDocument()
+  })
+})
+
+describe('صورة البنر — الرفع من الجهاز وحده', () => {
+  it('نافذة الإضافة بلا حقل رابط صورة ولا تعليمات لصق', async () => {
+    const user = userEvent.setup({ delay: null })
+    renderPage()
+    const dialog = await openCreator(user)
+    expect(within(dialog).queryByPlaceholderText(/رابط/)).not.toBeInTheDocument()
+    expect(within(dialog).queryByText(/ألصق/)).not.toBeInTheDocument()
+    expect(within(dialog).getByText('رفع صورة من الجهاز')).toBeInTheDocument()
+  })
+
+  it('[CRITICAL] صورةٌ مستضافة خارجياً محفوظة سابقاً تُعرض وتبقى كما هي عند الحفظ', async () => {
+    const external = 'https://cdn.example.com/banners/legacy.jpg'
+    vi.mocked(listAdminBanners).mockResolvedValue({ items: [banner({ imageUrl: external })] })
+    const user = userEvent.setup({ delay: null })
+    renderPage()
+    const dialog = await openEditor(user)
+    expect(dialog.querySelector('img')?.getAttribute('src')).toBe(external)
+    await fill(user, within(dialog).getByLabelText(LABELS.subtitleAr), ' ومزيد')
+    await save(user, dialog)
+    await waitFor(() => expect(updateBanner).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateBanner).mock.calls[0]![1]).toMatchObject({ imageUrl: external })
+  })
+
+  it('استبدال الصورة بالرفع يُرسل المرجع الجديد', async () => {
+    vi.mocked(uploadImage).mockResolvedValueOnce('/uploads/banner/2026/11/replaced.png')
+    const user = userEvent.setup({ delay: null })
+    renderPage()
+    const dialog = await openEditor(user)
+    await user.upload(
+      dialog.querySelector('input[type="file"]') as HTMLInputElement,
+      new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'r.png', { type: 'image/png' }),
+    )
+    await waitFor(() =>
+      expect(dialog.querySelector('img')?.getAttribute('src')).toContain('/uploads/banner/2026/11/replaced.png'),
+    )
+    await save(user, dialog)
+    await waitFor(() => expect(updateBanner).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateBanner).mock.calls[0]![1]).toMatchObject({
+      imageUrl: '/uploads/banner/2026/11/replaced.png',
+    })
   })
 })
