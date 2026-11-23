@@ -884,7 +884,11 @@ describe('Phase 6 — sensitive field exposure', () => {
   it('public auth responses (register, login, forgot-password, me) carry no hash, no token version', async () => {
     const phone = `077${Math.floor(10000000 + Math.random() * 89999999)}`;
     const register = await api.post('/api/auth/register').send({ username: 'مختبر', phone, password: TEST_PASSWORD, gender: 'male' }).expect(202);
-    expectNoSecrets(register.body);
+    // [099] سرّ تذكرة الدخول التلقائي يُعاد لصاحب الطلب مرةً واحدة عمداً — وحده
+    // وبشكله بالضبط (انظر `registration-claim.test.ts`)؛ لا شيء غيره تحت مفتاحٍ حسّاس.
+    const { claim, ...registerRest } = register.body.data;
+    expect(Object.keys(claim).sort()).toEqual(['expiresAt', 'id', 'secret']);
+    expectNoSecrets({ ...register.body, data: registerRest });
     expect(register.body.data.token).toBeUndefined();
     const login = await api.post('/api/auth/login').send({ phone: A.phone, password: A.password }).expect(200);
     // التوكن نفسه مسموح — لكن لا شيء غيره تحت مفتاحٍ حسّاس.

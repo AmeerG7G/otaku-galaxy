@@ -32,6 +32,9 @@ export const ERASED_TABLES = [
   'user_daily_activity',
   'admin_push_devices',
   'admin_notification_prefs',
+  // تذاكر الدخول التلقائي بعد الموافقة (٠٩٩) — مستهلكةٌ أو مُبطلة أصلاً بحذف
+  // الحساب (الدور `deleted` ونسخة التوكن)؛ لا سبب لبقائها.
+  'registration_claims',
 ] as const;
 
 /**

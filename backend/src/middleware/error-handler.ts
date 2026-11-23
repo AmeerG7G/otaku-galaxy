@@ -257,6 +257,23 @@ export function accountRequestRateLimiter() {
 }
 
 /**
+ * استبدال تذكرة التسجيل بجلسة (`POST /auth/register/claim`) — التطبيق يسأل عند كل
+ * فتحٍ أو عودة ما دام الطلب معلَّقاً، فلا يشارك دلوَ `floodGuard` الذي يحرس الدخول
+ * (زبائن خلف NAT واحد كانوا سيستهلكونه). المفتاح (العنوان + التذكرة). السرّ ٢٥٦ بتاً
+ * فالتخمين ليس الخطر؛ السقف ضد الفيضان وحده.
+ */
+export function registrationClaimRateLimiter() {
+  return limiter({
+    limit: 120,
+    keyGenerator: (req) => {
+      const body = req.body as { claimId?: unknown } | undefined;
+      const claim = typeof body?.claimId === 'string' ? body.claimId.slice(0, 64) : 'unknown';
+      return `${clientRateLimitKey(req)}:${claim}`;
+    },
+  });
+}
+
+/**
  * سقف الرفع — بالحساب لا بالعنوان.
  *
  * المفتاح هو المستخدم المصادَق عليه: المسار محميّ أصلاً، والمفتاح بالعنوان

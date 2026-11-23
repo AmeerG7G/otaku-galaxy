@@ -8,7 +8,10 @@ import '../../../../core/errors/app_exception.dart';
 import '../../../settings/presentation/cubit/locale_cubit.dart';
 
 import '../../data/datasources/auth_local_storage.dart';
+import '../../data/datasources/pending_registration_store.dart';
+import '../../data/repositories/registration_claim_api.dart';
 import '../../domain/entities/account_request.dart';
+import '../../domain/entities/registration_claim.dart';
 import '../../domain/entities/session_renewal.dart';
 import '../../domain/entities/user.dart';
 import '../../domain/usecases/change_password_usecase.dart';
@@ -39,7 +42,12 @@ class AuthCubit extends Cubit<AuthState> {
     this.renewSession,
     this.renewAfter = const Duration(days: 1),
     DateTime Function()? clock,
+    this.pendingRegistrationStore,
+    this.registrationClaimApi,
+    this.startupClaimTimeout = const Duration(seconds: 8),
+    DateTime Function()? now,
   }) : _clock = clock ?? DateTime.now,
+       _now = now ?? DateTime.now,
        super(const AuthInitializing());
 
   final AuthLocalStorage localStorage;
@@ -88,6 +96,30 @@ class AuthCubit extends Cubit<AuthState> {
   final DateTime Function() _clock;
   Future<void>? _renewing;
 
+  /// تذكرة الدخول التلقائي بعد موافقة الإدارة (انظر [completePendingRegistration]).
+  /// `null` في الاختبارات التي لا تعنيها — فلا تذكرة تُحفظ ولا طلب يخرج.
+  final PendingRegistrationStore? pendingRegistrationStore;
+  final RegistrationClaimApi? registrationClaimApi;
+
+  /// أقصى ما تنتظره شاشة البداية للدخول التلقائي قبل أن تمضي كزائر. المحاولة
+  /// نفسها لا تُلغى: إن نجحت بعد المهلة صدرت الجلسة وانتقل التطبيق إليها.
+  final Duration startupClaimTimeout;
+
+  final DateTime Function() _now;
+
+  /// نتيجةٌ نهائية للدخول التلقائي تحتاج أن تُقال للمستخدم (رُفض، تعذّر) —
+  /// يقرؤها `PendingRegistrationWatcher` ويعرضها ثم يصفّرها.
+  final ValueNotifier<RegistrationClaimOutcome?> registrationClaimNotice =
+      ValueNotifier<RegistrationClaimOutcome?>(null);
+
+  String? _recoveryPhone;
+
+  /// رقم التسجيل بصيغته المحلية (`07…`) بعد أن تعذّر الدخول التلقائي — يملأ
+  /// حقل الدخول اليدوي فلا يعيد الزبون كتابته. يُمسح عند أي دخول.
+  String? get recoveryPhone => _recoveryPhone;
+
+  Future<RegistrationClaimOutcome>? _claimInFlight;
+
   User? _user;
   bool _sessionLoaded = false;
 
@@ -109,7 +141,14 @@ class AuthCubit extends Cubit<AuthState> {
     _sessionLoaded = true;
 
     if (!localStorage.isLoggedIn) {
-      emit(const AuthUnauthenticated());
+      // تسجيلٌ ينتظر الموافقة: إن وافقت الإدارة منذ آخر فتح، يدخل الزبون الآن
+      // بلا رقمٍ ولا كلمة مرور ويصل الرئيسية مسجَّلاً.
+      final outcome = await completePendingRegistration().timeout(
+        startupClaimTimeout,
+        onTimeout: () => RegistrationClaimOutcome.unreachable,
+      );
+      if (outcome == RegistrationClaimOutcome.approved && isLoggedIn) return;
+      if (state is! AuthAuthenticated) emit(const AuthUnauthenticated());
       return;
     }
 
@@ -161,22 +200,106 @@ class AuthCubit extends Cubit<AuthState> {
     await _saveSession(session.token, session.user);
   }
 
-  /// إنشاء حساب جديد — يُرسل رمز تحقق للهاتف.
   /// إنشاء حساب — يعيد إيصال طلبٍ معلَّق، لا جلسة.
   ///
-  /// ═══ القرار ═══ لا رمز SMS. الحساب يُفعَّل من اللوحة بعد تحقّق واتساب،
-  /// ثم يدخل الزبون بكلمته من شاشة الدخول العادية. لا شيء هنا يحفظ جلسة.
+  /// ═══ القرار ═══ لا رمز SMS. الحساب يُفعَّل من اللوحة بعد تحقّق واتساب.
+  /// لا شيء هنا يحفظ جلسة: يحفظ **تذكرة** الدخول التلقائي إن أصدرها الخادم،
+  /// فيدخل الزبون بعد الموافقة بلا رقمٍ ولا كلمة مرور
+  /// ([completePendingRegistration]). كلمة المرور لا تُحفظ.
   Future<AccountRequestReceipt> register({
     required String username,
     required String phone,
     required String password,
     required String gender,
-  }) => registerUsecase.call(
-    username: username,
-    phone: phone,
-    password: password,
-    gender: gender,
-  );
+  }) async {
+    final receipt = await registerUsecase.call(
+      username: username,
+      phone: phone,
+      password: password,
+      gender: gender,
+    );
+    final claim = receipt.claim;
+    final store = pendingRegistrationStore;
+    // بلا تذكرة (استئنافٌ بكلمةٍ لا تطابق، أو خادمٌ أقدم) تبقى أي تذكرةٍ سابقة
+    // كما هي: صاحبها على هذا الجهاز ما زال ينتظر الموافقة نفسها.
+    if (claim != null && store != null) {
+      try {
+        await store.write(claim);
+      } catch (error) {
+        // تعذّر التخزين الآمن لا يُفشل التسجيل: الطلب أُرسل، والدخول اليدوي
+        // بعد الموافقة يبقى متاحاً.
+        if (kDebugMode) debugPrint('[auth] pending claim not stored: $error');
+      }
+    }
+    return receipt;
+  }
+
+  /// هل على هذا الجهاز تسجيلٌ ينتظر الموافقة ويمكن أن يدخل تلقائياً؟
+  Future<bool> hasPendingRegistration() async =>
+      (await pendingRegistrationStore?.read()) != null;
+
+  /// الدخول التلقائي بعد موافقة الإدارة — عند الإقلاع والعودة إلى التطبيق
+  /// وزرّ «التحقق من الموافقة».
+  ///
+  /// [SECURITY] الخادم وحده يحكم: لا إشعار ولا حالة محلية تُعدّ موافقة؛ التذكرة
+  /// تُرسل والخادم يعيد جلسةً أو «معلَّق» أو رفضاً. محاولةٌ واحدة في الطيران —
+  /// استدعاءان متزامنان (إقلاعٌ وعودة) يتقاسمان النتيجة نفسها.
+  Future<RegistrationClaimOutcome> completePendingRegistration() =>
+      _claimInFlight ??= _completePendingRegistration().whenComplete(
+        () => _claimInFlight = null,
+      );
+
+  Future<RegistrationClaimOutcome> _completePendingRegistration() async {
+    final store = pendingRegistrationStore;
+    final api = registrationClaimApi;
+    if (store == null || api == null || isLoggedIn) {
+      return RegistrationClaimOutcome.none;
+    }
+    final claim = await store.read();
+    if (claim == null) return RegistrationClaimOutcome.none;
+    if (claim.isExpiredAt(_now())) {
+      return _dropClaim(claim, RegistrationClaimOutcome.unavailable);
+    }
+
+    try {
+      final session = await api.exchange(claim);
+      if (session == null) return RegistrationClaimOutcome.pending;
+      // دخل يدوياً أثناء الطلب: جلسته هي القائمة، ولا تُدهس.
+      if (isLoggedIn) return RegistrationClaimOutcome.none;
+      await _saveSession(session.token, session.user);
+      return RegistrationClaimOutcome.approved;
+    } on AppException catch (e) {
+      switch (e.code) {
+        case 'ACCOUNT_REQUEST_REJECTED':
+          return _dropClaim(claim, RegistrationClaimOutcome.rejected);
+        case 'REGISTRATION_CLAIM_INVALID':
+        case 'ACCOUNT_SUSPENDED':
+          return _dropClaim(claim, RegistrationClaimOutcome.unavailable);
+      }
+      // ردٌّ صريحٌ بأن التذكرة نفسها مرفوضة (حتى بلا رمز معروف).
+      if (const {400, 404, 410, 422}.contains(e.statusCode)) {
+        return _dropClaim(claim, RegistrationClaimOutcome.unavailable);
+      }
+      // شبكة، مهلة، ‏5xx، ‏429: التذكرة باقية وتُعاد المحاولة عند العودة.
+      return RegistrationClaimOutcome.unreachable;
+    } catch (error) {
+      if (kDebugMode) debugPrint('[auth] pending claim failed: $error');
+      return RegistrationClaimOutcome.unreachable;
+    }
+  }
+
+  Future<RegistrationClaimOutcome> _dropClaim(
+    RegistrationClaim claim,
+    RegistrationClaimOutcome outcome,
+  ) async {
+    await pendingRegistrationStore?.clear();
+    _recoveryPhone = _localPhone(claim.phone);
+    registrationClaimNotice.value = outcome;
+    return outcome;
+  }
+
+  static String _localPhone(String phone) =>
+      phone.startsWith('+964') ? '0${phone.substring(4)}' : phone;
 
   /// نسيت كلمة المرور — يعيد إيصال طلبٍ معلَّق تحسمه الإدارة.
   Future<AccountRequestReceipt> forgotPassword({
@@ -319,6 +442,11 @@ class AuthCubit extends Cubit<AuthState> {
 
   Future<void> _saveSession(String token, User user) async {
     await localStorage.saveSession(token, jsonEncode(user.toJson()));
+    // أي دخولٍ (يدويٍّ أو تلقائي) يُنهي التذكرة المعلَّقة: الجلسة صارت قائمة.
+    _recoveryPhone = null;
+    try {
+      await pendingRegistrationStore?.clear();
+    } catch (_) {}
     _user = user;
     emit(AuthAuthenticated(user: user));
     await _syncPreferredLanguage();
@@ -348,5 +476,11 @@ class AuthCubit extends Cubit<AuthState> {
       // لا يضيع خلف «تبديل اللغة أخرجني» بلا أثر.
       if (kDebugMode) debugPrint('[auth] preferred-language sync failed: $error');
     }
+  }
+
+  @override
+  Future<void> close() {
+    registrationClaimNotice.dispose();
+    return super.close();
   }
 }
