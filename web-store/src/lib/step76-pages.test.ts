@@ -172,6 +172,27 @@ describe('product page', () => {
     expect(html).not.toContain('لنعلمك عند توفر المنتج');
   });
 
+  it('D5: scheduled coming-soon keeps scheduled button even with future restockAt; unpriced with future restockAt shows «ذكرني»', async () => {
+    state.session = session;
+    const futureRestock = '2099-03-01T21:00:00.000Z';
+    const scheduledHtml = await productHtml({
+      ...comingSoon,
+      restockAt: futureRestock,
+      viewer: { isFavorite: false, restockSubscribed: false, restockVariantIds: [] },
+    });
+    expect(scheduledHtml).toContain('أعلمني عند توفره');
+    expect(scheduledHtml).not.toContain('ذكرني');
+
+    const reminderHtml = await productHtml({
+      ...comingSoon,
+      availableForSaleAt: null,
+      restockAt: futureRestock,
+      viewer: { isFavorite: false, restockSubscribed: false, restockVariantIds: [] },
+    });
+    expect(reminderHtml).toContain('ذكرني');
+    expect(reminderHtml).not.toContain('أعلمني عند توفره');
+  });
+
   it('no reviews: the app\'s empty state; a next page only when the API returned one more', async () => {
     let html = await productHtml({ ...base, reviewCount: 0, rating: null });
     expect(html).toContain('لا توجد تقييمات لهذا المنتج بعد');

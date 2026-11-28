@@ -61,11 +61,15 @@ export const restockService = {
       // منتجٌ مجدول لم يظهر بعد (100) غير موجودٍ للزبون.
       if (!product || !product.isPublished) throw Errors.notFound('المنتج غير موجود');
 
-      // ═══ «ذكرني» (098) ═══ منتجٌ لم يُعلن سعره: الاشتراك تذكيرٌ لا انتظارُ
-      // مخزون — المخزون قد يكون موجوداً أصلاً، والمنتج لا يُشترى قبل السعر.
-      // شرطه هو شرط ظهور الزرّ نفسه في العميلين: منتجٌ فعّال، وموعد توفرٍ قادم.
-      // بلا موعد أو بموعدٍ مضى لا زرّ — والخادم يرفض الطلب المصنوع يدوياً.
-      const reminder = product.price === null;
+      // ═══ «ذكرني» (098) مقابل «قريباً» المجدول (100) ═══
+      // • منتجٌ مجدول للبيع (`!product.isOnSale`): الاشتراك ينتظر فتح البيع
+      //   (`kind: 'restock'`، ويُبلَّغ بنصّ `saleStarted`) حتى لو كان السعر غير
+      //   معلنٍ بعد.
+      // • منتجٌ غير مجدول ولم يُعلن سعره (`product.isOnSale && product.price === null`):
+      //   اشتراك «ذكرني» (`kind: 'reminder'`، ويُبلَّغ بنصّ `reminderAvailable`)
+      //   بشرط وجود موعد توفرٍ قادم.
+      // • منتجٌ عادي بسعرٍ معلن: انتظار عودة المخزون (`kind: 'restock'`، `backInStock`).
+      const reminder = product.isOnSale && product.price === null;
       if (reminder) {
         if (!isReminderEligible(product)) {
           throw Errors.conflict(
