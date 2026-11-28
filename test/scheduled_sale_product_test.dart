@@ -126,6 +126,35 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+
+    testWidgets('D5: المجدول مع restockAt مستقبلي يعرض زرّ «أعلمني» لا «ذكرني»', (tester) async {
+      useGeoView(tester, kGeoViews.first);
+      final scheduledWithRestock = Product(
+        id: 'p-scheduled-restock',
+        nameAr: 'مجسم مجدول',
+        descriptionAr: 'وصف',
+        price: 0,
+        priceAnnounced: false,
+        images: const [],
+        stock: 4,
+        categoryId: 'c1',
+        saleStartsAt: DateTime.utc(2099, 2, 23, 6),
+        restockAt: DateTime.utc(2099, 3, 1, 21),
+      );
+      await pumpFixtureApp(
+        tester,
+        home: ProductDetailScreen(
+          productId: scheduledWithRestock.id,
+          initialProduct: scheduledWithRestock,
+        ),
+        language: AppLanguage.arabic,
+        textScale: 1.0,
+      );
+      await settleFixture(tester);
+      expect(find.byKey(const Key('product_notify_on_sale')), findsOneWidget);
+      expect(find.byKey(const Key('product_remind_me')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
   });
   // «أعلمني» على «قريباً» (100) — المسار القائم نفسه (`/restock-subscriptions`).
   group('أعلمني عند فتح البيع', () {
