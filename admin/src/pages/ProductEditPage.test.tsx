@@ -10,7 +10,9 @@ vi.setConfig({ testTimeout: 20_000 })
 
 vi.mock('../api/productsApi', () => ({
   getProductForEdit: vi.fn(),
-  updateProduct: vi.fn(),
+  updateProduct: vi.fn(),  // الجدولة (100): تنبيهات وإجراءات نشر — لا شيء في هذه السويت.
+  listProductScheduleAlerts: vi.fn(async () => []),
+  productPublication: vi.fn(),
 }))
 vi.mock('../api/categoriesApi', () => ({ listAdminCategories: vi.fn() }))
 vi.mock('../api/communityApi', () => ({ listFranchises: vi.fn() }))

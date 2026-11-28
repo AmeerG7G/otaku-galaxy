@@ -35,6 +35,12 @@ export interface AdminBanner extends BannerContent {
   destinationValue: string | null
   sortOrder: number
   isActive: boolean
+  /**
+   * حال منتج الوجهة (100) — `null`/غائب = الوجهة ليست منتجاً (أو خادمٌ أقدم).
+   * `not_public`/`missing`: البنر لا يُعرض للزبائن حتى يظهر المنتج؛
+   * `coming_soon`: يُعرض للتطبيق الأحدث والموقع فقط.
+   */
+  destinationProductStatus?: 'missing' | 'not_public' | 'coming_soon' | 'visible' | null
 }
 
 export interface AdminBannerListResponse {

@@ -181,6 +181,22 @@ Product fixtureUnpricedUndatedProduct() => Product(
   categoryId: 'c1',
 );
 
+const fixtureScheduledSaleId = 'p-scheduled-sale';
+
+/// «قريباً» مجدول البيع (100) — الخادم يُخفي السعر ويرسل موعد فتح البيع.
+/// 2099-02-23T06:00Z = ٢٣ شباط ٠٩:٠٠ ببغداد.
+Product fixtureScheduledSaleProduct() => Product(
+  id: fixtureScheduledSaleId,
+  nameAr: 'مجسم قادم',
+  descriptionAr: 'وصف المجسم القادم',
+  price: 0,
+  priceAnnounced: false,
+  images: const [],
+  stock: 4,
+  categoryId: 'c1',
+  saleStartsAt: DateTime.utc(2099, 2, 23, 6),
+);
+
 /// بيانات طلبٍ جاهزة لشاشة المراجعة.
 OrderData fixtureOrderData() => OrderData(
   governorateId: 'g1',
@@ -299,6 +315,8 @@ class FixtureCatalog implements ProductRepository {
       ? fixtureUnpricedProduct()
       : id == fixtureUnpricedUndatedId
       ? fixtureUnpricedUndatedProduct()
+      : id == fixtureScheduledSaleId
+      ? fixtureScheduledSaleProduct()
       : fixtureProduct(int.tryParse(id.substring(1)) ?? 1);
   @override
   dynamic noSuchMethod(Invocation invocation) => Completer<Object?>().future;

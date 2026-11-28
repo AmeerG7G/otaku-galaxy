@@ -29,9 +29,10 @@ export const catalogService = {
 
     const [banners, heroBanners, promoBanners, offers, selected, categories, discover] =
       await Promise.all([
-      bannerRepo.listActive(db),
-      bannerRepo.listActive(db, 'hero'),
-      bannerRepo.listActive(db, 'promo'),
+      // بنرٌ لمنتجٍ لا يراه هذا العميل لا يُعرض له (100) — بقاعدة المنتج نفسها.
+      bannerRepo.listActive(db, undefined, { includeUnpriced }),
+      bannerRepo.listActive(db, 'hero', { includeUnpriced }),
+      bannerRepo.listActive(db, 'promo', { includeUnpriced }),
       productRepo.list(db, { page: 1, limit: 8, isOffer: true, includeUnpriced }),
       productRepo.list(db, { page: 1, limit: 8, isSelected: true, includeUnpriced }),
       categoryRepo.list(db),

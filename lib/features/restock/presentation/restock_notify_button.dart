@@ -34,6 +34,7 @@ class RestockNotifyButton extends StatefulWidget {
     required this.productId,
     this.onChanged,
     this.reminder = false,
+    this.ignoreRestockDate = false,
   });
 
   final String productId;
@@ -43,6 +44,11 @@ class RestockNotifyButton extends StatefulWidget {
   /// نصوصٌ فقط، والاشتراك القائم **قابلٌ للإلغاء دائماً** (لا لوحة موعدٍ
   /// للعرض فقط: الموعد ظاهرٌ فوق الزرّ في الشاشة نفسها).
   final bool reminder;
+
+  /// «قريباً» المجدول (100): موعد فتح البيع معروضٌ مكان السعر، و«موعد التوفر
+  /// المتوقَّع» — إن بقي مضبوطاً — ليس ما ينتظره الزبون هنا؛ فلا لوحة موعد،
+  /// بل الحالتان «أعلمني» / «بانتظار التوفر — إلغاء التنبيه».
+  final bool ignoreRestockDate;
 
   /// يُستدعى بعد كل تغيّر ناجح، ليحدّث المستدعي حالته إن لزم.
   final VoidCallback? onChanged;
@@ -182,7 +188,7 @@ class _RestockNotifyButtonState extends State<RestockNotifyButton> {
       );
     }
 
-    final scheduled = _restockAt;
+    final scheduled = widget.ignoreRestockDate ? null : _restockAt;
 
     // مشترك وله موعد: لوحة عرضٍ لا زرّ. لا `onPressed` إطلاقاً — لا معطَّلاً
     // بشرط، بل ودجة لا تقبل الضغط أصلاً.

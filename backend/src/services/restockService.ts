@@ -4,7 +4,7 @@ import { userRepo } from '../repositories/userRepo.js';
 import { PARAM_TEMPLATES } from '../domain/notificationTemplates.js';
 import { db, withTransaction } from '../database/pool.js';
 import { adminEvents } from './adminEvents.js';
-import { productRepo } from '../repositories/catalogRepo.js';
+import { productRepo, publiclyVisible, saleOpen } from '../repositories/catalogRepo.js';
 import { notificationRepo } from '../repositories/notificationsRepo.js';
 import { restockRepo } from '../repositories/restockRepo.js';
 import { config } from '../config/index.js';
@@ -33,6 +33,14 @@ export function isReminderEligible(
   return new Date(product.restockAt).getTime() > now.getTime();
 }
 
+/**
+ * لماذا يُبلَّغ المشتركون: عاد المخزون (`restock`) أم فُتح بيعُ منتجٍ «قريباً»
+ * (`sale_opened`، 100). يختار النصّ فقط — النوع `backInStock` والاشتراك المستهلَك
+ * واحدان، فلا مخطّط جديد ولا عميلٌ أقدم يتعطّل.
+ */
+export type RestockReason = 'restock' | 'sale_opened';
+const templateKey = (reason: RestockReason) => (reason === 'sale_opened' ? 'saleStarted' : 'backInStock');
+
 export const restockService = {
   /** اشتراك بمنتج نافد المخزون — مكرَّر آمن وقابل للتكرار.
    *
@@ -50,7 +58,8 @@ export const restockService = {
       // ينتظر، ثم يرى المخزون العائد فيُرفض بـ`PRODUCT_IN_STOCK` كما لو وصل بعده.
       await tx.query('SELECT id FROM products WHERE id = $1 FOR SHARE', [productId]);
       const product = await productRepo.findById(tx, productId);
-      if (!product) throw Errors.notFound('المنتج غير موجود');
+      // منتجٌ مجدول لم يظهر بعد (100) غير موجودٍ للزبون.
+      if (!product || !product.isPublished) throw Errors.notFound('المنتج غير موجود');
 
       // ═══ «ذكرني» (098) ═══ منتجٌ لم يُعلن سعره: الاشتراك تذكيرٌ لا انتظارُ
       // مخزون — المخزون قد يكون موجوداً أصلاً، والمنتج لا يُشترى قبل السعر.
@@ -64,7 +73,9 @@ export const restockService = {
             'REMINDER_NOT_AVAILABLE',
           );
         }
-      } else if (Number(product.stock) > 0) {
+      } else if (Number(product.stock) > 0 && product.isOnSale) {
+        // «قريباً» المجدول (100): مخزونه موجود ولا يُشترى بعد — «أخبرني» يعني
+        // «عند فتح البيع»، وفتحُه يبلّغ المشتركين (`productScheduleJob` ← `stockReturned`).
         throw Errors.conflict(
           'المنتج متوفر حالياً — لا حاجة لإشعار عند توفره',
           'PRODUCT_IN_STOCK',
@@ -131,11 +142,13 @@ export const restockService = {
         variant_active: boolean;
         stock: number;
         product_active: boolean;
+        sale_open: boolean;
         product_name: string;
         color_name: string;
       }>(
         `SELECT v.product_id, v.is_active AS variant_active, v.stock,
-                p.is_active AS product_active, p.name AS product_name, v.color_name
+                ${publiclyVisible('p')} AS product_active, ${saleOpen('p')} AS sale_open,
+                p.name AS product_name, v.color_name
            FROM product_variants v JOIN products p ON p.id = v.product_id
           WHERE v.id = $1
           FOR SHARE OF v`,
@@ -150,7 +163,7 @@ export const restockService = {
       if (!variant.variant_active) {
         throw Errors.notFound('اللون المختار غير موجود لهذا المنتج');
       }
-      if (Number(variant.stock) > 0) {
+      if (Number(variant.stock) > 0 && variant.sale_open) {
         throw Errors.conflict('هذا اللون متوفر حالياً — لا حاجة لإشعار عند توفره', 'VARIANT_IN_STOCK');
       }
 
@@ -191,6 +204,7 @@ export const restockService = {
     tx: pg.PoolClient,
     productId: string,
     productNames: ProductNames,
+    reason: RestockReason = 'restock',
   ): Promise<number> {
     const consumed = await restockRepo.consumeAvailableVariants(tx, productId);
     if (consumed.length === 0) return 0;
@@ -204,7 +218,7 @@ export const restockService = {
         created += await notificationRepo.createMany(tx, {
           userIds: [row.userId],
           type: 'backInStock',
-          ...PARAM_TEMPLATES.backInStock[locale](`${pickProductName(productNames)} — ${row.colorNameAr}`),
+          ...PARAM_TEMPLATES[templateKey(reason)][locale](`${pickProductName(productNames)} — ${row.colorNameAr}`),
           productId,
         });
       }
@@ -263,6 +277,7 @@ export const restockService = {
     tx: pg.PoolClient,
     productId: string,
     productNames: ProductNames,
+    reason: RestockReason = 'restock',
   ): Promise<number> {
     const subscribers = await restockRepo.subscribers(tx, productId);
     if (subscribers.length === 0) return 0;
@@ -277,10 +292,12 @@ export const restockService = {
     let created = 0;
     for (const [locale, ids] of byLocale) {
       // المحتوى التجاري عربيٌّ وحده (STEP 86): اسم المنتج واحدٌ لكل اللغات، أما
-      // نصّ الإشعار فبلغة المستلم. «ذكرني» (098) له نصّه المعتمد.
+      // نصّ الإشعار فبلغة المستلم. «ذكرني» (098) له نصّه المعتمد، وفتحُ البيع (100)
+      // نصّه الخاص (`saleStarted`) لمشتركي «أخبرني».
       const name = pickProductName(productNames);
+      const stockText = PARAM_TEMPLATES[templateKey(reason)][locale](name);
       for (const [template, group] of [
-        [PARAM_TEMPLATES.backInStock[locale](name), ids.filter((id) => !reminders.has(id))],
+        [stockText, ids.filter((id) => !reminders.has(id))],
         [PARAM_TEMPLATES.reminderAvailable[locale](name), ids.filter((id) => reminders.has(id))],
       ] as const) {
         if (group.length === 0) continue;
@@ -311,6 +328,7 @@ export const restockService = {
     tx: pg.PoolClient,
     productId: string,
     productNames: ProductNames,
+    reason: RestockReason = 'restock',
   ): Promise<number> {
     // [CRITICAL] «قريباً — السعر يُعلن لاحقاً» (084): منتجٌ بلا سعر لا يُشترى،
     // والتطبيق المثبَّت لا يراه أصلاً. «عاد للتوفر» عنه وعدٌ كاذب يستهلك
@@ -320,14 +338,18 @@ export const restockService = {
     //
     // [CRITICAL] ومنتجٌ موقوف (2026-11-20) لا يُبلَّغ عنه أيضاً: الزبون لا يراه ولا
     // يشتريه. الاشتراكات تبقى كما هي، وإعادة تفعيله تستدعي هذا من جديد
-    // (`adminService.updateProduct`). «قابلٌ للشراء» = سعرٌ معلن + مخزون + فعّال؛
-    // المخزون يتحقّق منه المستدعي (انتقالٌ من صفر، أو مخزونٌ بعد الحفظ).
-    const { rows } = await tx.query<{ purchasable: boolean }>(
-      'SELECT price IS NOT NULL AND is_active AND stock > 0 AS purchasable FROM products WHERE id = $1',
+    // (`adminService.updateProduct`). «قابلٌ للشراء» = سعرٌ معلن + فعّال
+    // (`publiclyVisible` تشمل الفعّال وموعد الظهور). المخزون يتحقّق منه المستدعي
+    // (انتقالٌ من صفر، أو مخزونٌ بعد الحفظ).
+    // والجدولة (100): منتجٌ مخفيّ أو «قريباً» لا يُشترى بعد؛ التبليغ يُؤجَّل إلى
+    // فتح البيع (`productScheduleJob`، و«افتح البيع الآن» في اللوحة).
+    const { rows } = await tx.query<{ priced: boolean }>(
+      `SELECT p.price IS NOT NULL AND ${publiclyVisible('p')} AND ${saleOpen('p')} AS priced
+         FROM products p WHERE p.id = $1`,
       [productId],
     );
-    if (rows[0]?.purchasable !== true) return 0;
-    const created = await this.notifyRestocked(tx, productId, productNames);
+    if (rows[0]?.priced !== true) return 0;
+    const created = await this.notifyRestocked(tx, productId, productNames, reason);
     // الموعد المتوقَّع تحقّق، فلا معنى لبقائه.
     await tx.query('UPDATE products SET restock_at = NULL WHERE id = $1', [productId]);
     return created;

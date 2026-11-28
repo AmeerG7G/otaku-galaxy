@@ -119,10 +119,12 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'franchise.deleted': 'حذف أنمي',
 }
 
-export type AdminPushEvent = 'new_order' | 'account_request' | 'restock_request'
+export type AdminPushEvent = 'new_order' | 'account_request' | 'restock_request' | 'product_schedule'
 
 export const ADMIN_PUSH_EVENT_LABELS: Record<AdminPushEvent, string> = {
   new_order: 'طلب جديد',
   account_request: 'طلب حساب أو إعادة تعيين',
   restock_request: 'طلب توفّر منتج',
+  // الجدولة (100): حلّ موعد بيع منتجٍ ولم يُفتح (لا سعر، لا مخزون…).
+  product_schedule: 'تعذّر فتح بيع منتج مجدول',
 }

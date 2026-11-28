@@ -54,7 +54,10 @@ adminRoutes.patch('/notification-prefs', requireAnyAdmin, adminPushController.se
 
 adminRoutes.get('/products', can('products', 'offers', 'banners'), adminController.listProducts);
 adminRoutes.post('/products', can('products'), adminController.createProduct);
+// تنبيهات الجدولة (100) — قبل `/products/:id` حتى لا يُقرأ «schedule-alerts» معرّفاً.
+adminRoutes.get('/products/schedule-alerts', can('products'), adminController.productScheduleAlerts);
 adminRoutes.get('/products/:id', can('products'), adminController.getProduct);
+adminRoutes.post('/products/:id/publication', can('products'), adminController.productPublication);
 adminRoutes.patch('/products/:id', can('products'), adminController.updateProduct);
 adminRoutes.delete('/products/:id', can('products'), adminController.deleteProduct);
 adminRoutes.patch('/offers/:id', can('offers', 'products'), adminController.updateOfferFlags);

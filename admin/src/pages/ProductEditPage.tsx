@@ -15,7 +15,15 @@ import { ArrowRightOutlined } from '@ant-design/icons'
 import ProductCostCard from '../components/ProductCostCard'
 import ProductForm, { type ProductFormStore, type ProductFormValues } from '../components/ProductForm'
 import { useAdminProfile } from '../hooks/useAdminProfile'
-import { getProductForEdit, updateProduct, type ProductForEdit } from '../api/productsApi'
+import {
+  getProductForEdit,
+  listProductScheduleAlerts,
+  productPublication,
+  updateProduct,
+  type ProductForEdit,
+  type PublicationAction,
+} from '../api/productsApi'
+import { formatStoreInstant } from '../utils/productSchedule'
 import { ApiError } from '../api/client'
 import { variantErrorHint, variantsChanged, variantsPatch, type VariantFields } from '../components/variantFields'
 import type { ProductVariantDraft } from '../types/products'
@@ -45,6 +53,7 @@ function ProductEditor({ id }: { id: string }) {
 
   // كل فتحٍ يقرأ من الخادم: لا تحديث في الخلفية، ولا نسخة مخبّأة بعد الإغلاق
   // (الحذف عند الإغلاق نفسه لا بعد مهلة `gcTime`، فالعودة السريعة لا تسبقه).
+  const [version, setVersion] = useState(0)
   const editQuery = useQuery({
     queryKey: ['product-edit', id],
     queryFn: () => getProductForEdit(id),
@@ -93,7 +102,21 @@ function ProductEditor({ id }: { id: string }) {
         />
       )}
 
-      {editQuery.data && <LoadedProductEditor id={id} loaded={editQuery.data} />}
+      {/*
+        إجراء نشرٍ فوري (100) يعيد قراءة المنتج ثم يُبنى النموذج من جديد بقيمه
+        (`version`). أي جلبٍ آخر لا يعيد البناء — أساس المقارنة يبقى كما فُتح.
+      */}
+      {editQuery.data && (
+        <LoadedProductEditor
+          key={version}
+          id={id}
+          loaded={editQuery.data}
+          onPublished={async () => {
+            await editQuery.refetch()
+            setVersion((v) => v + 1)
+          }}
+        />
+      )}
 
       {/* [D1] تكلفة الشراء تكشف الهامش — للمسؤول الأعلى وحده. */}
       {editQuery.data && profile.data?.isSuperAdmin && <ProductCostCard productId={id} />}
@@ -112,7 +135,15 @@ function ProductEditor({ id }: { id: string }) {
  *
  * الأساس هنا يُلتقط عند التركيب ولا يتغيّر إلا مع الحقل نفسه بعد `STOCK_CHANGED`.
  */
-function LoadedProductEditor({ id, loaded }: { id: string; loaded: ProductForEdit }) {
+function LoadedProductEditor({
+  id,
+  loaded,
+  onPublished,
+}: {
+  id: string
+  loaded: ProductForEdit
+  onPublished: () => Promise<void>
+}) {
   const navigate = useNavigate()
   const { message } = App.useApp()
   const queryClient = useQueryClient()
@@ -234,15 +265,22 @@ function LoadedProductEditor({ id, loaded }: { id: string; loaded: ProductForEdi
         ? (values.deliveryPromoAmount ?? 0)
         : 0,
       franchiseIds: values.franchiseIds ?? [],
+      // الجدولة (100): كل موعدٍ مستقلّ؛ ما لم يُغيَّر يعود كما حُمِّل.
+      publishAt: values.publishAt ?? null,
+      availableForSaleAt: values.availableForSaleAt ?? null,
     }
     setSubmitError(null)
     updateMutation.mutate({ payload })
   }
 
   return (
+    <>
+    <PublicationBar id={id} loaded={loaded} onPublished={onPublished} />
     <ProductForm
       form={form}
       mode="edit"
+      lifecycle={draft.lifecycle}
+      saleBlockers={draft.saleBlockers}
       initialValues={draft}
       optionsAvailable={base.optionsLoaded}
       variantStockBase={base.variantStock}
@@ -262,5 +300,78 @@ function LoadedProductEditor({ id, loaded }: { id: string; loaded: ProductForEdi
       onSubmit={handleSubmit}
       onCancel={() => navigate('/products')}
     />
+    </>
+  )
+}
+
+/**
+ * إجراءات النشر اليدوية وتنبيهات الجدولة (100) — مستقلّة عن النموذج: تُطبَّق
+ * فوراً على الخادم، ثم تُعاد قراءة المنتج (النموذج يُبنى من جديد بقيمه).
+ */
+function PublicationBar({
+  id,
+  loaded,
+  onPublished,
+}: {
+  id: string
+  loaded: ProductForEdit
+  onPublished: () => Promise<void>
+}) {
+  const { message } = App.useApp()
+  const queryClient = useQueryClient()
+  const alertsQuery = useQuery({ queryKey: ['product-schedule-alerts'], queryFn: listProductScheduleAlerts })
+  const mine = (Array.isArray(alertsQuery.data) ? alertsQuery.data : []).filter((alert) => alert.productId === id)
+  const lifecycle = loaded.draft.lifecycle
+  const action = useMutation({
+    mutationFn: (kind: PublicationAction) => productPublication(id, kind),
+    onSuccess: async (result) => {
+      message.success(result.message)
+      queryClient.invalidateQueries({ queryKey: ['products'] })
+      queryClient.invalidateQueries({ queryKey: ['product-schedule-alerts'] })
+      await onPublished()
+    },
+    onError: (error) => {
+      message.error(error instanceof ApiError ? error.message : 'حدث خطأ غير متوقع')
+    },
+  })
+  if (!lifecycle) return null
+  return (
+    <div style={{ marginBottom: 16 }} data-testid="publication-bar">
+      {mine.map((alert) => (
+        <Alert
+          key={alert.id}
+          type={alert.status === 'failed' ? 'error' : 'warning'}
+          showIcon
+          style={{ marginBottom: 8 }}
+          message={
+            alert.status === 'failed'
+              ? `تعطّلت معالجة موعد ${alert.kind === 'sale' ? 'البيع' : 'الظهور'} (${formatStoreInstant(alert.scheduledFor)})`
+              : `حلّ موعد البيع (${formatStoreInstant(alert.scheduledFor)}) ولم يُفتح البيع`
+          }
+          description={alert.status === 'failed' ? alert.error : alert.reasonTexts.join('، ')}
+        />
+      ))}
+      <Flex gap={8} wrap align="center">
+        <Typography.Text type="secondary">إجراءات فورية:</Typography.Text>
+        {(lifecycle === 'hidden' || lifecycle === 'scheduled') && (
+          <Button loading={action.isPending} onClick={() => action.mutate('publish_now')}>
+            انشر الآن
+          </Button>
+        )}
+        {lifecycle !== 'hidden' && (
+          <Button danger loading={action.isPending} onClick={() => action.mutate('hide')}>
+            أخفِ المنتج
+          </Button>
+        )}
+        {lifecycle !== 'hidden' && lifecycle !== 'on_sale' && (
+          <Button type="primary" ghost loading={action.isPending} onClick={() => action.mutate('start_sale')}>
+            افتح البيع الآن
+          </Button>
+        )}
+      </Flex>
+      <Typography.Paragraph type="secondary" style={{ margin: '6px 0 0', fontSize: 12 }}>
+        تُطبَّق فوراً ولا تحفظ تعديلات النموذج. «افتح البيع الآن» يُرفض ما لم يكتمل السعر والمخزون.
+      </Typography.Paragraph>
+    </div>
   )
 }

@@ -82,6 +82,10 @@ export default function ProductNewPage() {
         ? (values.deliveryPromoAmount ?? 0)
         : 0,
       franchiseIds: values.franchiseIds ?? [],
+      // الجدولة (100): مسودّة مخفية، أو ظهورٌ/بيعٌ مجدول — المواعيد بتوقيت بغداد.
+      isActive: values.isActive,
+      publishAt: values.publishAt ?? null,
+      availableForSaleAt: values.availableForSaleAt ?? null,
     })
   }
 

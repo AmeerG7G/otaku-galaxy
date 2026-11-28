@@ -1,4 +1,5 @@
 import type pg from 'pg';
+import { publiclyVisible, saleOpen } from './catalogRepo.js';
 
 
 /**
@@ -87,7 +88,8 @@ export const restockRepo = {
       restock_at: Date | string | null;
       in_stock: boolean;
     }>(
-      `SELECT rs.product_id, p.name, p.restock_at, (p.stock > 0) AS in_stock
+      // «متوفر» = يُشترى الآن: «قريباً» (100) مخزونه موجود ولم يُفتح بيعه بعد.
+      `SELECT rs.product_id, p.name, p.restock_at, (p.stock > 0 AND ${saleOpen('p')}) AS in_stock
          FROM restock_subscriptions rs
          JOIN products p ON p.id = rs.product_id
         WHERE rs.user_id = $1
@@ -211,7 +213,7 @@ export const restockRepo = {
     }>(
       `SELECT rv.product_id, rv.variant_id, p.name,
               v.color_name, v.color_hex,
-              (v.is_active AND v.stock > 0) AS in_stock
+              (v.is_active AND v.stock > 0 AND ${saleOpen('p')}) AS in_stock
          FROM restock_variant_subscriptions rv
          JOIN products p ON p.id = rv.product_id
          JOIN product_variants v ON v.id = rv.variant_id
@@ -256,7 +258,7 @@ export const restockRepo = {
            JOIN products p ON p.id = v.product_id
           WHERE v.product_id = $1
             AND v.is_active AND v.stock > 0
-            AND p.is_active AND p.price IS NOT NULL
+            AND ${publiclyVisible('p')} AND ${saleOpen('p')} AND p.price IS NOT NULL
        ), consumed AS (
          DELETE FROM restock_variant_subscriptions rv
           USING available a

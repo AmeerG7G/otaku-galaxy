@@ -1,3 +1,5 @@
+import type { ProductLifecycle, SaleBlocker } from '../utils/productSchedule'
+
 /** ما تمثّله خيارات المنتج (090، STEP 77) — يسمّي محدّد الخيار للزبون. */
 export type VariantKind = 'color' | 'design' | 'size'
 
@@ -91,6 +93,14 @@ export interface Product {
   /** قيمة خصم التوصيل عن كل قطعة — القيمة المعتمدة في حساب الطلب. */
   deliveryPromoAmount: number
   franchiseIds: string[]
+  /** موعد الظهور (100) — ISO؛ `null` = يظهر متى كان نشطاً. خادمٌ أقدم لا يرسله. */
+  publishAt?: string | null
+  /** موعد فتح البيع (100) — ISO؛ `null` = يُباع متى ظهر. */
+  availableForSaleAt?: string | null
+  /** المرحلة كما يحسمها الخادم الآن (100). */
+  lifecycle?: ProductLifecycle
+  /** ما يمنع البيع متى فُتحت نافذته (100). */
+  saleBlockers?: SaleBlocker[]
   createdAt: string
   updatedAt: string
 }
@@ -156,6 +166,10 @@ export interface ProductCreatePayload {
   hasDeliveryPromo?: boolean
   deliveryPromoAmount?: number
   franchiseIds?: string[]
+  /** الجدولة (100): `false` = مسودّة مخفية؛ المواعيد ISO أو `null` (فوراً). */
+  isActive?: boolean
+  publishAt?: string | null
+  availableForSaleAt?: string | null
 }
 
 export interface ProductUpdatePayload {
@@ -200,6 +214,9 @@ export interface ProductUpdatePayload {
   hasDeliveryPromo?: boolean
   deliveryPromoAmount?: number
   franchiseIds?: string[]
+  /** الجدولة (100): كلٌّ مستقلّ؛ `null` يمسح (فوراً)، والغائب لا يُمسّ. */
+  publishAt?: string | null
+  availableForSaleAt?: string | null
 }
 
 export interface PublicProduct {
@@ -269,6 +286,11 @@ export interface ProductFormDraft {
   hasDeliveryPromo: boolean
   deliveryPromoAmount: number
   franchiseIds: string[]
+  /** الجدولة (100). */
+  publishAt?: string | null
+  availableForSaleAt?: string | null
+  lifecycle?: ProductLifecycle
+  saleBlockers?: SaleBlocker[]
 }
 
 /** لونٌ/تصميمٌ في النموذج بعد القصّ — ما يخرج من `ProductForm` (`id` غائب = جديد). */

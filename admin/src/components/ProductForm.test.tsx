@@ -322,3 +322,63 @@ describe('[CRITICAL] موعد التوفر — إدخال يدوي', () => {
   })
 })
 
+
+describe('الظهور والبيع (100) في نموذج المنتج', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(listAdminCategories).mockResolvedValue({
+      items: [{ id: 'c1', name: 'قسم', subcategories: [] }],
+    } as never)
+    vi.mocked(listFranchises).mockResolvedValue({ items: [] } as never)
+  })
+
+  const filled = { nameAr: 'حقيبة', descriptionAr: 'وصف' }
+
+  it('منتجٌ قائم بلا مواعيد: ظاهر الآن ويُباع مع الظهور — يُرسل كما كان', async () => {
+    const { onSubmit } = renderFormIn('edit', { ...filled, isActive: true })
+    expect(await screen.findByTestId('schedule-preview-state')).toHaveTextContent('يُباع')
+    await userEvent.click(screen.getByRole('button', { name: 'حفظ التعديلات' }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+    expect(onSubmit.mock.calls[0]![0]).toMatchObject({ isActive: true, publishAt: null, availableForSaleAt: null })
+  })
+
+  it('«قريباً» بلا سعر: السعر غير إلزامي، والمعاينة تعرض موعد البيع ولا شراء', async () => {
+    const { onSubmit } = renderFormIn('create', { ...filled, price: undefined })
+    await screen.findByTestId('schedule-preview')
+    await userEvent.click(screen.getByText('في موعدٍ لاحق (قريباً)'))
+    await userEvent.click(await screen.findByLabelText('تاريخ البيع'))
+    await userEvent.paste('2099-02-23')
+    await userEvent.type(screen.getByLabelText('وقت البيع'), '0900')
+    expect(await screen.findByTestId('schedule-preview-state')).toHaveTextContent('قريباً')
+    expect(screen.getByTestId('schedule-preview')).toHaveTextContent('2099-02-23 09:00')
+    await userEvent.click(screen.getByRole('button', { name: 'إضافة المنتج' }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+    expect(onSubmit.mock.calls[0]![0]).toMatchObject({
+      price: null,
+      isActive: true,
+      publishAt: null,
+      availableForSaleAt: '2099-02-23T06:00:00.000Z',
+    })
+  })
+
+  it('ظهور مجدول بلا وقت: خطأ واضح ولا حفظ', async () => {
+    const { onSubmit } = renderFormIn('create', filled)
+    await screen.findByTestId('schedule-preview')
+    await userEvent.click(screen.getByText('ظهور مجدول'))
+    await userEvent.click(await screen.findByLabelText('تاريخ الظهور'))
+    await userEvent.paste('2099-01-23')
+    await userEvent.click(screen.getByRole('button', { name: 'إضافة المنتج' }))
+    expect(await screen.findAllByText(/اكتب الوقت/)).not.toHaveLength(0)
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it('مسودّة مخفية: غير نشط، ولا سعر إلزامي', async () => {
+    const { onSubmit } = renderFormIn('create', { ...filled, price: undefined })
+    await screen.findByTestId('schedule-preview')
+    await userEvent.click(screen.getByText('مخفي (مسودّة)'))
+    expect(await screen.findByTestId('schedule-preview-state')).toHaveTextContent('مخفي')
+    await userEvent.click(screen.getByRole('button', { name: 'إضافة المنتج' }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+    expect(onSubmit.mock.calls[0]![0]).toMatchObject({ isActive: false, price: null })
+  })
+})

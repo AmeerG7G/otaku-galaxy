@@ -1,4 +1,5 @@
 import type pg from 'pg';
+import { pricedOnly, publiclyVisible } from './catalogRepo.js';
 import type { FranchiseRow } from '../types/index.js';
 
 export interface FranchiseDto {
@@ -27,13 +28,13 @@ function shapeFranchise(row: FranchiseWithCount): FranchiseDto {
 }
 
 /**
- * العدّ يقتصر على المنتجات النشطة المسعَّرة — وهو ما يراه التطبيق المثبَّت فعلياً
+ * العدّ يقتصر على المنتجات الظاهرة المسعَّرة المطروحة للبيع (100) — وهو ما يراه التطبيق المثبَّت فعلياً
  * (منتجٌ «السعر يُعلن قريباً» لا يصله، 084).
  */
 const SELECT_WITH_COUNT = `
   SELECT f.*,
          (SELECT COUNT(*)::text FROM product_franchises pf
-           JOIN products p ON p.id = pf.product_id AND p.is_active = TRUE AND p.price IS NOT NULL
+           JOIN products p ON p.id = pf.product_id AND ${publiclyVisible('p')} AND ${pricedOnly('p')}
           WHERE pf.franchise_id = f.id) AS product_count
   FROM franchises f`;
 

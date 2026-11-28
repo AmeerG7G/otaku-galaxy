@@ -1,6 +1,7 @@
 import type pg from 'pg';
 import type { CartAdjustment, CartSyncLine } from '../domain/cartSync.js';
 import { pairPricedLineTotals } from '../domain/orderPricing.js';
+import { publiclyVisible, saleOpen } from './catalogRepo.js';
 import type { CartItemRow } from '../types/index.js';
 
 export interface CartLine {
@@ -85,7 +86,7 @@ const LINE_FROM = `
  * لون لمنتجٍ صار بألوان (087) — ما ستُزيله المزامنة لا يُعرض. الإرسال يرى الكل
  * فيرفض بالسبب.
  */
-const LINE_SELECT = `${LINE_FROM} AND p.is_active = TRUE AND p.price IS NOT NULL
+const LINE_SELECT = `${LINE_FROM} AND ${publiclyVisible('p')} AND ${saleOpen('p')} AND p.price IS NOT NULL
   AND (ci.variant_id IS NULL OR pv.is_active)
   AND (ci.variant_id IS NOT NULL
        OR NOT EXISTS (SELECT 1 FROM product_variants x WHERE x.product_id = p.id))`;
@@ -209,7 +210,11 @@ export const cartRepo = {
       has_variants: boolean;
     }>(
       `SELECT ci.id, ci.product_id, p.name, ci.option_value, ci.quantity,
-              COALESCE(pv.stock, p.stock) AS stock, p.is_active, p.price IS NOT NULL AS priced,
+              COALESCE(pv.stock, p.stock) AS stock,
+              -- «قابلٌ للبيع الآن» (100): فعّالٌ وظاهرٌ ونافذة بيعه مفتوحة. منتجٌ أُخفي
+              -- أو أُعيدت جدولة بيعه بعد الإضافة يُزال كالمعطَّل.
+              (${publiclyVisible('p')} AND ${saleOpen('p')}) AS is_active,
+              p.price IS NOT NULL AS priced,
               ci.variant_id, pv.color_name, pv.is_active AS variant_active,
               EXISTS (SELECT 1 FROM product_variants x WHERE x.product_id = p.id) AS has_variants
          FROM cart_items ci

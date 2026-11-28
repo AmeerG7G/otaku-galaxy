@@ -18,7 +18,8 @@ import {
   ReloadOutlined,
   StarFilled,
 } from '@ant-design/icons'
-import { deleteProduct, listProducts } from '../api/productsApi'
+import { deleteProduct, listProducts, listProductScheduleAlerts } from '../api/productsApi'
+import { formatStoreInstant, LIFECYCLE_COLOR, LIFECYCLE_LABEL } from '../utils/productSchedule'
 import { listAdminCategories } from '../api/categoriesApi'
 import { ApiError } from '../api/client'
 import type { Product, VariantKind } from '../types/products'
@@ -88,6 +89,8 @@ export default function ProductsPage() {
     return () => clearTimeout(timer)
   }, [searchInput, search, setSearchParams])
 
+  // تنبيهات الجدولة (100): موعد بيعٍ حلّ وتعذّر فتحه، أو عطل معالجة.
+  const scheduleAlerts = useQuery({ queryKey: ['product-schedule-alerts'], queryFn: listProductScheduleAlerts })
   const productsQuery = useQuery({
     queryKey: ['products', { page, categoryId, subcategoryId, q: search }],
     queryFn: () =>
@@ -217,8 +220,28 @@ export default function ProductsPage() {
       title: 'الحالة',
       dataIndex: 'isActive',
       key: 'isActive',
-      render: (value: boolean) =>
-        value ? <Tag color="green">نشط</Tag> : <Tag color="default">غير نشط</Tag>,
+      // المرحلة (100) من الخادم؛ خادمٌ أقدم بلا مرحلة: نشط/غير نشط كما كان.
+      render: (value: boolean, product: Product) => {
+        if (!product.lifecycle) {
+          return value ? <Tag color="green">نشط</Tag> : <Tag color="default">غير نشط</Tag>
+        }
+        const when =
+          product.lifecycle === 'scheduled' && product.publishAt
+            ? product.publishAt
+            : product.lifecycle === 'coming_soon' && product.availableForSaleAt
+              ? product.availableForSaleAt
+              : null
+        return (
+          <Space direction="vertical" size={2}>
+            <Tag color={LIFECYCLE_COLOR[product.lifecycle]}>{LIFECYCLE_LABEL[product.lifecycle]}</Tag>
+            {when && (
+              <Typography.Text type="secondary" style={{ fontSize: 12 }} dir="ltr">
+                {formatStoreInstant(when)}
+              </Typography.Text>
+            )}
+          </Space>
+        )
+      },
     },
     {
       title: 'العرض',
@@ -302,6 +325,25 @@ export default function ProductsPage() {
           </Space>
         }
       />
+
+      {Array.isArray(scheduleAlerts.data) && scheduleAlerts.data.length > 0 && (
+        <Alert
+          type="warning"
+          showIcon
+          data-testid="schedule-alerts"
+          message={`مواعيد بيعٍ تعذّر تنفيذها (${scheduleAlerts.data!.length})`}
+          description={
+            <Space direction="vertical" size={2}>
+              {scheduleAlerts.data!.map((alert) => (
+                <Link key={alert.id} to={`/products/${alert.productId}/edit`}>
+                  «{alert.productName}» — {formatStoreInstant(alert.scheduledFor)}:{' '}
+                  {alert.status === 'failed' ? `عطل في المعالجة (${alert.error ?? ''})` : alert.reasonTexts.join('، ')}
+                </Link>
+              ))}
+            </Space>
+          }
+        />
+      )}
 
       <Card>
         {/*

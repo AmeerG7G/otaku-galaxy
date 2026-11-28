@@ -13002,3 +13002,276 @@ file name, so the gap is harmless.
   option.
 - The Kurdish search index (`idx_products_search_ckb_trgm`) and `product_search_text_ckb` stay in the
   schema unused until the cleanup migration.
+
+---
+
+# STEP 90 — SCHEDULED PRODUCT VISIBILITY AND SALES AVAILABILITY (2026-11-23, finalized 2026-11-24)
+
+Built on `feat/bulk-product-designs`, uncommitted. First written as «STEP 89 / migration 099»; both
+collided with `feat/approval-auto-login` (STEP 89, `099_registration_claims.sql`). Renumbered on
+2026-11-24 to **STEP 90** and **`100_product_schedule.sql`** after the audit in §90.8 (migrations) and
+§90.9 (STEP numbers).
+
+Approved decisions (owner, 2026-11-24): the price stays **hidden** while «coming soon»; the customer sees
+the sale **date and time in Baghdad time**; the product becomes normally purchasable at that instant;
+the backend alone decides visibility and purchase eligibility; products without dates behave as
+before; no product or banner record is deleted or rewritten by scheduling; transitions survive
+restarts and downtime.
+
+## 90.1 Lifecycle
+
+Two independent instants per product, `publish_at` and `available_for_sale_at` (`TIMESTAMPTZ`, UTC in the
+database; the dashboard enters Baghdad time and sends ISO with offset). `NULL` = immediately — every
+existing product keeps both `NULL` and behaves exactly as before. `is_active` keeps its meaning
+(hidden/draft vs active); there is no new status column.
+
+| State (`lifecycle`) | Condition | Customer sees |
+|---|---|---|
+| `hidden` | `is_active = false` | nothing, on every public path |
+| `scheduled` | active, `publish_at > now()` | nothing, on every public path |
+| `coming_soon` | visible, `available_for_sale_at > now()` | content, images, designs, «يُطرح للبيع DATE»; **no price** (price, pair price, previous price, design prices are `null`), no cart |
+| `sale_blocked` | visible, sales open, no price or no active design | visible, not purchasable (existing 084 behaviour) |
+| `on_sale` | visible, sales open, priced | normal; zero stock = sold out as before |
+
+Visibility and sales are decided **at query time** with the database clock (`publiclyVisible`,
+`saleOpen` in `catalogRepo.ts`), so a transition happens at its exact second, needs no running job and
+survives restarts. A price is never required while hidden or coming soon (084 already allows `NULL`).
+The database refuses a sales instant before the publication instant (`products_sale_not_before_publish`
+→ 400 `SALE_BEFORE_PUBLISH`).
+
+## 90.2 Backend
+
+- Migration `100_product_schedule.sql` (+ `scripts/rollback/100_product_schedule.down.sql`, refuses while
+  any product is scheduled in the future): two nullable columns, the check constraint, two partial
+  indexes, `product_schedule_events`, and the `product_schedule` admin push preference key. No data
+  migration.
+- Public paths filtered by `publiclyVisible`: catalogue list/home/discover/detail/search, favourites
+  (list and add), collections add, franchise product counts, restock subscribe (product and design),
+  cart lines, cart sync (a hidden or rescheduled line is removed and reported), checkout quote
+  (`PRODUCT_UNAVAILABLE`) and order creation (`PRODUCT_UNAVAILABLE`). `POST /cart` on a coming-soon
+  product: 409 `PRODUCT_NOT_ON_SALE`. Price sort treats a coming-soon price as absent (no leak through
+  ordering). Clients without `X-OG-Unpriced: 1` never receive a coming-soon product (masked price ⇒
+  the existing 084 rule).
+- Designs: a design is never purchasable before its product; design prices are masked with the
+  product's. Pair-offer and per-design price rules (STEP 86) are unchanged once sales open.
+- `productScheduleJob` (every `PRODUCT_SCHEDULE_INTERVAL_MS`, default 30 s, first run at boot): records
+  each due transition once in `product_schedule_events` (unique per product/kind/instant), under a
+  transaction-level advisory lock (one instance works, others skip), product rows `FOR UPDATE SKIP
+  LOCKED`, one savepoint per product. At the sales instant: requirements met ⇒ `done` and «notify me»
+  subscribers are notified (restock subscriptions on a coming-soon product are accepted and wait for
+  the sales opening); requirements missing (`NO_PRICE`, `NO_STOCK`, `NO_ACTIVE_DESIGN`) ⇒ `blocked`,
+  admin push `product_schedule`, persistent dashboard alert until resolved; processing error ⇒
+  `failed` with its message, retried up to 10 times, shown to admins. Alerts resolve automatically when
+  the requirement is met, the product is hidden, or the sales instant changes. Admin saves and actions
+  run the same processing for that product inside their transaction.
+- Admin API: `publishAt`, `availableForSaleAt`, `isActive` on create; `publishAt`, `availableForSaleAt`
+  on update (absent = untouched, `null` = immediately). Responses carry `publishAt`,
+  `availableForSaleAt`, `lifecycle`, `saleBlockers`, `isPublished`, `isOnSale`. New routes (section
+  `products`): `POST /admin/products/:id/publication {action: publish_now | hide | start_sale}` and
+  `GET /admin/products/schedule-alerts`. `start_sale` refuses a hidden product (`PRODUCT_HIDDEN`) and
+  missing requirements (409 `SALE_REQUIREMENTS_MISSING`, `details.reasons`).
+- Public product responses carry `availableForSaleAt` (non-null only while sales are closed) and never
+  the admin fields.
+
+## 90.3 Dashboard
+
+Product form card «الظهور والبيع»: visibility mode (hidden draft / scheduled / visible now), publication
+date + time, sales mode (with publication / later), sales date + time — all typed in Baghdad time
+(`storeDate`), each editable independently; an unchanged loaded instant is sent back as is even when
+past; a new instant must be in the future and the sales instant not before the publication instant.
+Price is optional while hidden or coming soon. Live customer preview, saved lifecycle tag, and an
+advance warning of what will block the sale. The old «نشط» switch is replaced by the visibility mode.
+Edit page: immediate actions «انشر الآن» / «أخفِ المنتج» / «افتح البيع الآن» and the product's
+alerts. Products list: lifecycle tag with its instant, and a banner listing open schedule alerts. Admin
+push preferences: «تعذّر فتح بيع منتج مجدول».
+
+## 90.4 Sale date and time on each client
+
+The API sends `availableForSaleAt` as a full UTC instant (ISO 8601) and only while sales are closed;
+the price is `null` in the same response. No API change was needed for the time.
+
+| Client | Shows during «coming soon» | Purchase |
+|---|---|---|
+| Flutter (this change) | «يُطرح للبيع YYYY-MM-DD HH:mm» in the price slot of card, row and product page (`saleStartsOn`, `formatStoreIsoDateTime`); the product page's action is «أعلمني عند توفره» (§90.6) | blocked: `price` is `null` ⇒ `priceAnnounced = false` (084 guard) |
+| Flutter builds ≥ 084, older than this change | «السعر لم يُعلن بعد», no date (they ignore the new field); a future `restockAt`, if set, still shows as «متوقع التوفر» | blocked the same way |
+| Flutter builds < 084 (no `X-OG-Unpriced`) | nothing: coming-soon products, and banners pointing to them, are not returned | — |
+| Web store | «قريباً — يُطرح للبيع YYYY-MM-DD HH:mm» on card and page; «أعلمني عند توفره» on the page (§90.6); no Offer in JSON-LD | no add-to-cart; API refuses |
+| Dashboard | Baghdad date + time fields, list tag with «YYYY-MM-DD HH:mm», preview with date + time | — |
+
+Decision (2026-11-24, owner-approved): customers see the **Baghdad date and time**, 24-hour, Western
+digits. The time is dropped when the instant is exactly midnight — a rule this feature defines in one
+helper per client (`formatStoreIsoDateTime` in Flutter, `formatStoreDateTime` in the web store), tested
+there; a day-only schedule never reads «00:00». Reason: sales open
+at an hour; a date alone made a 09:00 opening look open at 08:00. Client-side only, additive: old
+builds are unchanged, the API contract is unchanged, and the date is never compared with the device
+clock. Flutter's price text on the product page is `Flexible` (the Kurdish label overflowed by 6 px at
+360 px). Kurdish key `saleStartsOn` is a machine draft, `NEEDS_NATIVE_REVIEW` (584 keys on this branch,
+0 native-approved).
+
+## 90.5 Banners pointing to products that are not public
+
+Before: a banner kept linking to its product after the product was hidden (the page then 404'd).
+
+Now the public banner read (`/catalog/home`: `banners`, `heroBanner`, `promoBanners`) applies the
+product's own visibility rule: a banner whose destination is a product is returned only when that
+product's page would open for the same client — `publiclyVisible` + `pricedOnly` with the client's
+`X-OG-Unpriced` header. So hidden, scheduled-not-yet-published, and non-existent products suppress their
+banner; a coming-soon product's banner is shown to clients that can open it (web store, current app)
+and not to pre-084 builds; available products and non-product banners are unchanged. The hero slot
+falls to the next banner. Nothing is deleted or rewritten: the banner and its `destination_value` stay,
+and it returns by itself when the product is published. A product banner with an empty value (leads
+nowhere) is unchanged. Chosen over rejecting at save time because a banner is often prepared before a
+scheduled launch.
+
+Admin banner responses (list, create, update) carry `destinationProductStatus`: `null` (destination is not
+a product), `visible`, `coming_soon`, `not_public`, `missing`; the public shape is unchanged. The
+dashboard banner list shows a red tag for `not_public`/`missing` («البنر مخفي عن الزبائن…») and a gold one
+for `coming_soon` («لا يظهر في التطبيقات القديمة»).
+
+## 90.6 «Notify me» on coming-soon products
+
+No new architecture and no new endpoint: the existing restock subscription (`POST/DELETE
+/restock-subscriptions`, `GET /restock-subscriptions/mine[/variants]`, `viewer.restockSubscribed` on
+the product read) is reused.
+
+- Backend: a coming-soon product (visible, sales closed) accepts a subscription even with stock present —
+  «notify me» means «when sales open». Hidden, not-yet-published and non-existent products answer 404;
+  a product on sale with stock answers 409 `PRODUCT_IN_STOCK` (unchanged). Repeated taps are idempotent
+  (`alreadySubscribed`, one row, one admin alert). Ownership comes from the session only. When sales
+  open (job cycle, «افتح البيع الآن», or an admin save) `stockReturned`/`variantsReturned` write one
+  `backInStock` notification per subscriber inside the same transaction and consume the subscription,
+  so concurrent instances, later cycles and restarts never notify twice. A sales opening missed while
+  the server was down is processed by the first cycle after boot. Push delivery follows the existing
+  `stock` preference (`pushOutboxJob`); the in-app notification is always written, as for every
+  restock notification.
+- `GET /restock-subscriptions/mine[/variants]`: `inStock` now means «purchasable now» (stock and sales
+  open), so a coming-soon product is no longer listed as «متوفر الآن». Shape unchanged.
+- Flutter: on a coming-soon product page the bottom action is the existing `RestockNotifyButton`
+  (loading skeleton, guest → login sheet, «سنُعلمك فور توفّره», «أنت على قائمة الانتظار مسبقاً», error
+  snack with unchanged state, busy state blocks duplicate taps, cancel via the existing DELETE). The
+  sale date stays in the price slot; an expected-restock date (`restockAt`) does not replace the
+  waiting state there (`ignoreRestockDate`).
+- Web store: the product page shows the existing `ProductRestockButton` (state from `viewer`, disabled
+  while a request runs) or the login prompt for visitors; «price later» (084) products without a sale
+  date keep no alert, since the API refuses it while stock is present. The toggle now says «أنت على
+  قائمة الانتظار مسبقاً» when the API answers `alreadySubscribed`.
+- Old builds: they do not show the action for coming-soon products (they see «السعر لم يُعلن بعد»);
+  nothing changes for them.
+
+## 90.7 Known limits / open
+
+- Builds older than this change show a coming-soon product as «السعر لم يُعلن بعد» (no date); builds
+  older than 084 never see it. No server-side workaround: putting the sale date into `restockAt` would
+  repurpose an existing field.
+- Notification text (changed 2026-11-24): opening the sale (job cycle, «افتح البيع الآن», or an admin
+  save that opens it) now writes the `saleStarted` template («…» بدأ بيعه الآن) instead of «back in
+  stock». Same notification **type** (`backInStock`: icon, tap-to-open-product, `stock` push
+  preference), same subscription consumption; no schema change, no new endpoint, and every client
+  (including old builds) already renders the server's title/body. Ordinary restock (stock 0 → n on a
+  product that is on sale) keeps «عاد للتوفر»; a coming-soon product with stock returning is deferred
+  until its sale opens. The Arabic wording and the Kurdish are **proposals**: Arabic awaits owner
+  approval, Kurdish awaits a native reviewer (`docs/localization/backend-sale-started-ckb.md`); the
+  Kurdish is not marked approved anywhere. `saleStartsOn` (app string) stays `NEEDS_NATIVE_REVIEW`.
+- Integration with `feat/session-security-remind-me` (098 `restock_subscriptions.kind`, «ذكرني»): that
+  branch classifies **every** `price IS NULL` product as a reminder that requires a future `restockAt`
+  (`REMINDER_NOT_AVAILABLE` otherwise), and gates `stockReturned` on `price IS NOT NULL AND is_active
+  AND stock > 0`. When merging: a coming-soon product (sales closed) must stay eligible for the
+  restock subscription whatever its stored price, and the `stockReturned` gate must keep this branch's
+  `publiclyVisible` + `saleOpen` conditions as well as that branch's `stock > 0`. Its «ذكرني» button
+  and this «أعلمني» button must not both show: coming-soon (has `availableForSaleAt`) → «أعلمني»;
+  price later with a future `restockAt` → «ذكرني».
+  Concrete merge rules (resolve the textual conflicts this way): (1) `restockService.subscribe`:
+  `reminder = product.price === null && product.isOnSale` — a coming-soon product is never a
+  reminder, whatever its stored price; hidden/unpublished stays 404. (2) `notifyRestocked`: group by
+  (locale, kind) as that branch does; reason `sale_opened` swaps only the `restock` group's template
+  to `saleStarted`, a `reminder` subscriber keeps the owner-approved `reminderAvailable` text.
+  (3) `stockReturned` gate: `price IS NOT NULL AND is_active AND publish-visible AND sale open AND
+  stock > 0`. (4) Flutter detail screen order: `!priceAnnounced && saleStartsAt != null` →
+  `RestockNotifyButton(ignoreRestockDate)`; else `!priceAnnounced && remindMeEligible` →
+  `RestockNotifyButton(reminder)`; else the disabled label — `saleStartsAt` wins, so never two
+  buttons. Web `p/[id]/page.tsx`: the `availableForSaleAt` branch renders `ProductRestockButton`, the
+  other unpriced branch `ProductReminderButton`. One subscription row per (user, product) exists
+  either way (`ON CONFLICT DO NOTHING`), so a user cannot hold both kinds.
+- Localization counts: `feat/approval-auto-login` also adds keys (588 there, 584 here); `status.json`,
+  `README.md` counts and `sorani-review-queue.md` must be regenerated after merging, not hand-merged.
+- Dashboard performance: measured in jsdom only (§90.10); no real-browser profile was taken.
+
+## 90.8 Migration numbering — audit and decision (applied 2026-11-24)
+
+The runner (`scripts/migrate.ts`) applies every `.sql` file not yet in `schema_migrations` in **filename
+order**, tracking the **full filename** (`name TEXT UNIQUE`). A repeated number therefore does not break
+the runner, but the filename is the identity: renaming a file that a database has already applied makes
+the runner apply it again. Rollbacks are `scripts/rollback/<same name>.down.sql`;
+`migration-rollback.test.ts` pairs them by name.
+
+Migrations from 096 on every local and `origin` branch and every worktree (including uncommitted files):
+
+| Number | File | Branch(es) | Committed |
+|---|---|---|---|
+| 096 | `096_product_variant_price.sql` | `feat/bulk-product-designs`, `feat/approval-auto-login`, `feat/admin-remove-image-url` | yes |
+| 097 | `097_login_throttle.sql` | `feat/session-security-remind-me` | yes |
+| 098 | `098_restock_subscription_kind.sql` | `feat/session-security-remind-me` | yes |
+| 099 | `099_registration_claims.sql` | `feat/approval-auto-login` | yes |
+| 100 | `100_product_schedule.sql` (was `099_product_schedule.sql`) | `feat/bulk-product-designs` (this work) | **no** |
+
+No branch or worktree uses 100 or above.
+
+Who could have applied the old name `099_product_schedule.sql` (read-only `SELECT` on
+`schema_migrations`, 2026-11-24): the local dev database has no migration from 095 on; the shared local
+test database has `095`, `096_product_variant_price`, `099_registration_claims` and no schedule columns
+or table; the file was never committed, so staging and production (which deploy committed code) cannot
+have it; it was applied only in disposable `postgres:16` containers, since removed. Renaming was
+therefore safe and is done: `100_product_schedule.sql`, `scripts/rollback/100_product_schedule.down.sql`
+(its `schema_migrations` name and refusal message), and every code-comment tag `(099)` → `(100)`. No SQL
+change. Dependencies: the migration touches `products` and `admin_notification_prefs` only; none of
+096_retire/097/098/099_registration_claims touch those, so order between them is free.
+
+Before any deploy, confirm on the target database (read-only) that neither `099_product_schedule.sql`
+nor `100_product_schedule.sql` is in `schema_migrations`. Later migrations take 101+.
+
+## 90.9 STEP numbering — audit and proposal
+
+STEP headings from 86 on, every local and `origin` branch:
+
+| STEP | Section | Where |
+|---|---|---|
+| 86 | Password policy in the web store | `origin/prod`, `origin/staging`, `feat/session-security-remind-me` (approved, deployed) |
+| 86 | Arabic-only content, bulk designs, per-design price | `feat/bulk-product-designs` (committed), copied into `feat/approval-auto-login`, `feat/admin-remove-image-url` |
+| 88 | 90-day session, login hardening, «ذكرني» | `feat/session-security-remind-me` |
+| 89 | Automatic sign-in after approval | `feat/approval-auto-login` |
+| 89 | Dashboard images upload-only | `feat/admin-remove-image-url` |
+| 90 | Scheduled visibility and sales (this section) | `feat/bulk-product-designs` (uncommitted) |
+
+Proposal (not applied to other branches' sections; each is renumbered on its own branch or in the
+integration branch, headings and every `§`/`STEP` reference inside it):
+- Keep 86 (password policy, web store), 87, 88 as they are.
+- Bulk designs (currently «86» on three branches) → **STEP 89**: it precedes the scheduling and image
+  sections that build on it, and later STEPs supersede earlier ones.
+- Scheduling → **STEP 90** (done here).
+- Automatic sign-in after approval → **STEP 91**; Dashboard upload-only images → **STEP 92**.
+This branch's committed STEP 86 heading is left untouched here (approved documentation from another
+session); it is renamed at integration with the others.
+
+## 90.10 Verification
+
+Final runs on 2026-11-24, one suite at a time (nothing else running), after the renumbering:
+
+| Suite | Result |
+|---|---|
+| Migrations, fresh disposable `postgres:16` | fresh apply ✓; re-run applies nothing ✓; rollback refused while a product is scheduled in the future ✓; rollback ✓; upgrade from the previous schema with existing products (dates stay `NULL`, rows unchanged) ✓; second re-run applies nothing ✓ |
+| Backend, another fresh `postgres:16`, migrations only | 143 files, 2463/2463 passed, 0 skipped |
+| Dashboard tests | 60 files, 591/591 passed |
+| Dashboard `tsc -b` / `oxlint` / `vite build --mode prod` | clean (one type error in a new test fixed) / 0 errors, 3 warnings in files this work does not touch / built |
+| Flutter `flutter analyze lib test` | no issues |
+| Flutter tests (all of `test/` except `api_integration_test.dart`) | 2752/2752 passed |
+| Flutter `api_integration_test.dart` | not run — needs a running API on :4000 with a seeded admin; the local dev database is behind (nothing from 095 on) |
+| Web store tests / `tsc --noEmit` / `eslint` / `next build` | 29 files, 269/269 / clean / clean / built |
+| `git diff --check` (tracked and untracked) | clean |
+
+Dashboard performance (measured with a React Profiler probe in jsdom, 2026-11-24): the scheduling card adds
+54 DOM nodes to the product form (533 vs 479) and no buttons, so role queries are unaffected; typing five
+digits into «السعر» costs ~3 extra React commits and ~45% more time (~800 vs ~560 ms). Stubbing only the
+live customer preview removes all of it. A memoised plain-element preview gave no measurable gain and was
+not kept; no other change is supported by a measurement, so none was made. The new form tests run in
+1–2 s each alone on the default timeout; earlier 20 s timeouts came from other suites running in
+parallel, not from the card.

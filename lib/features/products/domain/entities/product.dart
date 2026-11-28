@@ -61,6 +61,7 @@ class Product {
     this.pairPrice,
     this.variants = const [],
     this.variantKind = VariantKind.color,
+    this.saleStartsAt,
   });
 
   final String id;
@@ -175,6 +176,15 @@ class Product {
   /// الإشعار يقع حين يصير المخزون موجباً فعلاً (`restockService`).
   final DateTime? restockAt;
 
+  /// موعد فتح البيع لمنتجٍ «قريباً» مجدول (100) — `null` = يُباع (أو بلا موعد).
+  ///
+  /// [CRITICAL] الخادم يرسله **ما دام البيع لم يُفتح** ويُخفي معه السعر
+  /// (`price: null`)، فالمنتج «السعر لم يُعلن» ([priceAnnounced] = `false`) ولا
+  /// يُشترى — الحارس القائم نفسه. هذا الحقل يغيّر ما يُقال فقط: موعد البيع بدل
+  /// «السعر لم يُعلن». لا يُقارَن بساعة الجهاز: ساعةٌ متقدّمة لا تفتح شراءً،
+  /// والخادم يرفضه أصلاً (`PRODUCT_NOT_ON_SALE`).
+  final DateTime? saleStartsAt;
+
   /// هل يملك المنتج خصماً حقيقياً مدعوماً ببيانات الخادم؟
   bool get hasDiscount =>
       previousPrice != null &&
@@ -271,6 +281,10 @@ class Product {
       // الخادم يرسله ISO-8601 أو `null`. نصٌّ معطوب يُقرأ `null` لا يرمي:
       // موعدٌ إرشادي لا يستحق إسقاط صفحة المنتج.
       restockAt: DateTime.tryParse(json['restockAt']?.toString() ?? '')?.toLocal(),
+      // «قريباً» المجدول (100) — خادمٌ أقدم لا يرسله.
+      saleStartsAt: DateTime.tryParse(
+        json['availableForSaleAt']?.toString() ?? '',
+      )?.toLocal(),
       pairPrice: (json['pairPrice'] as num?)?.toDouble(),
       // غيابُ الحقل (خادمٌ أقدم) أو `[]` = منتجٌ قديم.
       variants:
@@ -311,6 +325,7 @@ class Product {
       pairPrice: pairPrice,
       variants: variants,
       variantKind: variantKind,
+      saleStartsAt: saleStartsAt,
     );
   }
 }

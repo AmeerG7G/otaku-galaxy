@@ -180,6 +180,13 @@ export type ProductRow = {
   delivery_promo_amount: string | number;
   /** موعد التوفر القادم الذي يحدده المسؤول — معلومة إرشادية لا تغيّر المخزون. */
   restock_at: Date | string | null;
+  /** لحظة الظهور للعامة (100)؛ `null` = يظهر متى كان فعّالاً. */
+  publish_at?: Date | string | null;
+  /** لحظة فتح البيع (100)؛ `null` = يُباع متى ظهر. */
+  available_for_sale_at?: Date | string | null;
+  /** محسوبان في القاعدة بساعتها (`PRODUCT_RELATION_COLUMNS`) — مصدر وقتٍ واحد. */
+  publish_open?: boolean;
+  sale_open?: boolean;
   created_at: Date | string;
   updated_at: Date | string;
 };
@@ -213,6 +220,8 @@ export type BannerRow = {
   destination_value: string | null;
   sort_order: number;
   is_active: boolean;
+  /** محسوب لمسارات اللوحة وحدها (100) — انظر `storefrontRepo`. */
+  destination_product_status?: 'missing' | 'not_public' | 'coming_soon' | 'visible' | null;
   created_at: Date;
   updated_at: Date;
 };
