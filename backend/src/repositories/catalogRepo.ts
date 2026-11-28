@@ -10,11 +10,15 @@ import type {
  * خريطة الترتيب: مفاتيح مغلقة ← جمل ORDER BY ثابتة.
  * لا يُركَّب أي نص من العميل داخل الاستعلام.
  */
+const SALE_PRICE =
+  '(CASE WHEN p.available_for_sale_at IS NULL OR p.available_for_sale_at <= now() THEN p.price END)';
+
 const SORT_CLAUSES: Record<ProductSort, string> = {
   newest: 'p.created_at DESC',
   // NULLS LAST حتى لا تتصدّر المنتجات بلا سعر/تقييم القائمة.
-  price_asc: 'p.price ASC NULLS LAST, p.created_at DESC',
-  price_desc: 'p.price DESC NULLS LAST, p.created_at DESC',
+  // سعر «قريباً» (100) مخفيّ عن العامة، فلا يكشفه الترتيب: يُرتَّب كمنتجٍ بلا سعر.
+  price_asc: `${SALE_PRICE} ASC NULLS LAST, p.created_at DESC`,
+  price_desc: `${SALE_PRICE} DESC NULLS LAST, p.created_at DESC`,
   rating: 'p.rating DESC NULLS LAST, p.review_count DESC, p.created_at DESC',
 };
 
@@ -26,7 +30,23 @@ const SORT_CLAUSES: Record<ProductSort, string> = {
  * (`X-OG-Unpriced: 1` — الموقع) أو للوحة التحكم. نصٌّ ثابت لا مُدخل.
  */
 export const pricedOnly = (prefix: string, includeUnpriced = false) =>
-  includeUnpriced ? 'TRUE' : `${prefix}.price IS NOT NULL`;
+  includeUnpriced ? 'TRUE' : `${prefix}.price IS NOT NULL AND ${saleOpen(prefix)}`;
+
+/**
+ * ظهور المنتج للعامة (100): فعّالٌ وحلّ موعد ظهوره (أو لا موعد). **شرط كل مسارٍ
+ * عام** يقرأ منتجاً — الكتالوج والبحث والمفضلة والعربة والطلب والأنمي وطلبات
+ * التوفر — وإلا صار مسارٌ ما باباً خلفياً لمنتجٍ مجدول. `now()` ساعة القاعدة،
+ * فالظهور يقع في لحظته بلا مهمةٍ تقلبه ولا يضيع بإعادة تشغيل.
+ */
+export const publiclyVisible = (prefix: string) =>
+  `(${prefix}.is_active = TRUE AND (${prefix}.publish_at IS NULL OR ${prefix}.publish_at <= now()))`;
+
+/**
+ * نافذة البيع مفتوحة (100): حلّ موعد البيع أو لا موعد. منتجٌ ظاهرٌ ونافذته مغلقة
+ * «قريباً»: يُعرض ولا يُشترى ولا يُعرض سعره. السعر والمخزون شرطان مستقلان فوقه.
+ */
+export const saleOpen = (prefix: string) =>
+  `(${prefix}.available_for_sale_at IS NULL OR ${prefix}.available_for_sale_at <= now())`;
 
 function toNumber(v: string | number | null | undefined): number | null {
   return v === null || v === undefined ? null : Number(v);
@@ -102,10 +122,107 @@ export function mapProduct(
     variants: mapVariants(row.variants, price),
     // ما تمثّله الخيارات (090) — الغائب (صفٌّ أقدم من العمود) لون كما كان.
     variantKind: row.variant_kind ?? 'color',
+    ...scheduleFields(row, price),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
 }
+
+const toIso = (value: Date | string | null | undefined) =>
+  value === null || value === undefined ? null : new Date(value).toISOString();
+
+/** أسباب تمنع البيع متى فُتحت نافذته (100) — للوحة ولمهمة الجدولة. */
+export type SaleBlocker = 'NO_PRICE' | 'NO_STOCK' | 'NO_ACTIVE_DESIGN';
+
+/**
+ * مرحلة المنتج كما يراها المسؤول (100):
+ *   hidden       — موقوف (مسودّة أو أُخفي)؛ لا يُرى مهما كانت مواعيده.
+ *   scheduled    — فعّال وموعد ظهوره لم يحلّ.
+ *   coming_soon  — ظاهر وموعد بيعه لم يحلّ: يُعرض بلا سعر ولا شراء.
+ *   sale_blocked — ظاهر ونافذة البيع مفتوحة، لكن لا سعر أو لا تصميم فعّال.
+ *   on_sale      — يُباع (المخزون الصفر «نفد» كما كان، لا مرحلة).
+ */
+export type ProductLifecycle = 'hidden' | 'scheduled' | 'coming_soon' | 'sale_blocked' | 'on_sale';
+
+export function saleBlockersOf(product: {
+  price: number | null;
+  stock: number;
+  variants: ReadonlyArray<{ isActive: boolean; stock: number }>;
+}): SaleBlocker[] {
+  const blockers: SaleBlocker[] = [];
+  if (product.price === null) blockers.push('NO_PRICE');
+  if (product.variants.length > 0) {
+    const active = product.variants.filter((v) => v.isActive);
+    if (active.length === 0) blockers.push('NO_ACTIVE_DESIGN');
+    else if (active.every((v) => Number(v.stock) <= 0)) blockers.push('NO_STOCK');
+  } else if (Number(product.stock) <= 0) {
+    blockers.push('NO_STOCK');
+  }
+  return blockers;
+}
+
+function scheduleFields(row: ProductRow & { variants?: unknown }, price: number | null) {
+  const publishAt = toIso(row.publish_at);
+  const availableForSaleAt = toIso(row.available_for_sale_at);
+  // الصفّ من `SELECT_WITH_IMAGES` يحمل الحكمين من ساعة القاعدة؛ غيرُه يُحسب هنا.
+  const now = Date.now();
+  const publishOpen = row.publish_open ?? (publishAt === null || Date.parse(publishAt) <= now);
+  const saleWindowOpen = row.sale_open ?? (availableForSaleAt === null || Date.parse(availableForSaleAt) <= now);
+  const isPublished = row.is_active && publishOpen;
+  const saleBlockers = saleBlockersOf({
+    price,
+    stock: row.stock,
+    variants: Array.isArray(row.variants)
+      ? (row.variants as Array<{ isActive: boolean; stock: number }>)
+      : [],
+  });
+  const lifecycle: ProductLifecycle = !row.is_active
+    ? 'hidden'
+    : !publishOpen
+      ? 'scheduled'
+      : !saleWindowOpen
+        ? 'coming_soon'
+        : saleBlockers.some((b) => b !== 'NO_STOCK')
+          ? 'sale_blocked'
+          : 'on_sale';
+  return {
+    publishAt,
+    availableForSaleAt,
+    /** ظاهرٌ للعامة الآن. */
+    isPublished,
+    /** ظاهرٌ ونافذة بيعه مفتوحة — شرط العربة والطلب قبل السعر والمخزون. */
+    isOnSale: isPublished && saleWindowOpen,
+    lifecycle,
+    saleBlockers,
+  };
+}
+
+export type MappedProduct = ReturnType<typeof mapProduct>;
+
+/**
+ * تمثيل المنتج **للعامة** (100) — فوق [mapProduct] لا بديلاً عنه.
+ *
+ * • «قريباً» (نافذة البيع مغلقة): لا سعر ولا سعر قطعتين ولا سعر سابق ولا أسعار
+ *   تصاميم — `null` كمنتجٍ لم يُعلن سعره (084)، فالتطبيق الأقدم يعرضه «السعر
+ *   يُعلن لاحقاً» ولا يعرض زرّ شراء. `availableForSaleAt` موعد فتح البيع، ولا
+ *   يُعاد إلا ما دام في المستقبل.
+ * • حقول الإدارة (موعد الظهور، المرحلة، موانع البيع) لا تخرج.
+ */
+export function toPublicProduct(product: MappedProduct) {
+  const { publishAt: _publishAt, lifecycle: _lifecycle, saleBlockers: _blockers, isPublished: _published, isOnSale, ...rest } = product;
+  if (isOnSale) return { ...rest, availableForSaleAt: null };
+  return {
+    ...rest,
+    price: null,
+    pairPrice: null,
+    previousPrice: null,
+    discountPercent: null,
+    variants: rest.variants.map((v) => ({ ...v, price: null, priceOverride: null })),
+    availableForSaleAt: rest.availableForSaleAt,
+  };
+}
+
+export type PublicProduct = ReturnType<typeof toPublicProduct>;
 
 export interface ProductVariant {
   id: string;
@@ -177,7 +294,9 @@ export const PRODUCT_RELATION_COLUMNS = (prefix: string) => `
                    ORDER BY pv.sort_order, pv.created_at, pv.id)
             FROM product_variants pv WHERE pv.product_id = ${prefix}.id),
            '[]'::json
-         ) AS variants`;
+         ) AS variants,
+         (${prefix}.publish_at IS NULL OR ${prefix}.publish_at <= now()) AS publish_open,
+         ${saleOpen(prefix)} AS sale_open`;
 
 /** جليب منتجات مع صورها (شكل واحد لجميع قوائم الكتالوج). */
 export const SELECT_WITH_IMAGES = (prefix: string) => `
@@ -258,10 +377,11 @@ export const productRepo = {
       includeUnpriced?: boolean;
       sort?: ProductSort;
     },
-  ): Promise<Paginated<ReturnType<typeof mapProduct>>> {
+  ): Promise<Paginated<MappedProduct | PublicProduct>> {
     const conditions: string[] = [];
     const values: unknown[] = [];
-    if (!options.includeInactive) conditions.push('p.is_active = TRUE');
+    // القائمة العامة (100): الظاهر للعامة وحده؛ اللوحة (`includeInactive`) ترى الكل.
+    if (!options.includeInactive) conditions.push(publiclyVisible('p'));
     if (!options.includeUnpriced) conditions.push(pricedOnly('p'));
     if (options.query && options.query.trim() !== '') {
       values.push(`%${escapeLike(options.query.trim())}%`);
@@ -302,7 +422,7 @@ export const productRepo = {
     ]);
     const total = Number(countRows.rows[0]?.total ?? 0);
     return {
-      items: rows.map(mapProduct),
+      items: options.includeInactive ? rows.map(mapProduct) : rows.map((row) => toPublicProduct(mapProduct(row))),
       page: options.page,
       limit: options.limit,
       total,
@@ -319,12 +439,12 @@ export const productRepo = {
   async listDiscover(db: pg.Pool | pg.PoolClient, seed: string, limit: number, includeUnpriced = false) {
     const { rows } = await db.query<ProductRow & { images?: unknown; franchise_ids?: unknown }>(
       `${SELECT_WITH_IMAGES('p')}
-       WHERE p.is_active = TRUE AND ${pricedOnly('p', includeUnpriced)}
+       WHERE ${publiclyVisible('p')} AND ${pricedOnly('p', includeUnpriced)}
        ORDER BY md5(p.id::text || $1)
        LIMIT $2`,
       [seed, limit],
     );
-    return rows.map(mapProduct);
+    return rows.map((row) => toPublicProduct(mapProduct(row)));
   },
 
   /**
@@ -360,14 +480,16 @@ ${PRODUCT_RELATION_COLUMNS('p')},
                 '[]'::json
               ) AS options
        FROM products p
-       WHERE p.id = $1 AND (p.is_active = TRUE OR $2::boolean)
+       WHERE p.id = $1 AND (${publiclyVisible('p')} OR $2::boolean)
          AND ${pricedOnly('p', includeUnpriced)}`,
       [id, includeInactive],
     );
     const row = rows[0];
     if (!row) return null;
+    const mapped = mapProduct(row);
     return {
-      ...mapProduct(row),
+      // اللوحة تقرأ المنتج كما هو؛ العامة تقرأ تمثيلها (100).
+      ...(includeInactive ? mapped : toPublicProduct(mapped)),
       options: (row.options as {
         id: string;
         name: string;
@@ -404,7 +526,7 @@ ${PRODUCT_RELATION_COLUMNS('p')},
     page: number,
     limit: number,
     includeUnpriced = false,
-  ): Promise<Paginated<ReturnType<typeof mapProduct>>> {
+  ): Promise<Paginated<PublicProduct>> {
     // النمط يُبنى في القاعدة (`search_like_pattern`): يُطوى نصّ الزبون بالدالة
     // نفسها التي طُوي بها المخزَّن، ثم تُهرَّب `%`/`_`/`\` — حرفياً لا أنماطاً،
     // والهروب مُعلَن بـ`ESCAPE '\'` لا موروثاً من إعداد الخادم.
@@ -421,7 +543,7 @@ ${PRODUCT_RELATION_COLUMNS('p')},
     // ووصفُه وقسمُه معاً نتيجةً واحدة لا ثلاثاً.
     const nameMatches = `search_fold(${displayedName('p')}) LIKE ${pattern} ESCAPE '\\'`;
     // شرط السعر على الصف الخارجي وحده: الفروع الداخلية تبقى على فهارسها.
-    const matches = `p.is_active = TRUE AND ${pricedOnly('p', includeUnpriced)} AND p.id = ANY (ARRAY(
+    const matches = `${publiclyVisible('p')} AND ${pricedOnly('p', includeUnpriced)} AND p.id = ANY (ARRAY(
            SELECT pn.id FROM products pn
             WHERE pn.is_active = TRUE
               AND ${searchDocument('pn')} LIKE ${pattern} ESCAPE '\\'
@@ -460,7 +582,7 @@ ${PRODUCT_RELATION_COLUMNS('p')},
     ]);
     const total = Number(countRows.rows[0]?.total ?? 0);
     return {
-      items: rows.map(mapProduct),
+      items: rows.map((row) => toPublicProduct(mapProduct(row))),
       page,
       limit,
       total,

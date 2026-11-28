@@ -12,7 +12,8 @@ export const favoritesService = {
 
   async add(userId: string, productId: string) {
     const product = await productRepo.findById(db, productId);
-    if (!product || !product.isActive) throw Errors.notFound('المنتج غير موجود');
+    // منتجٌ مجدول لم يظهر بعد (100) غير موجودٍ للزبون — لا يُحفظ ولا يُكشف.
+    if (!product || !product.isPublished) throw Errors.notFound('المنتج غير موجود');
     await favoriteRepo.add(db, userId, productId);
     return { productId, favorite: true };
   },

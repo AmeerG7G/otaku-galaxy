@@ -50,6 +50,9 @@ const EXPECTED: Record<string, Guard> = {
   'get /products/:id': ['products'],
   'patch /products/:id': ['products'],
   'delete /products/:id': ['products'],
+  // الجدولة (100): إجراءات النشر وتنبيهاتها — قسم المنتجات وحده.
+  'get /products/schedule-alerts': ['products'],
+  'post /products/:id/publication': ['products'],
   'patch /offers/:id': ['offers', 'products'],
   'get /categories': ['categories', 'products', 'banners'],
   'post /categories': ['categories'],

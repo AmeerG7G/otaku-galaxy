@@ -278,6 +278,9 @@ describe('Phase 3 — vertical privilege escalation (every admin endpoint)', () 
     ['get', () => `/api/admin/products/${U}`],
     ['patch', () => `/api/admin/products/${U}`, { name: 'x' }],
     ['delete', () => `/api/admin/products/${U}`],
+    // الجدولة (100).
+    ['get', () => '/api/admin/products/schedule-alerts'],
+    ['post', () => `/api/admin/products/${U}/publication`, { action: 'hide' }],
     ['get', () => '/api/admin/categories'],
     ['post', () => '/api/admin/categories', { name: 'x', imageUrl: '/uploads/x.png' }],
     ['patch', () => `/api/admin/categories/${U}`, { name: 'x' }],

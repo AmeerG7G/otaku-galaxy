@@ -19,7 +19,9 @@ import { config } from '../config/index.js';
 import type { NotificationType, OrderStatus } from '../types/index.js';
 import type { Gender } from '../types/index.js';
 import { isValidDayForMonth } from './birthdayService.js';
-import { Errors } from '../utils/errors.js';
+import { AppError, Errors } from '../utils/errors.js';
+import { SALE_BLOCKER_TEXTS } from '../domain/adminEventTexts.js';
+import { processProductSchedules } from '../jobs/productScheduleJob.js';
 import type { ProductNames } from '../utils/locale.js';
 import { orderService } from './orderService.js';
 import { restockService } from './restockService.js';
@@ -409,6 +411,10 @@ export const adminService = {
     deliveryPromoAmount?: number;
     franchiseIds?: string[];
     restockAt?: string | null;
+    /** الجدولة (100): `false` = مسودّة مخفية؛ المواعيد بإزاحتها، الغائب = فوراً. */
+    isActive?: boolean;
+    publishAt?: string | null;
+    availableForSaleAt?: string | null;
   }) {
     const variants = input.variants ?? [];
     // [CRITICAL] منتجٌ بألوان مخزونه مجموع ألوانه (زناد 087): مخزونٌ للمنتج معها
@@ -423,9 +429,9 @@ export const adminService = {
            name, description, price, category_id, subcategory_id, stock,
            is_offer, is_selected, previous_price, has_delivery_promo,
            delivery_promo_amount, restock_at, pair_price,
-           variant_kind
+           variant_kind, is_active, publish_at, available_for_sale_at
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
          RETURNING *`,
         [
           // `name`/`description` هما العمودان العربيان (046، موثَّقان في 066).
@@ -445,6 +451,9 @@ export const adminService = {
           input.restockAt ?? null,
           input.pairPrice ?? null,
           input.variantKind ?? 'color',
+          input.isActive ?? true,
+          input.publishAt ?? null,
+          input.availableForSaleAt ?? null,
         ],
       );
       const product = rows[0]!;
@@ -462,6 +471,8 @@ export const adminService = {
         await writeProductVariants(tx, product.id, [], variants);
         await assertVariantPricesHaveBase(tx, product.id);
       }
+      // موعدٌ في الماضي يُسجَّل انتقاله الآن لا في الدورة التالية (100).
+      await processProductSchedules(tx, { productId: product.id });
       return (await productRepo.findById(tx, product.id))!;
     });
   },
@@ -534,6 +545,9 @@ export const adminService = {
       franchiseIds?: string[];
       /** موعد التوفر القادم — معلومة إرشادية، لا يغيّر المخزون. */
       restockAt?: string | null;
+      /** الجدولة (100): كلٌّ مستقلّ؛ `null` يمسح (فوراً)، والغائب لا يُمسّ. */
+      publishAt?: string | null;
+      availableForSaleAt?: string | null;
     },
   ) {
     return withTransaction(async (tx) => {
@@ -611,6 +625,8 @@ export const adminService = {
         'has_delivery_promo',
         'delivery_promo_amount',
         'restock_at',
+        'publish_at',
+        'available_for_sale_at',
       ] as const;
       const map: Record<string, unknown> = {
         name: input.nameAr,
@@ -633,6 +649,11 @@ export const adminService = {
         // حفظٍ لاحقٍ لسعر أو مخزون.
         ...(input.restockAt !== undefined
           ? { restock_at: input.restockAt ?? null }
+          : {}),
+        // `null` صريحة تمسح الموعد — كـ`restock_at` (100).
+        ...(input.publishAt !== undefined ? { publish_at: input.publishAt } : {}),
+        ...(input.availableForSaleAt !== undefined
+          ? { available_for_sale_at: input.availableForSaleAt }
           : {}),
       };
       const sets: string[] = [];
@@ -677,11 +698,14 @@ export const adminService = {
       // أُعلن أثناء الإيقاف — يُبلَّغ الآن إن صار قابلاً للشراء. `stockReturned`
       // يحسم الشروط كلها (سعر، مخزون، فعّال) من الصفّ بعد الحفظ.
       const reactivated = existing.isActive === false && input.isActive === true && stockAfter > 0;
+      // الجدولة (100): هذا الحفظ فتح البيع (مسح موعد البيع، أو إظهار منتجٍ حلّ موعد
+      // بيعه) ومخزونه موجود — المنتظرون الذين أُجِّل تبليغهم يُبلَّغون الآن.
+      const saleOpened = !existing.isOnSale && (await productRepo.findById(tx, id))!.isOnSale && stockAfter > 0;
 
-      if (cameBackInStock || priceAnnounced || reactivated) {
+      if (cameBackInStock || priceAnnounced || reactivated || saleOpened) {
         // إشعارات المشتركين وفراغ اشتراكاتهم ومسح الموعد المتوقَّع — التعريف
         // نفسه الذي يستعمله رفضُ طلبٍ مقبول حين يُرجع القطعة.
-        await restockService.stockReturned(tx, id, names);
+        await restockService.stockReturned(tx, id, names, saleOpened && !cameBackInStock && !priceAnnounced ? 'sale_opened' : 'restock');
       } else if (input.restockAt !== undefined) {
         // ═══ تغيّر موعد التوفر المتوقَّع ═══
         //
@@ -732,8 +756,112 @@ export const adminService = {
       if (input.options !== undefined) {
         await replaceProductOptions(tx, id, input.options);
       }
+      // الجدولة (100): انتقالٌ حلّ بهذا الحفظ يُسجَّل الآن، وتنبيهٌ زال سببه (سعرٌ
+      // أُضيف، موعدٌ تغيّر، منتجٌ أُخفي) يُحسم الآن — لا في الدورة التالية.
+      await processProductSchedules(tx, { productId: id });
       return (await productRepo.findById(tx, id))!;
     });
+  },
+
+  /**
+   * إجراءات النشر اليدوية (100) — تحت قفل صفّ المنتج.
+   *
+   * • `publish_now`: فعّال، وموعد الظهور «الآن» إن كان لاحقاً أو غائباً (موعدٌ ماضٍ
+   *   يبقى سجلّاً). موعد البيع لا يُمسّ — منتجٌ «قريباً» يبقى «قريباً».
+   * • `hide`: موقوف؛ المواعيد تبقى، فإعادة النشر تعود إليها.
+   * • `start_sale`: يُفتح البيع الآن متى اكتملت شروطه — منتجٌ موقوف يُرفض
+   *   (`PRODUCT_HIDDEN`)، وشرطٌ ناقص يُرفض بأسبابه (`SALE_REQUIREMENTS_MISSING`)
+   *   بدل أن يُفتح بيعٌ لا يمكن. يُظهره أيضاً إن لم يكن ظاهراً بعد.
+   */
+  async productPublication(id: string, action: 'publish_now' | 'hide' | 'start_sale') {
+    return withTransaction(async (tx) => {
+      await tx.query('SELECT id FROM products WHERE id = $1 FOR UPDATE', [id]);
+      const existing = await productRepo.findById(tx, id);
+      if (!existing) throw Errors.notFound('المنتج غير موجود');
+
+      if (action === 'hide') {
+        await tx.query('UPDATE products SET is_active = FALSE WHERE id = $1', [id]);
+      } else if (action === 'publish_now') {
+        await tx.query(
+          `UPDATE products
+              SET is_active = TRUE,
+                  publish_at = CASE WHEN publish_at IS NULL OR publish_at > now() THEN now() ELSE publish_at END,
+                  -- موعد بيعٍ سبق «الآن» صار ماضياً قبل الظهور: يُفتح البيع مع الظهور.
+                  available_for_sale_at = CASE WHEN available_for_sale_at < now() THEN now()
+                                               ELSE available_for_sale_at END
+            WHERE id = $1`,
+          [id],
+        );
+      } else {
+        if (!existing.isActive) {
+          throw Errors.conflict('المنتج مخفي — انشره أولاً ثم افتح بيعه', 'PRODUCT_HIDDEN');
+        }
+        if (existing.saleBlockers.length > 0) {
+          throw new AppError(
+            409,
+            'SALE_REQUIREMENTS_MISSING',
+            `لا يمكن فتح البيع: ${existing.saleBlockers.map((r) => SALE_BLOCKER_TEXTS[r] ?? r).join('، ')}`,
+            { reasons: existing.saleBlockers },
+          );
+        }
+        await tx.query(
+          `UPDATE products
+              SET publish_at = CASE WHEN publish_at IS NULL OR publish_at > now() THEN now() ELSE publish_at END,
+                  available_for_sale_at = now()
+            WHERE id = $1`,
+          [id],
+        );
+      }
+      await processProductSchedules(tx, { productId: id });
+      // فتح البيع يدوياً (أو نشرٌ فتحه): المنتظرون يُبلَّغون — `processProductSchedules`
+      // يفعلها لموعد البيع؛ هذا لمن فتح بيعه النشرُ بلا موعد بيع.
+      const after = (await productRepo.findById(tx, id))!;
+      if (!existing.isOnSale && after.isOnSale && after.availableForSaleAt === null) {
+        if (Number(after.stock) > 0) await restockService.stockReturned(tx, id, { ar: after.nameAr }, 'sale_opened');
+        await restockService.variantsReturned(tx, id, { ar: after.nameAr }, 'sale_opened');
+      }
+      return after;
+    });
+  },
+
+  /**
+   * تنبيهات الجدولة القائمة (100): حلّ موعد البيع وتعذّر فتحه (`blocked`)، أو
+   * تعطّلت المعالجة (`failed`) — حتى تُحسم. للّوحة: شريطٌ في المنتجات وصفحة المنتج.
+   */
+  async productScheduleAlerts() {
+    const { rows } = await db.query<{
+      id: string;
+      product_id: string;
+      product_name: string;
+      kind: 'publish' | 'sale';
+      scheduled_for: Date;
+      status: 'blocked' | 'failed';
+      reasons: string[];
+      error: string | null;
+      attempts: number;
+      processed_at: Date;
+    }>(
+      `SELECT e.id::text, e.product_id, p.name AS product_name, e.kind, e.scheduled_for,
+              e.status, e.reasons, e.error, e.attempts, e.processed_at
+         FROM product_schedule_events e
+         JOIN products p ON p.id = e.product_id
+        WHERE e.status <> 'done' AND e.resolved_at IS NULL
+        ORDER BY e.scheduled_for DESC, e.id DESC
+        LIMIT 200`,
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      productId: row.product_id,
+      productName: row.product_name,
+      kind: row.kind,
+      scheduledFor: new Date(row.scheduled_for).toISOString(),
+      status: row.status,
+      reasons: row.reasons,
+      reasonTexts: row.reasons.map((r) => SALE_BLOCKER_TEXTS[r] ?? r),
+      error: row.error,
+      attempts: row.attempts,
+      processedAt: new Date(row.processed_at).toISOString(),
+    }));
   },
 
   /** حذف ناعم: اختفاء من الواجهة مع بقاء السجل في قاعدة البيانات. */
@@ -906,7 +1034,8 @@ export const adminService = {
           requested,
         ]);
       }
-      return banner;
+      // بتمثيل اللوحة: حال منتج الوجهة (100) يُرى فور الحفظ.
+      return (await bannerRepo.findAdmin(tx, banner.id)) ?? banner;
     });
   },
 
@@ -938,7 +1067,7 @@ export const adminService = {
         );
         await applyBannerOrders(tx, assigned);
       }
-      return banner;
+      return banner ? ((await bannerRepo.findAdmin(tx, banner.id)) ?? banner) : banner;
     });
   },
 

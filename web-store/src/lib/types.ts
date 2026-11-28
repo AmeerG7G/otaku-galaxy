@@ -92,6 +92,12 @@ export interface Product {
   hasDeliveryPromo: boolean;
   deliveryPromoAmount: number;
   restockAt: string | null;
+  /**
+   * When sales open for a scheduled «coming soon» product (100) — sent only
+   * while it is still ahead, together with `price: null`. Absent/`null` = on sale
+   * (or an older API).
+   */
+  availableForSaleAt?: string | null;
   options?: ProductOption[];
   /** Ordered colours; `[]`/absent = no colours (the product's own stock is sold). */
   variants?: ProductVariant[];

@@ -41,7 +41,12 @@ function useAlertToggle(productId: string, variantId: string | null, initial: bo
       return;
     }
     setOn(!on);
-    setMessage({ kind: 'ok', text: on ? TEXTS[kind].cancelled : TEXTS[kind].subscribed });
+    // Subscribed from another device since this page loaded: the API says so (`alreadySubscribed`).
+    const already = !on && (result.data as { alreadySubscribed?: boolean } | undefined)?.alreadySubscribed === true;
+    setMessage({
+      kind: 'ok',
+      text: on ? TEXTS[kind].cancelled : already ? 'أنت على قائمة الانتظار مسبقاً' : TEXTS[kind].subscribed,
+    });
   }
   return { on, busy, message, toggle };
 }

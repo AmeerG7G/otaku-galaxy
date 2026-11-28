@@ -13,7 +13,7 @@ import { VariantSelectionProvider } from '@/components/VariantSelection';
 import { listCategories, listProductReviews, listProducts } from '@/lib/catalog';
 import { siteOrigin } from '@/lib/config';
 import { coverImage } from '@/lib/gallery';
-import { COMING_SOON, displayRestockAt, formatIqd, formatStoreDate, isReminderEligible, pairOfferLabel, PRICE_COMING_SOON } from '@/lib/format';
+import { COMING_SOON, displayRestockAt, formatIqd, formatStoreDate, isReminderEligible, notOnSaleLabel, pairOfferLabel } from '@/lib/format';
 import { breadcrumbJsonLd, HOME_LABEL, openGraph, productCanonical, productDescription, productJsonLd, type Crumb } from '@/lib/seo';
 import { readSession } from '@/lib/server-session';
 import type { Category, Product } from '@/lib/types';
@@ -102,14 +102,24 @@ export default async function ProductPage({ params, searchParams }: Props) {
       <div>
         <h1>{product.name}</h1>
         {product.price === null ? (
-          // Announced before its price (084): shown, never sold — no add-to-cart,
-          // no stock state. The API refuses it at cart, quote and order anyway.
+          // Announced before its price (084), or scheduled «coming soon» (100, the
+          // API hides the price until sales open): shown, never sold — no
+          // add-to-cart, no stock state. The API refuses it at cart, quote and order.
           <>
-            <p className="price-soon price-soon--detail">{PRICE_COMING_SOON}</p>
-            {restockOn ? <p className="pill pill-low">متوقع التوفر: {formatStoreDate(restockOn)}</p> : null}
+            <p className="price-soon price-soon--detail">{notOnSaleLabel(product)}</p>
+            {restockOn && !product.availableForSaleAt ? <p className="pill pill-low">متوقع التوفر: {formatStoreDate(restockOn)}</p> : null}
             {product.description ? <p>{product.description}</p> : null}
-            <p className="hint">يُتاح الطلب حين يُعلن السعر.</p>
-            {isReminderEligible(product) ? (
+            <p className="hint">{product.availableForSaleAt ? 'يُتاح الطلب عند فتح البيع.' : 'يُتاح الطلب حين يُعلن السعر.'}</p>
+            {/* Scheduled «coming soon» (100): the existing alert — the API accepts it
+                and notifies when the sale opens. «Price later» (084) with a future
+                expected date gets «ذكرني» (098) instead; otherwise neither alert. */}
+            {product.availableForSaleAt ? (
+              viewer ? (
+                <ProductRestockButton productId={product.id} initial={viewer.restockSubscribed} />
+              ) : !session ? (
+                <RestockLoginPrompt productId={product.id} />
+              ) : null
+            ) : isReminderEligible(product) ? (
               viewer ? (
                 <ProductReminderButton productId={product.id} initial={viewer.restockSubscribed} />
               ) : !session ? (

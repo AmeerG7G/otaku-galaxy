@@ -32,6 +32,15 @@ const VARIANT_CARD_TITLE: Record<VariantKind, string> = {
   size: 'المقاسات',
 }
 import { StoreDateInput } from './ui/StoreDateInput'
+import ProductScheduleCard from './ProductScheduleCard'
+import {
+  priceRequired,
+  scheduleFromFields,
+  scheduleToFields,
+  type ProductLifecycle,
+  type SaleBlocker,
+  type ScheduleFields,
+} from '../utils/productSchedule'
 import { DATE_FORMAT_HINT, isIsoInstant, parseDateText, storeDateFieldToIso } from '../utils/storeDate'
 
 export interface ProductFormValues {
@@ -84,13 +93,17 @@ export interface ProductFormValues {
    * وأي مخزون موجب ⇒ «متوفر» مهما بقي من مواعيد.
    */
   restockAt?: string | null
+  /** الجدولة (100) — لحظات ISO أو `null` (فوراً). مصدرها بطاقة «الظهور والبيع». */
+  publishAt?: string | null
+  availableForSaleAt?: string | null
 }
 
-/** ما يحمله النموذج فعلاً: كل قيمة خيارٍ صفٌّ (`OptionFields`). */
-export type ProductFormStore = Omit<ProductFormValues, 'options' | 'variants'> & {
-  options: OptionFields[]
-  variants: VariantFields[]
-}
+/** ما يحمله النموذج فعلاً: كل قيمة خيارٍ صفٌّ (`OptionFields`)، والجدولة نصوصاً. */
+export type ProductFormStore = Omit<ProductFormValues, 'options' | 'variants'> &
+  ScheduleFields & {
+    options: OptionFields[]
+    variants: VariantFields[]
+  }
 
 /** حقلا المحتوى — يُقصّان قبل الإرسال كما يقصّهما الخادم. */
 const CONTENT_FIELDS = ['nameAr', 'descriptionAr'] as const
@@ -149,6 +162,9 @@ interface ProductFormProps {
   variantStockBase?: Readonly<Record<string, number>>
   /** خطأٌ من آخر حفظ يبقى ظاهراً فوق الزرّ (شرح رموز الألوان). */
   submitError?: ReactNode
+  /** المرحلة المحفوظة وموانع البيع (صفحة التعديل) — للعرض في بطاقة الجدولة. */
+  lifecycle?: ProductLifecycle
+  saleBlockers?: SaleBlocker[]
 }
 
 export default function ProductForm({
@@ -161,6 +177,8 @@ export default function ProductForm({
   onCancel,
   variantStockBase,
   submitError,
+  lifecycle,
+  saleBlockers,
 }: ProductFormProps) {
   const [form] = Form.useForm<ProductFormStore>(formFromPage)
 
@@ -180,6 +198,18 @@ export default function ProductForm({
   const previousPrice = Form.useWatch('previousPrice', form)
   const priceLater = Form.useWatch('priceLater', form) === true
   const pairPrice = Form.useWatch('pairPrice', form)
+  // الجدولة (100): لا سعر إلزامي لمسودّةٍ مخفية ولا لمنتجٍ «قريباً».
+  const visibility = (Form.useWatch('visibility', form) as ScheduleFields['visibility'] | undefined) ?? 'now'
+  const saleMode = (Form.useWatch('saleMode', form) as ScheduleFields['saleMode'] | undefined) ?? 'with_publish'
+  const mustPrice = priceRequired({ visibility, saleMode })
+  const scheduleLoaded =
+    mode === 'edit' && initialValues
+      ? {
+          isActive: initialValues.isActive ?? true,
+          publishAt: initialValues.publishAt ?? null,
+          availableForSaleAt: initialValues.availableForSaleAt ?? null,
+        }
+      : undefined
   const variantRows = (Form.useWatch('variants', form) ?? []) as VariantFields[]
   const hasVariants = variantRows.length > 0
   // فُتح ملوَّناً وأُزيلت ألوانه كلها: الخادم يعيده بلا ألوان بمخزون ٠ (أو يُبقيه
@@ -229,13 +259,32 @@ export default function ProductForm({
         priceLater: mode === 'edit' && initialValues?.price === null,
         options: optionsToFields(initialValues?.options ?? []),
         variants: variantsToFields(initialValues?.variants ?? []),
+        ...scheduleToFields(scheduleLoaded),
       }}
-      onFinish={(values) =>
+      onFinish={(values) => {
+        const schedule = scheduleFromFields(values, scheduleLoaded)
+        if (!schedule.ok) {
+          form.setFields([{ name: schedule.field, errors: [schedule.message] }])
+          form.scrollToField(schedule.field)
+          return
+        }
+        const {
+          visibility: _visibility,
+          publishDate: _publishDate,
+          publishTime: _publishTime,
+          saleMode: _saleMode,
+          saleDate: _saleDate,
+          saleTime: _saleTime,
+          ...rest
+        } = values
         onSubmit({
-          ...trimContent(values),
+          ...trimContent(rest as ProductFormStore),
           restockAt: storeDateFieldToIso(values.restockAt, initialValues?.restockAt),
+          isActive: schedule.isActive,
+          publishAt: schedule.publishAt,
+          availableForSaleAt: schedule.availableForSaleAt,
         })
-      }
+      }}
       style={{ maxWidth: 760 }}
     >
       {!optionsAvailable && (
@@ -293,7 +342,8 @@ export default function ProductForm({
             name="price"
             label="السعر"
             hidden={priceLater}
-            rules={priceLater ? [] : [{ required: true, message: 'السعر مطلوب' }]}
+            rules={priceLater || !mustPrice ? [] : [{ required: true, message: 'السعر مطلوب' }]}
+            extra={!priceLater && !mustPrice ? 'اختياري ما دام المنتج مخفياً أو «قريباً» — يلزم قبل فتح البيع' : undefined}
           >
             <InputNumber
               min={0.01}
@@ -625,6 +675,8 @@ export default function ProductForm({
         <OptionsEditor />
       </Card>
 
+      <ProductScheduleCard loaded={scheduleLoaded} lifecycle={lifecycle} saleBlockers={saleBlockers} />
+
       <Card title="إعدادات العرض" variant="outlined" style={{ marginTop: 16 }}>
         <Space size="large" wrap>
           <Form.Item
@@ -645,14 +697,6 @@ export default function ProductForm({
           </Form.Item>
           {mode === 'edit' && (
             <>
-              <Form.Item
-                name="isActive"
-                label="نشط"
-                valuePropName="checked"
-                style={{ marginBottom: 0 }}
-              >
-                <Switch />
-              </Form.Item>
               <Form.Item
                 name="rating"
                 label="التقييم"

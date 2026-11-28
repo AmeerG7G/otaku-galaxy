@@ -82,6 +82,31 @@ export function isReminderEligible(
 
 export const COMING_SOON = 'قريباً يتوفر';
 
+/**
+ * «2027-02-23 09:00» in the store's timezone, like the app's
+ * `formatStoreIsoDateTime`: the time is dropped at midnight («2027-02-23»), so a
+ * day-only schedule never reads «00:00». Numeric, 24-hour.
+ */
+export function formatStoreDateTime(value: string | Date): string {
+  const store = new Date((typeof value === 'string' ? new Date(value) : value).getTime() + STORE_OFFSET_MS);
+  const date = formatStoreDate(value);
+  if (store.getUTCHours() === 0 && store.getUTCMinutes() === 0) return date;
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${date} ${two(store.getUTCHours())}:${two(store.getUTCMinutes())}`;
+}
+
+/**
+ * What replaces the price (and the add-to-cart button) on a product that cannot
+ * be bought yet: the sales date of a scheduled «coming soon» product (100), the
+ * app's `notOnSaleLabel` — the Baghdad calendar day, numeric — otherwise the
+ * price-not-announced label (084). Never compared with the browser clock: the
+ * API sends the date only while sales are still closed.
+ */
+export function notOnSaleLabel(product: { availableForSaleAt?: string | null }): string {
+  const at = product.availableForSaleAt;
+  return at && !Number.isNaN(Date.parse(at)) ? `قريباً — يُطرح للبيع ${formatStoreDateTime(at)}` : PRICE_COMING_SOON;
+}
+
 const STATUS_LABELS: Record<string, string> = {
   PENDING_ADMIN_CONFIRMATION: 'بانتظار تأكيد الإدارة',
   CONFIRMED: 'تم تأكيد الطلب',

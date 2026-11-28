@@ -48,6 +48,13 @@ import { ProductLink } from '../components/ui/ProductLink'
 import { ConfirmDangerButton } from '../components/ui/ConfirmDangerButton'
 import { SectionHeader } from '../components/ui/SectionHeader'
 
+/** حال منتج الوجهة كما يعيده الخادم (100) — لماذا لا يرى الزبون البنر. */
+const DESTINATION_PRODUCT_NOTE: Record<'missing' | 'not_public' | 'coming_soon', string> = {
+  not_public: 'المنتج غير ظاهر — البنر مخفي عن الزبائن حتى يُنشر',
+  missing: 'المنتج غير موجود — البنر مخفي عن الزبائن',
+  coming_soon: 'المنتج «قريباً» — لا يظهر في التطبيقات القديمة',
+}
+
 const DESTINATION_LABELS: Record<BannerDestinationType, string> = {
   product: 'منتج',
   category: 'قسم',
@@ -235,10 +242,21 @@ export default function BannersPage() {
           DESTINATION_LABELS.none
         ) : banner.destinationType === 'product' && banner.destinationValue ? (
           // وجهةٌ منتج ⇒ رابطٌ إلى صفحته (STEP 64 §3)، باسمه إن عُرف.
-          <ProductLink
-            productId={banner.destinationValue}
-            name={productNames.get(banner.destinationValue) ?? `${DESTINATION_LABELS.product} (${banner.destinationValue})`}
-          />
+          <Space direction="vertical" size={2}>
+            <ProductLink
+              productId={banner.destinationValue}
+              name={productNames.get(banner.destinationValue) ?? `${DESTINATION_LABELS.product} (${banner.destinationValue})`}
+            />
+            {/* المنتج لا يظهر للزبائن ⇒ البنر لا يُعرض حتى يظهر (100). البنر نفسه باقٍ. */}
+            {banner.destinationProductStatus && banner.destinationProductStatus !== 'visible' && (
+              <Tag
+                color={banner.destinationProductStatus === 'coming_soon' ? 'gold' : 'red'}
+                data-testid={`banner-destination-${banner.destinationProductStatus}`}
+              >
+                {DESTINATION_PRODUCT_NOTE[banner.destinationProductStatus]}
+              </Tag>
+            )}
+          </Space>
         ) : (
           `${DESTINATION_LABELS[banner.destinationType]} (${banner.destinationValue ?? '—'})`
         ),

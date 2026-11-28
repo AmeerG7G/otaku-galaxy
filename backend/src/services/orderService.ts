@@ -587,7 +587,9 @@ export const orderService = {
         // [CRITICAL] شبكة الأمان (CA-14): سطرٌ عُطِّل منتجه بعد آخر مزامنة يرفض
         // الإرسال كله. كان يُسقط من الطلب بصمت فيخرج طلبٌ غير الذي رآه الزبون.
         const productName = item.productNameAr;
-        if (!product || !product.isActive) {
+        // والجدولة (100): منتجٌ أُخفي أو لم يُطرح للبيع بعد يُرفض بالسبب نفسه — مهما
+        // وصل إلى العربة (طلبٌ مصطنع، أو أُعيدت جدولته بعد الإضافة).
+        if (!product || !product.isOnSale) {
           throw Errors.conflict(
             `«${productName}» لم يعد متاحاً — أزله من العربة`,
             'PRODUCT_UNAVAILABLE',
@@ -846,7 +848,8 @@ export const orderService = {
     for (const line of lines) {
       const product = products.get(line.productId);
       // سطرٌ عُطِّل منتجه سيرفضه الإنشاء كله (`PRODUCT_UNAVAILABLE`)؛ لا يُحسب هنا.
-      if (!product || !product.isActive) {
+      // منتجٌ أُخفي أو لم يُطرح للبيع بعد (100) يرفضه الإنشاء بالسبب نفسه.
+      if (!product || !product.isOnSale) {
         issues.push({ code: 'PRODUCT_UNAVAILABLE', productId: line.productId });
         continue;
       }

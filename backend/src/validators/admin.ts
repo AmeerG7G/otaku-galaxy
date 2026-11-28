@@ -99,6 +99,36 @@ const restockAt = z
   .optional();
 
 /**
+ * مواعيد الجدولة (100) — ISO 8601 **بإزاحته** (اللوحة تُرسل توقيت بغداد +03:00)؛
+ * `null` يمسح الموعد (يظهر/يُباع فوراً)، والغائب لا يُمسّ.
+ */
+function scheduleInstant(label: string) {
+  return z
+    .string()
+    .datetime({ offset: true, message: `${label} غير صالح` })
+    .nullable()
+    .optional();
+}
+
+/** البيع لا يسبق الظهور — حين يصل الموعدان معاً؛ وإلا يفحصه الخادم مع المحفوظ. */
+function assertScheduleOrder(
+  value: { publishAt?: string | null; availableForSaleAt?: string | null },
+  ctx: z.RefinementCtx,
+) {
+  if (
+    value.publishAt &&
+    value.availableForSaleAt &&
+    Date.parse(value.availableForSaleAt) < Date.parse(value.publishAt)
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['availableForSaleAt'],
+      message: 'موعد البيع لا يسبق موعد الظهور',
+    });
+  }
+}
+
+/**
  * محتوى المنتج بلغتين — أربعة حقول مستقلة يكتبها المسؤول بيده (066).
  *
  * الاسم: ٢..١٢٠ حرفاً بعد القصّ — **سقف القاعدة نفسه** (`products_name_check`
@@ -313,8 +343,15 @@ export const adminProductCreateSchema = z.object({
   deliveryPromoAmount: deliveryPromoAmount.default(0),
   franchiseIds: z.array(z.string().uuid('معرّف أنمي غير صالح')).max(20).default([]),
   restockAt,
+  /** `false` = مسودّة مخفية (100)؛ الغائب = فعّال كما كان. */
+  isActive: z.boolean().optional(),
+  /** موعد الظهور (100) — الغائب/`null` = يظهر متى كان فعّالاً. */
+  publishAt: scheduleInstant('موعد الظهور'),
+  /** موعد فتح البيع (100) — الغائب/`null` = يُباع متى ظهر. */
+  availableForSaleAt: scheduleInstant('موعد البيع'),
 })
   .superRefine(assertDeliveryPromoCoherent)
+  .superRefine(assertScheduleOrder)
   .refine((value) => value.variants.length > 0 || value.stock !== undefined, {
     message: 'المخزون مطلوب',
     path: ['stock'],
@@ -372,8 +409,12 @@ export const adminProductUpdateSchema = z.object({
   deliveryPromoAmount: deliveryPromoAmount.optional(),
   franchiseIds: z.array(z.string().uuid('معرّف أنمي غير صالح')).max(20).optional(),
   restockAt,
+  /** الجدولة (100): كلٌّ مستقلّ؛ `null` يمسح، والغائب لا يُمسّ. */
+  publishAt: scheduleInstant('موعد الظهور'),
+  availableForSaleAt: scheduleInstant('موعد البيع'),
 })
   .superRefine(assertDeliveryPromoCoherent)
+  .superRefine(assertScheduleOrder)
   .refine((value) => value.expectedStock === undefined || value.stock !== undefined, {
     message: 'المخزون المتوقَّع يُرسل مع المخزون الجديد فقط',
     path: ['expectedStock'],
@@ -394,6 +435,16 @@ export const adminOfferFlagsSchema = z
   .refine((v) => v.isOffer !== undefined || v.isSelected !== undefined, {
     message: 'لا تغيير في الطلب',
   });
+
+/**
+ * إجراءات النشر اليدوية (100) — مسارٌ ضيّق بلا حقولٍ أخرى:
+ *   publish_now — يُظهر المنتج الآن (فعّال، وموعد الظهور الآن إن كان لاحقاً).
+ *   hide        — يُخفيه (موقوف)؛ المواعيد تبقى كما هي.
+ *   start_sale  — يفتح البيع الآن متى اكتملت شروطه، وإلا ٤٠٩ بالأسباب.
+ */
+export const adminProductPublicationSchema = z.strictObject({
+  action: z.enum(['publish_now', 'hide', 'start_sale'], { error: 'إجراء نشر غير معروف' }),
+});
 
 /** «طلبات التوفر» — موعد التوفر وحده؛ `null` يمسحه. */
 export const adminRestockScheduleSchema = z.strictObject({

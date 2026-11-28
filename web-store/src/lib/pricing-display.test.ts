@@ -93,3 +93,38 @@ describe('two pieces for one price', () => {
     expect(card(base)).not.toContain('قطعتان');
   });
 });
+
+describe('[CRITICAL] scheduled «coming soon» — sales open later (100)', () => {
+  // The API sends a scheduled product with `price: null` and its sales date
+  // while sales are closed (Baghdad 2099-02-23 09:00 = 06:00Z).
+  const scheduled = { ...base, price: null, pairPrice: null, stock: 4, availableForSaleAt: '2099-02-23T06:00:00.000Z' };
+  const label = 'قريباً — يُطرح للبيع 2099-02-23 09:00';
+
+  it('product page: the sales date, no price figure, no add-to-cart, no restock date', async () => {
+    const html = await page({ ...scheduled, restockAt: '2099-01-01T21:00:00.000Z' });
+    expect(html).toContain(label);
+    expect(html).toContain('يُتاح الطلب عند فتح البيع.');
+    expect(html).not.toContain(PRICE_COMING_SOON);
+    expect(html).not.toContain('د.ع');
+    expect(html).not.toContain('data-add-to-cart');
+    expect(html).not.toContain('متوقع التوفر');
+  });
+
+  it('card: the sales date instead of a price, no stock state', () => {
+    const html = card(scheduled);
+    expect(html).toContain(label);
+    expect(html).not.toContain('د.ع');
+    expect(html).not.toContain('كمية محدودة');
+  });
+
+  it('Baghdad day and hour, not UTC: 21:30Z is 00:30 the next day; midnight shows the day alone', () => {
+    expect(card({ ...scheduled, availableForSaleAt: '2099-02-22T21:30:00.000Z' })).toContain('قريباً — يُطرح للبيع 2099-02-23 00:30');
+    const midnight = card({ ...scheduled, availableForSaleAt: '2099-02-22T21:00:00.000Z' });
+    expect(midnight).toContain('قريباً — يُطرح للبيع 2099-02-23<');
+    expect(midnight).not.toContain('00:00');
+  });
+
+  it('a malformed date falls back to the price-not-announced notice', () => {
+    expect(card({ ...scheduled, availableForSaleAt: 'tomorrow' })).toContain(PRICE_COMING_SOON);
+  });
+});

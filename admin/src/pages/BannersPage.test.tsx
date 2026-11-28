@@ -260,3 +260,23 @@ describe('قائمة البنرات', () => {
     expect(screen.queryByText(/ناقصة/)).not.toBeInTheDocument()
   })
 })
+
+describe('بنرٌ وجهته منتجٌ غير ظاهر (100)', () => {
+  const product = '6a1f0e76-7d4c-4a54-9f86-0d6a2f1e9b10'
+
+  it('يقول للمسؤول لماذا لا يراه الزبون — ولا تنبيه لمنتجٍ ظاهر ولا لوجهةٍ غير منتج', async () => {
+    vi.mocked(listAdminBanners).mockResolvedValue({
+      items: [
+        banner({ id: 'b1', titleAr: 'مخفي', destinationType: 'product', destinationValue: product, destinationProductStatus: 'not_public' }),
+        banner({ id: 'b2', titleAr: 'قريباً', destinationType: 'product', destinationValue: product, destinationProductStatus: 'coming_soon', sortOrder: 1 }),
+        banner({ id: 'b3', titleAr: 'ظاهر', destinationType: 'product', destinationValue: product, destinationProductStatus: 'visible', sortOrder: 2 }),
+        banner({ id: 'b4', titleAr: 'بلا وجهة', destinationProductStatus: null, sortOrder: 3 }),
+      ],
+    })
+    renderPage()
+    expect(await screen.findByTestId('banner-destination-not_public')).toHaveTextContent('البنر مخفي عن الزبائن حتى يُنشر')
+    expect(screen.getByTestId('banner-destination-coming_soon')).toHaveTextContent('لا يظهر في التطبيقات القديمة')
+    expect(screen.queryByTestId('banner-destination-visible')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('banner-destination-missing')).not.toBeInTheDocument()
+  })
+})

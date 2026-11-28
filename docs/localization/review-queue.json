@@ -11163,6 +11163,29 @@
   "human_reviewer": "",
   "human_notes": ""
  },
+ "saleStartsOn": {
+  "ar": "يُطرح للبيع {date}",
+  "ckb": "لە {date} دەخرێتە بەر فرۆشتن",
+  "feature": "catalog",
+  "context": "formatters.dart (formatProductPrice) — مكان السعر في البطاقة والصفّ وصفحة المنتج لمنتجٍ «قريباً» مجدول البيع (100)؛ زرّ صفحة المنتج له «أعلمني عند توفره»",
+  "risk": "HIGH",
+  "placeholders": [
+   "{date}"
+  ],
+  "gender": "n/a",
+  "glossary": [],
+  "self_review": "SELF_REVIEWED",
+  "native_review": "NEEDS_NATIVE_REVIEW",
+  "notes": "مسوّدة آلية (2026-11-23): «دەخرێتە بەر فرۆشتن» = يُعرض للبيع. {date} رقمي بتوقيت بغداد: «YYYY-MM-DD HH:mm»، أو «YYYY-MM-DD» وحده متى كان الموعد منتصف الليل (formatStoreIsoDateTime). تنتظر مراجعة ناطق.",
+  "issues": "",
+  "ai_pre_review": "NOT_REVIEWED",
+  "ai_issue": "",
+  "proposed_ckb": "",
+  "ai_explanation": "",
+  "human_decision": "PENDING",
+  "human_reviewer": "",
+  "human_notes": ""
+ },
  "expectedRestockOn": {
   "ar": "متوقع التوفر: {date}",
   "ckb": "چاوەڕوانی بەردەستبوون: {date}",

@@ -113,6 +113,11 @@ function adminProductToDraft(product: Product, options: ProductOption[]): Produc
     // [CRITICAL] بلا هذا يصل النموذجَ حقلٌ فارغ، و`handleSubmit` يرسل
     // `restockAt: null` صراحةً — فيمسح حفظُ منتجٍ معطّل موعدَه المحفوظ.
     restockAt: product.restockAt ?? null,
+    // الجدولة (100) — خادمٌ أقدم لا يرسلها: ظاهرٌ ويُباع كما كان.
+    publishAt: product.publishAt ?? null,
+    availableForSaleAt: product.availableForSaleAt ?? null,
+    lifecycle: product.lifecycle,
+    saleBlockers: product.saleBlockers ?? [],
   }
 }
 
@@ -147,6 +152,33 @@ export async function getProductForEdit(id: string): Promise<ProductForEdit> {
     }
     throw error
   }
+}
+
+export type PublicationAction = 'publish_now' | 'hide' | 'start_sale'
+
+/** نشر الآن / إخفاء / فتح البيع الآن (100) — مسارٌ ضيّق تحت قفل المنتج. */
+export async function productPublication(id: string, action: PublicationAction): Promise<ProductMutationResult> {
+  const response = await client.post<ApiEnvelope<Product>>(`/admin/products/${id}/publication`, { action })
+  return { product: response.data.data!, message: response.data.message ?? '' }
+}
+
+export interface ProductScheduleAlert {
+  id: string
+  productId: string
+  productName: string
+  kind: 'publish' | 'sale'
+  scheduledFor: string
+  status: 'blocked' | 'failed'
+  reasons: string[]
+  reasonTexts: string[]
+  error: string | null
+  attempts: number
+  processedAt: string
+}
+
+/** تنبيهات الجدولة القائمة (100): موعد بيعٍ حلّ وتعذّر، أو عطل معالجة. */
+export function listProductScheduleAlerts(): Promise<ProductScheduleAlert[]> {
+  return get<ProductScheduleAlert[]>('/admin/products/schedule-alerts')
 }
 
 export interface ProductFlags {

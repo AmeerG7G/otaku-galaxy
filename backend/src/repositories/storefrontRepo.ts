@@ -1,6 +1,49 @@
 import type pg from 'pg';
 import type { BannerRow, GovernorateRow } from '../types/index.js';
 import { textOrNull } from '../utils/locale.js';
+import { pricedOnly, publiclyVisible, saleOpen } from './catalogRepo.js';
+
+/**
+ * منتج وجهة البنر (`destination_value`) — نصٌّ حرّ في القاعدة (لا مفتاح أجنبي)،
+ * فيُحوَّل إلى UUID بأمان: نصٌّ ليس معرّفاً لا يُلقي خطأ ولا يطابق منتجاً.
+ */
+const DESTINATION_PRODUCT_ID = (b: string) =>
+  `(CASE WHEN ${b}.destination_value ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+         THEN ${b}.destination_value::uuid END)`;
+
+/** بنرٌ وجهته منتجٌ محدَّد (لا «منتج» بلا قيمة — لا يقود إلى شيء أصلاً). */
+const POINTS_TO_PRODUCT = (b: string) =>
+  `(${b}.destination_type = 'product' AND NULLIF(btrim(${b}.destination_value), '') IS NOT NULL)`;
+
+/**
+ * [CRITICAL] (100) بنرٌ يقود إلى منتجٍ لا يراه هذا العميل لا يُعرض له — بقاعدة
+ * المنتج نفسها لا بقاعدةٍ موازية: يُعرض البنر متى كانت صفحة المنتج ستُفتح لهذا
+ * العميل (`publiclyVisible` + `pricedOnly` بترويسة `X-OG-Unpriced`). مخفيٌّ أو
+ * مجدولٌ لم يحلّ موعده أو غير موجود ⇒ لا بنر؛ «قريباً» ظاهرٌ لمن يفهمه. البنر
+ * وبياناته لا تُمسّ، ويعود من تلقائه حين يظهر المنتج.
+ */
+const DESTINATION_REACHABLE = (b: string, includeUnpriced: boolean) =>
+  `(NOT ${POINTS_TO_PRODUCT(b)} OR EXISTS (
+     SELECT 1 FROM products dp
+      WHERE dp.id = ${DESTINATION_PRODUCT_ID(b)}
+        AND ${publiclyVisible('dp')} AND ${pricedOnly('dp', includeUnpriced)}))`;
+
+/**
+ * حال منتج الوجهة للّوحة (100): `null` = الوجهة ليست منتجاً؛ `missing` = لا
+ * منتج بهذا المعرّف؛ `not_public` = مخفي أو مجدول لم يظهر (البنر لا يُعرض)؛
+ * `coming_soon` = ظاهرٌ بلا شراء (يُعرض للعملاء الأحدث فقط)؛ `visible` = يُباع.
+ */
+const ADMIN_SELECT = `
+  SELECT b.*,
+         CASE WHEN NOT ${POINTS_TO_PRODUCT('b')} THEN NULL
+              WHEN dp.id IS NULL THEN 'missing'
+              WHEN NOT ${publiclyVisible('dp')} THEN 'not_public'
+              WHEN NOT ${saleOpen('dp')} OR dp.price IS NULL THEN 'coming_soon'
+              ELSE 'visible' END AS destination_product_status
+    FROM banners b
+    LEFT JOIN products dp ON dp.id = ${DESTINATION_PRODUCT_ID('b')}`;
+
+export type DestinationProductStatus = 'missing' | 'not_public' | 'coming_soon' | 'visible';
 
 /**
  * التمثيل المعتمد للبنر — **مصدر الحقيقة الوحيد** لشكل استجابة البنر.
@@ -33,17 +76,27 @@ export function toBannerDto(row: BannerRow) {
     destinationValue: row.destination_value,
     sortOrder: row.sort_order,
     isActive: row.is_active,
+    // للّوحة وحدها (100): حال منتج الوجهة — لا يخرج في الرئيسية العامة.
+    ...(row.destination_product_status !== undefined
+      ? { destinationProductStatus: row.destination_product_status }
+      : {}),
   };
 }
 
 export type BannerDto = ReturnType<typeof toBannerDto>;
 
 export const bannerRepo = {
-  async listActive(db: pg.Pool | pg.PoolClient, placement?: 'hero' | 'promo') {
+  async listActive(
+    db: pg.Pool | pg.PoolClient,
+    placement?: 'hero' | 'promo',
+    /** ترويسة `X-OG-Unpriced` (084) — بنر منتجٍ «قريباً» لمن يفهمه وحده. */
+    { includeUnpriced = false }: { includeUnpriced?: boolean } = {},
+  ) {
     const { rows } = await db.query<BannerRow>(
-      `SELECT * FROM banners
-        WHERE is_active = TRUE ${placement ? 'AND placement = $1' : ''}
-        ORDER BY sort_order, created_at DESC`,
+      `SELECT b.* FROM banners b
+        WHERE b.is_active = TRUE ${placement ? 'AND b.placement = $1' : ''}
+          AND ${DESTINATION_REACHABLE('b', includeUnpriced)}
+        ORDER BY b.sort_order, b.created_at DESC`,
       placement ? [placement] : [],
     );
     return rows.map(toBannerDto);
@@ -51,9 +104,15 @@ export const bannerRepo = {
 
   async listAll(db: pg.Pool | pg.PoolClient) {
     const { rows } = await db.query<BannerRow>(
-      'SELECT * FROM banners ORDER BY sort_order, created_at DESC',
+      `${ADMIN_SELECT} ORDER BY b.sort_order, b.created_at DESC`,
     );
     return rows.map(toBannerDto);
+  },
+
+  /** بنرٌ واحد بتمثيل اللوحة (مع حال منتج الوجهة) — بعد الإنشاء والتعديل. */
+  async findAdmin(db: pg.Pool | pg.PoolClient, id: string) {
+    const { rows } = await db.query<BannerRow>(`${ADMIN_SELECT} WHERE b.id = $1`, [id]);
+    return rows[0] ? toBannerDto(rows[0]) : null;
   },
 
   async create(

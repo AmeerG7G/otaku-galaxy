@@ -380,23 +380,27 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Text(
-                    switch (_selectedVariantOf(product)) {
-                      final variant?
-                          when product.priceAnnounced && variant.hasOwnPrice =>
-                        formatPrice(context, variant.unitPriceOr(product.price)),
-                      _ => formatProductPrice(context, product),
-                    },
-                    key: const Key('product_price'),
-                    textDirection:
-                        product.priceAnnounced ? TextDirection.ltr : null,
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      fontFamily: AppFonts.heading,
-                      fontFamilyFallback: AppFonts.headingFallback,
-                      fontWeight: AppDimens.weightBlack,
-                      fontSize: 25,
-                      height: 1.2,
-                      color: AppColors.secondary,
+                  // مرنٌ لا ثابت: نصّ «يُطرح للبيع {date}» (100) بالكردية أعرض من
+                  // السطر عند ٣٦٠ فيلتفّ بدل أن يفيض. السعر القصير لا يتغيّر.
+                  Flexible(
+                    child: Text(
+                      switch (_selectedVariantOf(product)) {
+                        final variant?
+                            when product.priceAnnounced && variant.hasOwnPrice =>
+                          formatPrice(context, variant.unitPriceOr(product.price)),
+                        _ => formatProductPrice(context, product),
+                      },
+                      key: const Key('product_price'),
+                      textDirection:
+                          product.priceAnnounced ? TextDirection.ltr : null,
+                      style: theme.textTheme.headlineMedium?.copyWith(
+                        fontFamily: AppFonts.heading,
+                        fontFamilyFallback: AppFonts.headingFallback,
+                        fontWeight: AppDimens.weightBlack,
+                        fontSize: 25,
+                        height: 1.2,
+                        color: AppColors.secondary,
+                      ),
                     ),
                   ),
                   if (product.hasDiscount &&
@@ -805,10 +809,18 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
               // مكانه إجراءٌ حقيقي — ينتظر ويُعلَم عند العودة.
               // «السعر يُعلن لاحقاً» (084): زرٌّ معطَّل يقول السبب — لا إضافة
               // (الخادم يرفضها أيضاً) ولا «أخبرني عند توفره».
+              // «قريباً» المجدول (100): الموعد مكان السعر أعلاه، والزرّ هنا
+              // «أعلمني عند توفره» — فتحُ البيع يبلّغ المشتركين (الخادم).
+              if (!product.priceAnnounced && product.saleStartsAt != null)
+                RestockNotifyButton(
+                  key: const Key('product_notify_on_sale'),
+                  productId: product.id,
+                  ignoreRestockDate: true,
+                )
               // «ذكرني» (2026-11-20): بلا سعرٍ وبموعدٍ قادم — تذكيرٌ حين يصير
               // قابلاً للشراء (سعر + مخزون + فعّال). بلا موعد أو بموعدٍ مضى يبقى
               // الزرّ المعطَّل كما كان.
-              if (!product.priceAnnounced && product.remindMeEligible)
+              else if (!product.priceAnnounced && product.remindMeEligible)
                 RestockNotifyButton(
                   key: const Key('product_remind_me'),
                   productId: product.id,
@@ -816,7 +828,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                 )
               else if (!product.priceAnnounced)
                 AnimePrimaryButton(
-                  label: context.strings('priceNotAnnounced'),
+                  key: const Key('product_not_on_sale'),
+                  label: notOnSaleLabel(context, product),
                   onPressed: null,
                   height: AppDimens.buttonHeightXl,
                 )

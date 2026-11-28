@@ -11,7 +11,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 vi.mock('../api/productsApi', () => ({
   listProducts: vi.fn(),
-  deleteProduct: vi.fn(),
+  deleteProduct: vi.fn(),  // الجدولة (100): تنبيهات وإجراءات نشر — لا شيء في هذه السويت.
+  listProductScheduleAlerts: vi.fn(async () => []),
+  productPublication: vi.fn(),
 }))
 vi.mock('../api/categoriesApi', () => ({
   listAdminCategories: vi.fn(async () => ({ items: [] })),
