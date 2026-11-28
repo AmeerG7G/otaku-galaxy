@@ -129,24 +129,9 @@ void main() {
 
     testWidgets('D5: المجدول مع restockAt مستقبلي يعرض زرّ «أعلمني» لا «ذكرني»', (tester) async {
       useGeoView(tester, kGeoViews.first);
-      final scheduledWithRestock = Product(
-        id: 'p-scheduled-restock',
-        nameAr: 'مجسم مجدول',
-        descriptionAr: 'وصف',
-        price: 0,
-        priceAnnounced: false,
-        images: const [],
-        stock: 4,
-        categoryId: 'c1',
-        saleStartsAt: DateTime.utc(2099, 2, 23, 6),
-        restockAt: DateTime.utc(2099, 3, 1, 21),
-      );
       await pumpFixtureApp(
         tester,
-        home: ProductDetailScreen(
-          productId: scheduledWithRestock.id,
-          initialProduct: scheduledWithRestock,
-        ),
+        home: const ProductDetailScreen(productId: fixtureScheduledWithRestockId),
         language: AppLanguage.arabic,
         textScale: 1.0,
       );
