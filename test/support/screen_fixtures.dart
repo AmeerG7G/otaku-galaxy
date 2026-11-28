@@ -197,6 +197,22 @@ Product fixtureScheduledSaleProduct() => Product(
   saleStartsAt: DateTime.utc(2099, 2, 23, 6),
 );
 
+const fixtureScheduledWithRestockId = 'p-scheduled-restock';
+
+/// مجدول البيع مع `restockAt` مستقبلي (D5) — يعرض زرّ المجدول لا «ذكرني».
+Product fixtureScheduledWithRestockProduct() => Product(
+  id: fixtureScheduledWithRestockId,
+  nameAr: 'مجسم مجدول',
+  descriptionAr: 'وصف',
+  price: 0,
+  priceAnnounced: false,
+  images: const [],
+  stock: 4,
+  categoryId: 'c1',
+  saleStartsAt: DateTime.utc(2099, 2, 23, 6),
+  restockAt: DateTime.utc(2099, 3, 1, 21),
+);
+
 /// بيانات طلبٍ جاهزة لشاشة المراجعة.
 OrderData fixtureOrderData() => OrderData(
   governorateId: 'g1',
@@ -317,6 +333,8 @@ class FixtureCatalog implements ProductRepository {
       ? fixtureUnpricedUndatedProduct()
       : id == fixtureScheduledSaleId
       ? fixtureScheduledSaleProduct()
+      : id == fixtureScheduledWithRestockId
+      ? fixtureScheduledWithRestockProduct()
       : fixtureProduct(int.tryParse(id.substring(1)) ?? 1);
   @override
   dynamic noSuchMethod(Invocation invocation) => Completer<Object?>().future;

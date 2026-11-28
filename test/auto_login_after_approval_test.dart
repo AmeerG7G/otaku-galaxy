@@ -29,7 +29,6 @@ import 'package:otaku_galaxy/features/auth/data/repositories/auth_repository_imp
 import 'package:otaku_galaxy/features/auth/data/repositories/registration_claim_api.dart';
 import 'package:otaku_galaxy/features/auth/domain/entities/account_request.dart';
 import 'package:otaku_galaxy/features/auth/domain/entities/registration_claim.dart';
-import 'package:otaku_galaxy/features/auth/domain/entities/user.dart';
 import 'package:otaku_galaxy/features/auth/domain/usecases/change_password_usecase.dart';
 import 'package:otaku_galaxy/features/auth/domain/usecases/forgot_password_usecase.dart';
 import 'package:otaku_galaxy/features/auth/domain/usecases/get_me_usecase.dart';
@@ -113,6 +112,16 @@ class _FakeServer implements HttpClientAdapter {
         ),
       };
     }
+    if (options.path.endsWith('/auth/login')) {
+      return _json(200, {
+        'success': true,
+        'message': 'تم تسجيل الدخول',
+        'data': {
+          'token': 'manual-token',
+          'user': {'id': 'u-new', 'username': 'زبون', 'phone': _phone, 'role': 'customer'},
+        },
+      });
+    }
     return _error(404, 'NOT_FOUND');
   }
 
@@ -153,6 +162,8 @@ class _MemoryAuthStorage implements AuthLocalStorage {
     _user = userJson;
   }
 
+  @override
+  Future<void> replaceToken(String token) async => _token = token;
   @override
   Future<void> updateUser(String userJson) async => _user = userJson;
   @override
@@ -330,10 +341,7 @@ void main() {
     test('الدخول اليدوي يمسح التذكرة', () async {
       final h = await registered(_Verdict.pending);
       expect(h.store.value, isNotNull);
-      await h.auth.adoptSession(
-        'manual-token',
-        const User(id: 'u-new', username: 'زبون', phone: _phone, role: 'customer'),
-      );
+      await h.auth.login(_phone, _password);
       expect(h.store.value, isNull);
       h.server.claimCalls = 0;
       expect(await h.auth.completePendingRegistration(), RegistrationClaimOutcome.none);
@@ -508,7 +516,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 700));
 
-      final ar = (String key) => AppStrings.across(key).first;
+      String ar(String key) => AppStrings.across(key).first;
       expect(find.text(ar('stepAutoLoginAfterApproval')), findsOneWidget);
       expect(find.text(ar('stepLoginWithPassword')), findsNothing);
       final check = find.byKey(const ValueKey('check-approval-now'));
