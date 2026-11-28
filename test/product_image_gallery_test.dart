@@ -808,4 +808,96 @@ void main() {
       expect(product.price, 25000);
     });
   });
+
+  // عارض الصور بملء الشاشة (تكبير صور المنتج): يُفتح من المعرض على الصورة
+  // الملموسة ولا يمسّ اختيار التصميم ولا النقاط ولا السحب ولا السلة.
+  group('عارض الصور من صفحة المنتج', () {
+    final viewer = find.byKey(const Key('product_image_viewer'));
+
+    Future<void> openHero(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('product_hero_image')));
+      await tester.pumpAndSettle();
+      _drainImageErrors(tester);
+    }
+
+    String viewerUrl(WidgetTester tester) {
+      final pages = find.byKey(const Key('product_image_viewer_pages'));
+      final center = tester.getCenter(pages);
+      final image = tester
+          .widgetList<Image>(find.descendant(of: pages, matching: find.byType(Image)))
+          .firstWhere((img) => tester.getRect(find.byWidget(img)).contains(center));
+      return (image.image as NetworkImage).url;
+    }
+
+    Future<void> close(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('product_image_viewer_close')));
+      await tester.pumpAndSettle();
+      _drainImageErrors(tester);
+    }
+
+    testWidgets('لمس الصورة الرئيسية يفتح العارض عليها', (tester) async {
+      await _pumpDetail(tester, _productJson(variants: _colours()));
+      await openHero(tester);
+      expect(viewer, findsOneWidget);
+      expect(viewerUrl(tester), _images[0]);
+      expect(find.text('1 / 5'), findsOneWidget);
+      await close(tester);
+      expect(viewer, findsNothing);
+      expect(_heroUrl(tester), _images[0]);
+    });
+
+    testWidgets('اختيار تصميمٍ لا يفتح العارض؛ لمس صورته بعدها يفتحه عليها هي', (tester) async {
+      final cart = await _pumpDetail(tester, _productJson(variants: _colours()));
+      // المعرض: [front، back، detail، أحمر، أزرق].
+      await _selectColour(tester, 'blue');
+      expect(viewer, findsNothing, reason: 'اختيار التصميم ليس فتحاً للعارض');
+      expect(_heroUrl(tester), _blueImage);
+
+      await openHero(tester);
+      expect(viewerUrl(tester), _blueImage);
+      expect(find.text('5 / 5'), findsOneWidget);
+
+      // التصفّح في العارض إلى صورة الأحمر لا يختاره.
+      await tester.fling(find.byKey(const Key('product_image_viewer_pages')), const Offset(-300, 0), 1500);
+      await tester.pumpAndSettle();
+      _drainImageErrors(tester);
+      expect(viewerUrl(tester), _redImage);
+      await close(tester);
+      expect(_heroUrl(tester), _redImage, reason: 'المعرض على آخر صورةٍ رآها');
+      expect(tester.widget<Text>(_selectedColourName).data, 'blue');
+
+      final add = find.byKey(const Key('product_add_to_cart'));
+      await tester.ensureVisible(add);
+      await tester.tap(add, warnIfMissed: false);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 5));
+      _drainImageErrors(tester);
+      expect(cart.adds, [(productId: 'p1', variantId: 'blue', quantity: 1)]);
+    });
+
+    testWidgets('لمس النقاط والسحب في المعرض لا يفتحان العارض', (tester) async {
+      await _pumpDetail(tester, _productJson(variants: _colours()));
+      await tester.tap(_dot(3));
+      await tester.pumpAndSettle();
+      _drainImageErrors(tester);
+      expect(viewer, findsNothing);
+      expect(_heroUrl(tester), _redImage);
+      await _swipeNext(tester);
+      expect(viewer, findsNothing);
+      expect(_heroUrl(tester), _blueImage);
+
+      // ثم اللمس يفتحه على الصورة المعروضة الآن.
+      await openHero(tester);
+      expect(viewerUrl(tester), _blueImage);
+    });
+
+    testWidgets('صورةٌ واحدة يفشل تحميلها: العارض يُفتح ببديلٍ ويُغلق', (tester) async {
+      await _pumpDetail(tester, _productJson(images: [_images[1]]));
+      await openHero(tester);
+      expect(find.byKey(const Key('product_image_viewer_error')), findsOneWidget);
+      await close(tester);
+      expect(viewer, findsNothing);
+      expect(_heroUrl(tester), _images[1]);
+    });
+  });
 }

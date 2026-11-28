@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/design_system/design_system.dart';
+import '../../../../core/l10n/app_strings.dart';
 import '../../../products/domain/entities/product_variant.dart';
+import 'product_image_viewer.dart';
 
 /// صور المعرض الموحّد بترتيبه الثابت — ترتيب المتجر الإلكتروني نفسه
 /// (`galleryImages` في `web-store/src/lib/gallery.ts`، قرار المالك
@@ -52,6 +54,10 @@ List<String> productGalleryImages(
 ///
 /// والانتقال إلى صورةٍ بعيدة (لونٌ مختار، نقطةٌ بعيدة) قفزةٌ لا تحريك:
 /// التحريك يبني كل صفحةٍ في الطريق فيطلب صورها كلها.
+///
+/// لمس الصورة المعروضة يفتح [ProductImageViewer] بملء الشاشة على الصورة
+/// نفسها من القائمة نفسها بترتيبها، وعند إغلاقه يعود المعرض إلى آخر صورةٍ
+/// رآها الزبون هناك. اللمس لا يختار تصميماً. لا صورة: لا عارض.
 class ProductImageGallery extends StatefulWidget {
   const ProductImageGallery({
     super.key,
@@ -113,6 +119,36 @@ class _ProductImageGalleryState extends State<ProductImageGallery> {
     }
   }
 
+  /// يفتح العارض على الصورة [index]؛ وبعد إغلاقه يعود المعرض إلى آخر صورةٍ
+  /// عُرضت فيه (إن بقيت في القائمة بعد أي إعادة جلب).
+  Future<void> _openViewer(int index) async {
+    var last = index;
+    await showProductImageViewer(
+      context,
+      images: List.unmodifiable(widget.images),
+      initialIndex: index,
+      onPageChanged: (i) => last = i,
+    );
+    if (!mounted || last == index || last >= widget.images.length) return;
+    _goTo(last);
+  }
+
+  /// الصورة [index] قابلةً للمس — زرٌّ لقارئ الشاشة يفتح العارض.
+  Widget _tappable(int index, Widget slot) => Semantics(
+    button: true,
+    label: context.strings('productPhoto'),
+    onTap: () => _openViewer(index),
+    // تسمية البديل («صورة المنتج») لا تُقرأ مرتين.
+    excludeSemantics: true,
+    child: GestureDetector(
+      key: Key('product_gallery_open_$index'),
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onTap: () => _openViewer(index),
+      child: slot,
+    ),
+  );
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -150,11 +186,12 @@ class _ProductImageGalleryState extends State<ProductImageGallery> {
   Widget build(BuildContext context) {
     final images = widget.images;
     if (images.length < 2) {
-      return ProductPhotoSlot(
+      final slot = ProductPhotoSlot(
         key: const Key('product_hero_image'),
         imageUrl: images.isEmpty ? null : images.first,
         iconSize: widget.iconSize,
       );
+      return images.isEmpty ? slot : _tappable(0, slot);
     }
 
     final theme = Theme.of(context);
@@ -169,11 +206,14 @@ class _ProductImageGalleryState extends State<ProductImageGallery> {
             setState(() => _index = i);
             _precacheAround(i);
           },
-          itemBuilder: (context, i) => ProductPhotoSlot(
-            // مفتاح البطل على الصورة المعروضة وحدها.
-            key: i == _index ? const Key('product_hero_image') : null,
-            imageUrl: images[i],
-            iconSize: widget.iconSize,
+          itemBuilder: (context, i) => _tappable(
+            i,
+            ProductPhotoSlot(
+              // مفتاح البطل على الصورة المعروضة وحدها.
+              key: i == _index ? const Key('product_hero_image') : null,
+              imageUrl: images[i],
+              iconSize: widget.iconSize,
+            ),
           ),
         ),
         // مؤشّرات الصور أسفل الفتحة — النشطة أعرض وبلون الإبراز. ألوانٌ كثيرة
