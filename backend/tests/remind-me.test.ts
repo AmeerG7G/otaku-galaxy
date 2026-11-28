@@ -87,17 +87,22 @@ describe('«ذكرني»', () => {
       expect(await subscriptionKind(customer.userId, withStock)).toBe('reminder');
     });
 
-    it('[CRITICAL] بلا موعد، أو بموعدٍ مضى، أو منتجٌ موقوف: 409 REMINDER_NOT_AVAILABLE', async () => {
+    it('[CRITICAL] بلا موعد، أو بموعدٍ مضى (لمنتجٍ ظاهر): 409 REMINDER_NOT_AVAILABLE', async () => {
       const customer = await registerAndLogin();
       for (const id of [
         await makeProduct({ restockAt: null }),
         await makeProduct({ restockAt: inDays(-2) }),
-        await makeProduct({ active: false }),
       ]) {
         const res = await subscribe(customer.token, id);
         expect(res.status).toBe(409);
         expect(res.body.error.code).toBe('REMINDER_NOT_AVAILABLE');
       }
+    });
+
+    it('[CRITICAL] منتجٌ موقوف أو مخفيّ: 404 لا يكشف وجوده (STEP 100)', async () => {
+      const customer = await registerAndLogin();
+      const inactiveId = await makeProduct({ active: false });
+      await subscribe(customer.token, inactiveId).expect(404);
     });
 
     it('الضغط المكرّر لا يكرّر الاشتراك، والإلغاء يحذفه', async () => {
