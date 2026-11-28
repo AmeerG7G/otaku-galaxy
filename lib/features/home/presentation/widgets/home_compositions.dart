@@ -51,7 +51,8 @@ class SectionHeader extends StatelessWidget {
 }
 
 /// رسم البنر — صورة المسؤول، أو شخصية الموضع حين لا صورة أو فشل تحميلها —
-/// محصوراً داخل البطاقة، على جهة النهاية (اليسار في RTL) وموسَّطاً عمودياً.
+/// محصوراً داخل البطاقة، على جهة النهاية (اليسار في RTL) أو حول
+/// [centreFromEnd] إن أُعطي، وموسَّطاً عمودياً.
 ///
 /// [CRITICAL] كان الرسم `PositionedDirectional(bottom: سالب، end: سالب)` بلا
 /// عرضٍ أقصى، فيخرج من يسار البطاقة ومن أسفلها ويقصّه `clipBehavior` — جزءٌ
@@ -67,6 +68,7 @@ class _BannerArt extends StatelessWidget {
     this.start,
     this.boxKey,
     this.drop = 0,
+    this.centreFromEnd,
   });
 
   /// فتحة الشخصية المضمَّنة — تُعرض حين لا صورة أو فشل تحميلها. `null`:
@@ -92,6 +94,12 @@ class _BannerArt extends StatelessWidget {
   /// البطاقة يقصّه `clipBehavior`. لا تمسّ الشخصية الاحتياطية.
   final double drop;
 
+  /// موضع مركز الرسم أفقياً، نسبةً من عرض البطاقة مقيسةً من جهة النهاية
+  /// (اليسار في RTL). `null`: الرسم ملتصقٌ بجهة النهاية كما كان. الرسم لا
+  /// يخرج من صندوقه أبداً: إن لم يتّسع المكان حول المركز المطلوب يُدفع نحو
+  /// النهاية حتى يلامس حدّ الصندوق ولا يدخل تحت النصّ ([start]).
+  final double? centreFromEnd;
+
   /// أصغر إزاحةٍ متساوية عن حافّتين تُبقي زاوية الرسم داخل انحناء زاوية
   /// البطاقة: r·(1 − 1/√2). أقلّ منها وتقصّ الزاويةُ المدوَّرة طرفَ الصورة.
   static double insetFor(double cornerRadius) =>
@@ -104,39 +112,158 @@ class _BannerArt extends StatelessWidget {
     final Widget fallback = slot == null
         ? const SizedBox.shrink()
         : CharacterArtwork(slot: slot, height: height);
+    final art = imageUrl != null
+        ? FractionalTranslation(
+            translation: Offset(0, drop),
+            child: Image.network(
+              imageUrl!,
+              height: height,
+              fit: BoxFit.contain,
+              alignment: AlignmentDirectional.centerEnd,
+              // فشل تحميل صورة البنر يعود للشخصية المضمَّنة بدل ترك فجوة.
+              errorBuilder: (_, _, _) => fallback,
+            ),
+          )
+        : fallback;
+    final centre = centreFromEnd;
     return PositionedDirectional(
       top: inset,
       bottom: inset,
       start: start ?? inset,
       end: inset,
-      // `Align` يمرّر قيوداً فضفاضة: الارتفاع المطلوب يُقصر على المتاح،
-      // والعرض المشتقّ من نسبة الصورة يُقصر على عرض البطاقة.
-      //
-      // [STEP 64 §17] موسَّطٌ عمودياً لا مثبَّتٌ في القاع. ارتفاع البطاقة يتبع
-      // نصّها: ١٩٧ بالعربية بخطٍّ عادي، ٢١٠–٢٦٣ بخطّ الهاتف المكبَّر (١٫١٥–١٫٣)،
-      // و٢٣٩–٢٨٠ بالكردية. التثبيت في القاع كان يترك فوق الشخصية شريطاً فارغاً
-      // حتى ١٠١ بكسل (مقيس) — «الشخصية نازلة». التوسيط يوزّع الفراغ بالتساوي
-      // فوقها وتحتها في كل بنرٍ يستعمل هذا المكوّن الآن ولاحقاً، ويبقى الرسم
-      // داخل الصندوق المُزاح من الزوايا فلا يُقصّ.
-      child: Align(
-        key: boxKey,
-        alignment: AlignmentDirectional.centerEnd,
-        child: imageUrl != null
-            ? FractionalTranslation(
-                translation: Offset(0, drop),
-                child: Image.network(
-                  imageUrl!,
-                  height: height,
-                  fit: BoxFit.contain,
-                  alignment: AlignmentDirectional.centerEnd,
-                  // فشل تحميل صورة البنر يعود للشخصية المضمَّنة بدل ترك فجوة.
-                  errorBuilder: (_, _, _) => fallback,
+      child: centre == null
+          ? _endAligned(art)
+          : LayoutBuilder(
+              builder: (context, box) => CustomSingleChildLayout(
+                key: boxKey,
+                delegate: _CentredArtLayout(
+                  // [centreFromEnd] نسبةٌ من عرض البطاقة، والمفوَّض يعمل في
+                  // إحداثيات الصندوق: عرض البطاقة = الصندوق + حدّه من جهة
+                  // البداية + إزاحة النهاية، ثم تُطرح إزاحة النهاية لأن حافّة
+                  // الصندوق تبعد عن حافّة البطاقة بها.
+                  centreFromEnd:
+                      centre * (box.maxWidth + (start ?? inset) + inset) -
+                      inset,
+                  textDirection: Directionality.of(context),
                 ),
-              )
-            : fallback,
-      ),
+                child: art,
+              ),
+            ),
     );
   }
+
+  Widget _endAligned(Widget art) {
+    // `Align` يمرّر قيوداً فضفاضة: الارتفاع المطلوب يُقصر على المتاح،
+    // والعرض المشتقّ من نسبة الصورة يُقصر على عرض البطاقة.
+    //
+    // [STEP 64 §17] موسَّطٌ عمودياً لا مثبَّتٌ في القاع. ارتفاع البطاقة يتبع
+    // نصّها: ١٩٧ بالعربية بخطٍّ عادي، ٢١٠–٢٦٣ بخطّ الهاتف المكبَّر (١٫١٥–١٫٣)،
+    // و٢٣٩–٢٨٠ بالكردية. التثبيت في القاع كان يترك فوق الشخصية شريطاً فارغاً
+    // حتى ١٠١ بكسل (مقيس) — «الشخصية نازلة». التوسيط يوزّع الفراغ بالتساوي
+    // فوقها وتحتها في كل بنرٍ يستعمل هذا المكوّن الآن ولاحقاً، ويبقى الرسم
+    // داخل الصندوق المُزاح من الزوايا فلا يُقصّ.
+    return Align(
+      key: boxKey,
+      alignment: AlignmentDirectional.centerEnd,
+      child: art,
+    );
+  }
+}
+
+/// يضع الرسم موسَّطاً عمودياً، ومركزه أفقياً على [centreFromEnd] من حافّة
+/// الصندوق جهةَ النهاية — ثم يحصره داخل الصندوق: لا يتجاوز حافّة البطاقة ولا
+/// يدخل تحت النصّ. القيود فضفاضة كـ`Align`، فيُصغَّر الرسم ولا يُقصّ.
+class _CentredArtLayout extends SingleChildLayoutDelegate {
+  const _CentredArtLayout({
+    required this.centreFromEnd,
+    required this.textDirection,
+  });
+
+  final double centreFromEnd;
+  final TextDirection textDirection;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      constraints.loosen();
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    // الحصر بعد التوسيط: الحدّ الأدنى (٠) يمنع الخروج من حافّة البطاقة، والأعلى
+    // يمنع الدخول تحت النصّ؛ والأعلى يُطبَّق أخيراً فيغلب حين لا يتّسع الصندوق.
+    final fromEnd = math.min(
+      math.max(0.0, centreFromEnd - childSize.width / 2),
+      math.max(0.0, size.width - childSize.width),
+    );
+    final x = textDirection == TextDirection.rtl
+        ? fromEnd
+        : size.width - childSize.width - fromEnd;
+    return Offset(x, (size.height - childSize.height) / 2);
+  }
+
+  @override
+  bool shouldRelayout(_CentredArtLayout old) =>
+      old.centreFromEnd != centreFromEnd || old.textDirection != textDirection;
+}
+
+/// يبني [builder] بنسبة الصورة المفكوكة (عرض ÷ ارتفاع)، أو `null` قبل فكّها أو
+/// حين تفشل أو لا رابط. يحلّ `NetworkImage` نفسه الذي يرسمه `Image.network`،
+/// فيشاركه ذاكرة الصور ولا يُحمَّل مرّتين.
+class _ImageAspect extends StatefulWidget {
+  const _ImageAspect({required this.url, required this.builder});
+
+  final String? url;
+  final Widget Function(BuildContext context, double? aspect) builder;
+
+  @override
+  State<_ImageAspect> createState() => _ImageAspectState();
+}
+
+class _ImageAspectState extends State<_ImageAspect> {
+  ImageStream? _stream;
+  late final ImageStreamListener _listener = ImageStreamListener(
+    (info, _) {
+      final aspect = info.image.width / info.image.height;
+      if (mounted && aspect != _aspect) setState(() => _aspect = aspect);
+    },
+    onError: (_, _) {
+      if (mounted && _aspect != null) setState(() => _aspect = null);
+    },
+  );
+  double? _aspect;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _resolve();
+  }
+
+  @override
+  void didUpdateWidget(_ImageAspect old) {
+    super.didUpdateWidget(old);
+    if (old.url != widget.url) {
+      _aspect = null;
+      _resolve();
+    }
+  }
+
+  void _resolve() {
+    final url = widget.url;
+    final stream = url == null
+        ? null
+        : NetworkImage(url).resolve(createLocalImageConfiguration(context));
+    if (stream?.key == _stream?.key) return;
+    _stream?.removeListener(_listener);
+    _stream = stream?..addListener(_listener);
+  }
+
+  @override
+  void dispose() {
+    _stream?.removeListener(_listener);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _aspect);
 }
 
 /// بطاقة البطل في الرئيسية — تدرّج وردي→بنفسجي→أزرق مع صورة بنر المسؤول في
@@ -166,6 +293,41 @@ class HomeHeroCard extends StatelessWidget {
   /// هي؛ الإزاحة رسمٌ فقط، فيُقصّ ما ينزل تحت حافّة البطاقة ولا يتغيّر تخطيط
   /// الصفحة. الصورة باقيةٌ بجوار عمود النصّ أفقياً، فلا تقع تحت النصّ.
   static const double imageDrop = 0.15;
+
+  /// أقصى ارتفاعٍ لصورة البنر: ١٫٥ × ١٦٨ (طلب المالك 2026-11-23: «كبّر الصورة
+  /// ٥٠٪»). سقفٌ لا وعد كما كان: الصورة تُصغَّر إلى ما يبقى بجوار النصّ، فالصورة
+  /// العريضة على الهاتف تبلغ حدّ العمود قبل ١٫٥ — قرار المالك: لا تُقصّ من
+  /// جانبيها ولا تدخل تحت النصّ. (إزاحة [imageDrop] ما تزال تقصّ شريطاً من
+  /// أسفلها كما قبل: ٢٦٫٧ بكسل من ٢٥٢ في بطاقةٍ عند حدّها الأدنى، كان ١٠٫٧ من ١٦٨.)
+  static const double artHeight = 168 * 1.5;
+
+  /// أدنى ارتفاعٍ للبطاقة قبل الصورة.
+  static const double baseMinHeight = 174;
+
+  /// أدنى ارتفاعٍ لبطاقةٍ بعرض [cardWidth] يبدأ رسمها عند [artStart] من جهة
+  /// البداية، لصورةٍ نسبتها (عرض ÷ ارتفاع) [aspect].
+  ///
+  /// [PRODUCT] (المالك 2026-11-23: «البطاقة تطول لتتّسع للصورة») تطول البطاقة
+  /// بقدر ما ترسمه الصورة فعلاً لا بقدر [artHeight] دائماً: الصورة العريضة على
+  /// الهاتف يحدّها عرض ما بجوار النصّ قبل أن يحدّها الارتفاع، فإطالة البطاقة
+  /// لها كانت تزيد فراغها ٧٧ بكسل والصورة بحجمها (مقيس). صورةٌ لم تُفكّ بعد أو
+  /// فشلت (`null`) لا تطيلها — والنصّ في مكانه من أعلى البطاقة في كل حال.
+  static double minHeightFor({
+    required double cardWidth,
+    required double artStart,
+    required double? aspect,
+  }) {
+    if (aspect == null || aspect <= 0) return baseMinHeight;
+    final inset = _BannerArt.insetFor(AppDimens.radiusXl);
+    final freeWidth = math.max(0.0, cardWidth - artStart - inset);
+    final art = math.min(artHeight, freeWidth / aspect);
+    return math.max(baseMinHeight, art + 2 * inset);
+  }
+
+  /// مركز الصورة أفقياً: ٤٠٪ من عرض البطاقة مقيسةً من اليسار (جهة النهاية في
+  /// RTL) — قرب الوسط ومنحرفاً قليلاً نحو اليسار، بعيداً عن النصّ في اليمين.
+  /// حيث لا يتّسع المكان تُدفع الصورة يساراً حتى تلامس حدّ عمود النصّ ولا تتجاوزه.
+  static const double artCentreFromEnd = 0.40;
 
   /// أقصى عرضٍ لعمود النصّ.
   static const double textColumnMax = 190;
@@ -249,8 +411,20 @@ class HomeHeroCard extends StatelessWidget {
             ?heading?.reservedWidth(context, column),
             _ctaWidth(context, ctaStyle, column),
           ].reduce(math.max);
-          return Container(
-            constraints: const BoxConstraints(minHeight: 174),
+          final artStart = textStart + textWidth;
+          // ارتفاع البطاقة يحتاج نسبة الصورة، ولا تُعرف قبل فكّها: الإطار الأول
+          // بالحدّ الأدنى، ثم تطول البطاقة مرّةً حين تُفكّ (فوراً إن كانت في
+          // ذاكرة الصور). صورةٌ تفشل تُبقيها بحدّها الأدنى.
+          return _ImageAspect(
+            url: banner.imageUrl,
+            builder: (context, aspect) => Container(
+            constraints: BoxConstraints(
+              minHeight: minHeightFor(
+                cardWidth: constraints.maxWidth,
+                artStart: artStart,
+                aspect: aspect,
+              ),
+            ),
             decoration: BoxDecoration(
               gradient: AppColors.animeHeroGradient,
               borderRadius: BorderRadius.circular(AppDimens.radiusXl),
@@ -283,10 +457,11 @@ class HomeHeroCard extends StatelessWidget {
                   boxKey: artBoxKey,
                   slot: null,
                   imageUrl: banner.imageUrl,
-                  height: 168,
+                  height: artHeight,
                   cornerRadius: AppDimens.radiusXl,
-                  start: textStart + textWidth,
+                  start: artStart,
                   drop: imageDrop,
+                  centreFromEnd: artCentreFromEnd,
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(
@@ -345,6 +520,7 @@ class HomeHeroCard extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
             ),
           );
         },

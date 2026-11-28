@@ -15,8 +15,12 @@
 // (2026-10-26، المالك) الصورة تُرسم أنزل بـ`HomeHeroCard.imageDrop` (١٥٪ من
 // ارتفاعها) ولا بأس أن تتجاوز حافّة البطاقة. الإزاحة رسمٌ فقط: حدود التخطيط أدناه
 // (`_art`) تُقاس على صندوق الصورة قبل الإزاحة، والإزاحة نفسها في مجموعتها.
-
-import 'dart:math' as math;
+//
+// (2026-11-23، المالك) سقف الصورة ١٫٥ × ١٦٨ = ٢٥٢، ومركزها عند ٤٠٪ من عرض
+// البطاقة من اليسار ما اتّسع المكان، وإلا تُدفع حتى تلامس حدّ عمود النصّ. البطاقة
+// تطول بقدر ما ترسمه الصورة فعلاً (`HomeHeroCard.minHeightFor`): على اللوح ٢٥٢،
+// وعلى الهاتف بصورةٍ عريضة لا شيء (العرض يحدّها قبل الارتفاع). الحدود المقيسة
+// قبل التغيير وبعده في مجموعة ذلك التاريخ آخر الملف.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -218,8 +222,18 @@ void main() {
           final card = _card(tester);
           final art = _art(tester);
 
-          // أفقياً كما كان منذ 2026-09-28: داخل اليسار بإزاحة الزاوية.
-          expect(art.left, closeTo(card.left + _inset, 0.5));
+          // [2026-11-23] أفقياً: مركزه عند ٤٠٪ من عرض البطاقة من اليسار —
+          // قرب الوسط ومنحرفٌ قليلاً يساراً — ما اتّسع المكان؛ وإلا يُدفع حتى
+          // يلامس حدّ عمود النصّ، ولا يتجاوز إزاحة الزاوية يساراً أبداً.
+          final centre = card.left +
+              HomeHeroCard.artCentreFromEnd * card.width;
+          expect(art.left, greaterThanOrEqualTo(card.left + _inset - 0.5));
+          if (centre - art.width / 2 >= card.left + _inset &&
+              centre + art.width / 2 <= _textLeft(tester)) {
+            expect(art.center.dx, closeTo(centre, 0.5));
+          } else {
+            expect(art.center.dx, lessThan(centre + 0.5));
+          }
           // [STEP 64] عمودياً: موسَّط — كان مثبَّتاً في القاع فيبقى فوقه شريطٌ
           // فارغ يكبر مع ارتفاع البطاقة («الشخصية نازلة»).
           expect(art.top - card.top, closeTo(card.bottom - art.bottom, 0.5));
@@ -227,15 +241,12 @@ void main() {
           // يبقى بجواره (كان ١٦٨ دائماً فيقع العنوان على يده وذراعه)، وبارتفاعه
           // الأصلي حيث يتّسع المكان (اللوح).
           expect(art.right, lessThanOrEqualTo(_textLeft(tester) + 0.5));
-          expect(art.height, lessThanOrEqualTo(168 + 0.5));
-          // حيث يتّسع العرض (اللوح) يأخذ الارتفاع كلّه: ١٦٨ أو ما يبقى بين
-          // الإزاحتين — بطاقةٌ بلا سطرٍ ثانٍ عند حدّها الأدنى (١٧٤) أقصر من
-          // الرسم (منذ 2026-10-26 لا كبسولة مخترعة تطيلها).
+          expect(art.height, lessThanOrEqualTo(HomeHeroCard.artHeight + 0.5));
+          // حيث يتّسع العرض (اللوح) يأخذ الارتفاع كلّه: [artHeight] — والبطاقة
+          // تطول له (2026-11-23).
           if (entry.value.width >= 834) {
-            expect(
-              art.height,
-              closeTo(math.min(168, card.height - 2 * _inset), 0.5),
-            );
+            expect(art.height, closeTo(HomeHeroCard.artHeight, 0.5));
+            expect(card.height, greaterThanOrEqualTo(art.height + 2 * _inset));
           }
         },
       );
@@ -306,7 +317,8 @@ void main() {
           // نازلةٌ ١٥٪ من ارتفاعها، بلا تغيّرٍ أفقي ولا في الحجم.
           expect(painted.top - box.top, closeTo(0.15 * box.height, 0.5));
           expect(painted.left, closeTo(box.left, 0.5));
-          expect(painted.size, box.size);
+          expect(painted.width, closeTo(box.width, 0.01));
+          expect(painted.height, closeTo(box.height, 0.01));
           // رأسها داخل البطاقة، والنصّ ما يزال بجوارها لا فوقها.
           expect(painted.top, greaterThan(card.top));
           expect(painted.right, lessThanOrEqualTo(_textLeft(tester) + 0.5));
@@ -413,6 +425,58 @@ void main() {
       );
       expect(find.text('اكتشف، اجمع، واستمتع!'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('(2026-11-23) الصورة ١٫٥ ضعف ١٦٨ — والبطاقة تطول بقدر ما ترسمه فقط', () {
+    test('السقف ٢٥٢ والمركز ٤٠٪', () {
+      expect(HomeHeroCard.artHeight, 252);
+      expect(HomeHeroCard.artCentreFromEnd, 0.40);
+    });
+
+    test('أدنى ارتفاعٍ للبطاقة يتبع ما يتّسع له الرسم فعلاً', () {
+      // صورة لم تُفكّ أو فشلت: لا تطيل البطاقة.
+      expect(
+        HomeHeroCard.minHeightFor(cardWidth: 376, artStart: 194, aspect: null),
+        174,
+      );
+      // عريضةٌ على الهاتف: العرض يحدّها قبل الارتفاع، فلا تطول البطاقة.
+      expect(
+        HomeHeroCard.minHeightFor(cardWidth: 376, artStart: 194, aspect: 1.31),
+        174,
+      );
+      // طوليةٌ على الهاتف، وأيّ صورةٍ على اللوح: ٢٥٢ بين إزاحتي الزاوية.
+      expect(
+        HomeHeroCard.minHeightFor(cardWidth: 376, artStart: 194, aspect: 0.5),
+        closeTo(252 + 2 * _inset, 0.01),
+      );
+      expect(
+        HomeHeroCard.minHeightFor(cardWidth: 798, artStart: 194, aspect: 1.65),
+        closeTo(252 + 2 * _inset, 0.01),
+      );
+    });
+
+    testWidgets('اللوح: الرسم ١٫٥ ضعف ما كان (٢٥٢ لا ١٦٨) بعيداً عن النصّ', (
+      tester,
+    ) async {
+      await _pump(tester, size: const Size(834, 1112), banner: _devHero);
+      final card = _card(tester);
+      final art = _art(tester);
+      expect(art.height / 168, closeTo(1.5, 0.005));
+      expect(art.right, lessThan(_textLeft(tester)));
+      expect(art.center.dx - card.left, closeTo(0.40 * card.width, 0.5));
+      _expectInsideRoundedCard(art, card);
+    });
+
+    testWidgets('هاتف ٤١٢ بصورةٍ عريضة: البطاقة والرسم كما كانا', (
+      tester,
+    ) async {
+      await _pump(tester, size: const Size(412, 892), banner: _devHero);
+      // البنر بلا سطرٍ ثانٍ: البطاقة عند حدّها الأدنى ١٧٤ كما كانت، والصورة
+      // يحدّها عرض ما بجوار النصّ (أقلّ من ١٦٨ ارتفاعاً) ملاصقةً له.
+      expect(_card(tester).height, closeTo(174, 0.5));
+      expect(_art(tester).height, lessThan(168));
+      expect(_art(tester).right, closeTo(_textLeft(tester), 0.5));
     });
   });
 }
