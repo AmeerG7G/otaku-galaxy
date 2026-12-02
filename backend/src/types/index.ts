@@ -222,6 +222,10 @@ export type BannerRow = {
   is_active: boolean;
   /** محسوب لمسارات اللوحة وحدها (100) — انظر `storefrontRepo`. */
   destination_product_status?: 'missing' | 'not_public' | 'coming_soon' | 'visible' | null;
+  /** موضع صورة البطل وحجمها (101) — الثلاثة `NULL` معاً = الرسم الافتراضي. */
+  art_x: number | null;
+  art_y: number | null;
+  art_scale: number | null;
   created_at: Date;
   updated_at: Date;
 };

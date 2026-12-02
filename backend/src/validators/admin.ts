@@ -536,6 +536,33 @@ export const adminBannerSchema = z.object({
  * لذلك يُبنى مخطط التعديل صراحةً: كل حقل اختياري وبلا افتراضي، فالغياب
  * يعني «لا تغيير» كما ينبغي في PATCH.
  */
+/**
+ * موضع صورة بنر البطل وحجمها (101) — من محرّر السحب في لوحة التحكم.
+ *
+ * نِسَبٌ لا بكسلات (معنى كل قيمة في الهجرة). الحدود نفسها حدود قيد القاعدة،
+ * فالخطأ يصل المسؤول رسالةً عربية لا خطأ قاعدةٍ خام. `null` = العودة للموضع
+ * الافتراضي. مفتاحٌ مجهول داخل الكائن يُرفض بدل أن يُسقط بصمت.
+ */
+const artFraction = (label: string) =>
+  z
+    .number({ error: `${label} يجب أن يكون رقماً` })
+    .min(0, `${label} بين 0 و1`)
+    .max(1, `${label} بين 0 و1`);
+
+export const ART_SCALE_MIN = 0.5;
+export const ART_SCALE_MAX = 2;
+
+const bannerArtPlacement = z
+  .object({
+    x: artFraction('الموضع الأفقي للصورة'),
+    y: artFraction('الموضع العمودي للصورة'),
+    scale: z
+      .number({ error: 'حجم الصورة يجب أن يكون رقماً' })
+      .min(ART_SCALE_MIN, `حجم الصورة بين ${ART_SCALE_MIN} و${ART_SCALE_MAX}`)
+      .max(ART_SCALE_MAX, `حجم الصورة بين ${ART_SCALE_MIN} و${ART_SCALE_MAX}`),
+  })
+  .strict();
+
 export const adminBannerUpdateSchema = z.object({
   imageUrl: imageUrl.optional(),
   ...bannerContent,
@@ -544,6 +571,7 @@ export const adminBannerUpdateSchema = z.object({
   destinationValue: z.string().trim().max(80).nullable().optional(),
   sortOrder: z.number().int().min(0).max(1000).optional(),
   isActive: z.boolean().optional(),
+  artPlacement: bannerArtPlacement.nullable().optional(),
 });
 
 export const adminGovernorateSchema = z.object({

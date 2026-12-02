@@ -589,10 +589,12 @@ describe('لوحة التحكم — البنرات', () => {
   // إدارة بنرات الرئيسية (السطر الثاني، وموضع العرض: بطل أم شريط ترويجي).
   // والصريحان (`titleAr`/`subtitleAr`) من 067؛ الكرديان أُزيلا مع تقاعد المحتوى
   // الكردي (2026-11-23).
+  // و`artPlacement` (موضع صورة البطل وحجمها، `null` = الافتراضي) مع 101.
   const BANNER_KEYS = [
     'id', 'imageUrl', 'title', 'subtitle', 'placement',
     'titleAr', 'subtitleAr',
     'destinationType', 'destinationValue', 'sortOrder', 'isActive',
+    'artPlacement',
   ].sort();
   // اللوحة وحدها (100): حال منتج الوجهة — في الإنشاء والتعديل والقائمة سواء،
   // ولا يخرج في الرئيسية العامة.

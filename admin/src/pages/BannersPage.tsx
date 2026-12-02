@@ -18,6 +18,7 @@ import {
   Tag,
 } from 'antd'
 import {
+  DragOutlined,
   EditOutlined,
   PlusOutlined,
   ReloadOutlined,
@@ -33,6 +34,7 @@ import { listProducts } from '../api/productsApi'
 import { ApiError } from '../api/client'
 import type {
   AdminBanner,
+  BannerArtPlacement,
   BannerContent,
   BannerDestinationType,
   BannerPlacement,
@@ -41,6 +43,7 @@ import { PLACEMENT_HINTS, PLACEMENT_LABELS } from '../types/banners'
 import type { AdminCategory } from '../types/categories'
 import type { Product } from '../types/products'
 import EmptyState from '../components/EmptyState'
+import HeroArtEditor from '../components/HeroArtEditor'
 import ImageUploadField from '../components/ImageUploadField'
 import { MediaThumb } from '../components/ui/MediaThumb'
 import { PageHeader } from '../components/ui/PageHeader'
@@ -117,6 +120,8 @@ export default function BannersPage() {
   const { message } = App.useApp()
   const queryClient = useQueryClient()
   const [editor, setEditor] = useState<{ banner?: AdminBanner } | null>(null)
+  /** بنر البطل المفتوح في محرّر موضع الصورة. */
+  const [artEditor, setArtEditor] = useState<AdminBanner | null>(null)
 
   const bannersQuery = useQuery({
     queryKey: ['banners'],
@@ -185,6 +190,21 @@ export default function BannersPage() {
     onSuccess: (result) => {
       message.success(result.message)
       setEditor(null)
+      invalidateBanners()
+    },
+    onError: (error) => {
+      message.error(error instanceof ApiError ? error.message : 'حدث خطأ غير متوقع')
+    },
+  })
+
+  // موضع صورة البطل وحده — PATCH لا يحمل غير `artPlacement`، فلا يمسّ نصّ
+  // البنر ولا وجهته ولا ترتيبه (هجرة ١٠١).
+  const artMutation = useMutation({
+    mutationFn: (input: { id: string; artPlacement: BannerArtPlacement | null }) =>
+      updateBanner(input.id, { artPlacement: input.artPlacement }),
+    onSuccess: (result) => {
+      message.success(result.message)
+      setArtEditor(null)
       invalidateBanners()
     },
     onError: (error) => {
@@ -291,12 +311,19 @@ export default function BannersPage() {
     {
       title: 'الإجراءات',
       key: 'actions',
-      width: 170,
+      width: 300,
       render: (_: unknown, banner: AdminBanner) => (
-        <Space size={4}>
+        <Space size={4} wrap>
           <Button icon={<EditOutlined />} onClick={() => setEditor({ banner })}>
             تعديل
           </Button>
+          {/* الموضع والحجم يخصّان صورة اللوحة الكبيرة وحدها — التطبيق لا
+              يطبّقهما على الشريط الترويجي. */}
+          {banner.placement === 'hero' && (
+            <Button icon={<DragOutlined />} onClick={() => setArtEditor(banner)}>
+              موضع الصورة
+            </Button>
+          )}
           <ConfirmDangerButton
             title="حذف البنر؟"
             description="سيُحذف البنر نهائياً من قاعدة البيانات ولا يمكن التراجع."
@@ -357,7 +384,7 @@ export default function BannersPage() {
             columns={columns}
             dataSource={bannersQuery.data?.items ?? []}
             loading={bannersQuery.isPending || bannersQuery.isFetching}
-            scroll={{ x: 900 }}
+            scroll={{ x: 1030 }}
             locale={{
               emptyText: (
                 <EmptyState
@@ -422,6 +449,25 @@ export default function BannersPage() {
             destinationDataLoading={
               productsQuery.isPending || categoriesQuery.isPending
             }
+          />
+        )}
+      </Modal>
+
+      <Modal
+        open={artEditor !== null}
+        title="موضع صورة اللوحة الكبيرة وحجمها"
+        onCancel={() => setArtEditor(null)}
+        destroyOnHidden
+        footer={null}
+        width={880}
+      >
+        {artEditor && (
+          <HeroArtEditor
+            key={artEditor.id}
+            banner={artEditor}
+            saving={artMutation.isPending}
+            onSave={(artPlacement) => artMutation.mutate({ id: artEditor.id, artPlacement })}
+            onCancel={() => setArtEditor(null)}
           />
         )}
       </Modal>

@@ -33,6 +33,14 @@ const _sizes = <String, Size>{
   'لوح عرضي': Size(1194, 834),
 };
 
+/// بنران مُداران — الثاني بشخصيةٍ احتياطية (لا صورة مرفوعة)، ونصّه نصّ بطاقة
+/// الخصومات المركّبة التي أُزيلت (المالك 2026-12-02)، فيبقى اختبار الهندسة
+/// وتكبير الخط على النصّ نفسه. نصّ البنر عربيٌّ بكل لغات الواجهة (STEP 86).
+const _managed = [
+  model.Banner(id: 'a', titleAr: 'عرض الصيف', subtitleAr: 'كل شيء'),
+  model.Banner(id: 'b', titleAr: 'خصومات فعّالة', subtitleAr: 'حتى 25٪'),
+];
+
 /// عنوان البنر الذي أظهر التجاوز — كما هو في قاعدة التطوير.
 const _reportedTitle = 'اكتشف، اجمع، واستمتع!';
 
@@ -111,7 +119,7 @@ void _expectInsideRoundedCard(Rect art, Rect card, double radius) {
 void main() {
   setUpAll(loadProjectFonts);
 
-  group('بلا لافتات مضبوطة — بطاقة الخصومات وحدها', () {
+  group('لافتات مُدارة — بلا تجاوز', () {
     for (final entry in _sizes.entries) {
       for (final dark in [false, true]) {
         final mode = dark ? 'داكن' : 'فاتح';
@@ -122,7 +130,7 @@ void main() {
             tester,
             size: entry.value,
             dark: dark,
-            rail: HomePromoRail(onTap: () {}, maxDiscount: 25),
+            rail: HomePromoRail(onTap: () {}, banners: _managed),
           );
           expect(tester.takeException(), isNull);
           expect(find.text('خصومات فعّالة'), findsOneWidget);
@@ -131,12 +139,12 @@ void main() {
       }
     }
 
-    testWidgets('بلا خصومات ولا لافتات — لا شريط ولا فراغٌ بارتفاعه', (
+    testWidgets('[CRITICAL] بلا لافتات — لا شريط ولا فراغٌ بارتفاعه', (
       tester,
     ) async {
-      // `maxDiscount: null` يعني لا خصومات فعلية. قبل إزالة البطاقة
-      // المضمَّنة الأولى كان هذا يعرض بطاقتها وحدها؛ الآن لا شيء يُعرض،
-      // ويجب ألّا يبقى صفٌّ فارغ بارتفاع ١٢٦ بين البطل وما تحته.
+      // صفر بنرات promo = صفر بطاقات، أيّاً كانت خصومات الكتالوج: لا بطاقة
+      // «خصومات فعّالة» مركّبة (أُزيلت 2026-12-02)، ولا صفٌّ فارغ بارتفاع
+      // ١٢٦ بين البطل وما تحته.
       await _pump(
         tester,
         size: const Size(412, 892),
@@ -144,6 +152,7 @@ void main() {
         rail: HomePromoRail(onTap: () {}),
       );
       expect(find.byType(ListView), findsNothing);
+      expect(find.text('خصومات فعّالة'), findsNothing);
       expect(tester.getSize(find.byType(HomePromoRail)).height, 0);
       expect(tester.takeException(), isNull);
     });
@@ -175,7 +184,7 @@ void main() {
       );
       expect(find.text('عرض الصيف'), findsOneWidget);
       expect(find.text('وصل حديثاً'), findsOneWidget);
-      // اللافتات المُدارة تحلّ محلّ البطاقة المشتقّة — لا تُضاف إليها.
+      // ما يُعرض هو اللافتات المُدارة وحدها — لا بطاقة مشتقّة من الأسعار.
       expect(find.text('خصومات فعّالة'), findsNothing);
       expect(tester.takeException(), isNull);
     });
@@ -275,7 +284,7 @@ void main() {
         tester,
         size: const Size(412, 892),
         dark: false,
-        rail: HomePromoRail(onTap: () {}, maxDiscount: 25),
+        rail: HomePromoRail(onTap: () {}, banners: _managed),
       );
 
       final card = tester.getRect(_cardOf('خصومات فعّالة'));
@@ -299,7 +308,7 @@ void main() {
               dark: false,
               textScale: scale,
               language: language,
-              rail: HomePromoRail(onTap: () {}, maxDiscount: 25),
+              rail: HomePromoRail(onTap: () {}, banners: _managed),
             );
             expect(tester.takeException(), isNull);
             for (final p in tester.renderObjectList<RenderParagraph>(
@@ -317,7 +326,7 @@ void main() {
           },
         );
       }
-      // فوق ذلك: «داشکاندنی» وحدها أعرض من عمود النصّ (١٠٤) عند ١٫٦، فتنكسر
+      // فوق ذلك: الكلمة الأطول قد تتجاوز عمود النصّ (١٠٤) عند ١٫٦، فتنكسر
       // الكلمة ويُحذف ما زاد على سطرين — لكن لا تجاوز. كانت هنا تفيض.
       for (final scale in [1.6, 2.0]) {
         testWidgets('${language.name} — مقياس $scale — بلا تجاوز', (
@@ -329,7 +338,7 @@ void main() {
             dark: false,
             textScale: scale,
             language: language,
-            rail: HomePromoRail(onTap: () {}, maxDiscount: 25),
+            rail: HomePromoRail(onTap: () {}, banners: _managed),
           );
           expect(tester.takeException(), isNull);
         });

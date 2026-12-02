@@ -80,7 +80,20 @@ export function toBannerDto(row: BannerRow) {
     ...(row.destination_product_status !== undefined
       ? { destinationProductStatus: row.destination_product_status }
       : {}),
+    /**
+     * موضع صورة بنر البطل وحجمها كما ضبطهما المسؤول (101) — `null` = لم
+     * يُضبط شيء، فيرسم التطبيق الموضع الافتراضي كما كان قبل المحرّر.
+     */
+    artPlacement: toArtPlacement(row),
   };
+}
+
+/** موضع صورة البنر: نِسَبٌ لا بكسلات — انظر هجرة 101 لمعنى كل قيمة. */
+export type BannerArtPlacement = { x: number; y: number; scale: number };
+
+function toArtPlacement(row: BannerRow): BannerArtPlacement | null {
+  if (row.art_x == null || row.art_y == null || row.art_scale == null) return null;
+  return { x: Number(row.art_x), y: Number(row.art_y), scale: Number(row.art_scale) };
 }
 
 export type BannerDto = ReturnType<typeof toBannerDto>;
@@ -159,6 +172,8 @@ export const bannerRepo = {
       destinationValue?: string | null;
       sortOrder?: number;
       isActive?: boolean;
+      /** غائبٌ = لا تغيير؛ `null` = عودةٌ للموضع الافتراضي؛ قيمةٌ = موضعٌ جديد. */
+      artPlacement?: BannerArtPlacement | null;
     },
   ): Promise<BannerDto | null> {
     const sets: string[] = [];
@@ -196,6 +211,18 @@ export const bannerRepo = {
     if (input.isActive !== undefined) {
       values.push(input.isActive);
       sets.push(`is_active = $${values.length}`);
+    }
+    // القيم الثلاث تُكتب معاً دائماً (قيد 101): لا موضعٌ نصف محفوظ.
+    if (input.artPlacement !== undefined) {
+      const art = input.artPlacement;
+      for (const [column, value] of [
+        ['art_x', art?.x ?? null],
+        ['art_y', art?.y ?? null],
+        ['art_scale', art?.scale ?? null],
+      ] as const) {
+        values.push(value);
+        sets.push(`${column} = $${values.length}`);
+      }
     }
     if (sets.length === 0) {
       const { rows } = await db.query<BannerRow>('SELECT * FROM banners WHERE id = $1', [id]);

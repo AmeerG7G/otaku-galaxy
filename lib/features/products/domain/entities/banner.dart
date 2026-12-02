@@ -36,6 +36,7 @@ class Banner {
     this.placement = 'promo',
     this.destination = BannerDestination.none,
     this.destinationValue,
+    this.artPlacement,
   });
 
   final String id;
@@ -52,6 +53,10 @@ class Banner {
 
   /// معرّف الوجهة (منتج/قسم/أنمي) — يفسَّر حسب [destination].
   final String? destinationValue;
+
+  /// موضع صورة بنر البطل وحجمها كما ضبطهما المسؤول (هجرة 101). `null`: لم
+  /// يُضبط شيء، فيُرسم الموضع الافتراضي كما كان قبل المحرّر.
+  final BannerArtPlacement? artPlacement;
 
   /// العنوان المعروض — `null` بلا نصّ (فتعرض الواجهة نصّها الافتراضي).
   String? get title => presentContent(titleAr);
@@ -73,8 +78,59 @@ class Banner {
       placement: json['placement']?.toString() ?? 'promo',
       destination: _destinationFrom(json['destinationType'] as String?),
       destinationValue: json['destinationValue'] as String?,
+      artPlacement: BannerArtPlacement.tryParse(json['artPlacement']),
     );
   }
+}
+
+/// موضع صورة البنر وحجمها — نِسَبٌ لا بكسلات، فتصدق على كل عرضٍ ولغة.
+///
+/// المعنى نفسه في الخادم (هجرة 101) ومعاينة لوحة التحكم:
+/// - [x] ∈ [0, 1]: موضع الصورة أفقياً في المساحة الحرّة لصندوق الرسم — 0
+///   ملتصقةٌ بجهة النهاية، 1 ملتصقةٌ بحدّ عمود النصّ. الصندوق يبدأ بعد النصّ،
+///   فلا قيمةٌ تُدخل الصورة تحته.
+/// - [y] ∈ [0, 1]: مركز الصورة عمودياً، نسبةً من ارتفاع الصندوق (0.5 الوسط).
+/// - [scale] ∈ [0.5, 2]: مضاعِف الارتفاع الأساسي. العرض يتبع نسبة الصورة
+///   ولا يتجاوز عرض الصندوق — تصغيرٌ متناسب لا تشويه.
+class BannerArtPlacement {
+  const BannerArtPlacement({
+    required this.x,
+    required this.y,
+    required this.scale,
+  });
+
+  static const double minScale = 0.5;
+  static const double maxScale = 2;
+
+  final double x;
+  final double y;
+  final double scale;
+
+  /// قيمةٌ صالحة أو `null` — ردٌّ ناقص أو خارج الحدود لا يكسر الرئيسية بل
+  /// يعيد الرسم الافتراضي (الخادم يرفض ذلك أصلاً؛ هذا حزامُ أمان).
+  static BannerArtPlacement? tryParse(Object? raw) {
+    if (raw is! Map) return null;
+    final x = raw['x'], y = raw['y'], scale = raw['scale'];
+    if (x is! num || y is! num || scale is! num) return null;
+    bool fraction(num v) => v.isFinite && v >= 0 && v <= 1;
+    if (!fraction(x) || !fraction(y)) return null;
+    if (!scale.isFinite || scale < minScale || scale > maxScale) return null;
+    return BannerArtPlacement(
+      x: x.toDouble(),
+      y: y.toDouble(),
+      scale: scale.toDouble(),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is BannerArtPlacement &&
+      other.x == x &&
+      other.y == y &&
+      other.scale == scale;
+
+  @override
+  int get hashCode => Object.hash(x, y, scale);
 }
 
 /// الحقل الصريح، أو — لردٍّ أقدم من ٠٦٧ لا يحمله — الحقل القديم.

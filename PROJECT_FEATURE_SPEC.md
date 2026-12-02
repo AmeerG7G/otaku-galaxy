@@ -13367,3 +13367,41 @@ Registration, the admin approval workflow and the login gate are unchanged.
   claim cleared, a message, and manual sign-in with the phone prefilled (the account and request stay).
 - The pending screen shows «الدخول تلقائي بعد الموافقة» as step 3 and a «التحقق من الموافقة الآن»
   button when a claim exists; otherwise it is unchanged. Five new strings (Kurdish NEEDS_NATIVE_REVIEW).
+
+---
+
+# STEP 91 — BANNERS ARE ADMIN-ONLY; HERO IMAGE POSITION AND SIZE FROM THE DASHBOARD (2026-12-02)
+
+> Number chosen past STEP 86–90. Note: STEP 86 and STEP 89 each already appear twice in this log (web-store password policy / Arabic-only content; upload-only images / auto sign-in) — pre-existing, left unchanged because code comments cite them.
+
+## 91.1 Owner decisions (2026-12-02)
+
+- **Only banners the admin creates are shown.** Zero active banners means no hero card and no promo rail: no fallback, default, generated or promotional banner.
+- **Product prices and banners are independent.** Applying, changing or removing a product discount never creates, shows or changes a banner. Discounts are visible in «العروض» and on product badges only.
+- **The admin positions and sizes the hero banner image visually** (drag, scale slider and numeric input, reset, save). Until an admin saves, the image is drawn exactly as before (end side, vertically centred, 15% drop, owner decision 2026-10-26).
+- The rejected 1.5× / `centreFromEnd` banner-art work is **not** part of this and was not integrated. It exists as uncommitted changes in the `banner-art-1-5x` worktree and as commit `8d92dbbf` («banner art 1.5x height and left-of-centre layout») on `release/full-non-whatsapp` (not in `dev`/`staging`/`prod`).
+
+## 91.2 Root cause of both banner bugs
+
+One source, in Flutter only. `HomeScreen._maxDiscountOf` took the highest `discountPercent` among the home products and passed it to `HomePromoRail(maxDiscount:)`. With no `promo` banners, the rail drew a synthesized card «خصومات فعّالة · حتى X٪». So deleting every banner still left a «banner» whenever any product had a discount (bug A), and a 9% discount on one product produced a 9% «banner» (bug B). The backend was already correct: `DELETE /api/admin/banners/:id` hard-deletes, `/api/catalog/home` returns only `is_active` rows, and no pricing path touches `banners`.
+
+Fix: `maxDiscount`, `_maxDiscountOf` and the synthesized card are removed; `HomePromoRail` renders managed banners or nothing. The `promoActiveDiscounts` / `promoUpToDiscount` strings are now unused but were left in `AppStrings` and the review queue (no localization edits as a side effect).
+
+## 91.3 Hero image placement — model
+
+Migration `101_banner_art_placement.sql` adds `banners.art_x`, `art_y`, `art_scale` (`DOUBLE PRECISION`, nullable). CHECKs: all three NULL or all three set; `art_x, art_y ∈ [0,1]`, `art_scale ∈ [0.5, 2]`. Existing rows stay NULL = legacy drawing. Rollback: `backend/scripts/rollback/101_banner_art_placement.down.sql` (drops the columns/constraints and the `schema_migrations` row; saved placements are lost, banners kept).
+
+Ratios, not pixels, relative to the art box (`_BannerArt`: inset r·(1−1/√2) from top/bottom/end, starting after the widest text column):
+- `x`: fraction of the free horizontal space (box width − image width) measured from the end side: 0 = flush to the card edge, 1 = flush to the text column. The image never goes under the text.
+- `y`: image centre at `y` × box height. At least half the image stays inside the box; overflow past the card edge is clipped by the card.
+- `scale`: multiplies the base height 168. Width follows the image's aspect ratio and is capped at the box width (proportional shrink, never distortion).
+
+## 91.4 API
+
+- Banner DTO (admin list/create/update and `/api/catalog/home`): `artPlacement: {x, y, scale} | null`.
+- `PATCH /api/admin/banners/:id` accepts `artPlacement` (object, strict keys) or `null` (reset). Absent = unchanged. Out-of-range, non-numeric, partial or extra keys → 400 with an Arabic message. Same `can('banners')` guard as every banner route.
+
+## 91.5 Clients
+
+- Flutter: `Banner.artPlacement` (`BannerArtPlacement.tryParse` — a malformed value falls back to the legacy drawing). `HomeHeroCard` passes it to `_BannerArt`; when set, `BannerArtLayout` (a `SingleChildLayoutDelegate`) positions a `FittedBox`-wrapped image. Promo cards ignore it.
+- Dashboard: «موضع الصورة» on hero rows opens `HeroArtEditor`. The preview mirrors the Flutter geometry (`admin/src/components/heroArtGeometry.ts`, the same formulas as `BannerArtLayout`) at 320 / 375 / 412 / 800 widths. Approximations: card height fixed at 197 (Arabic, normal text scale) and the text column reserved at its maximum (190), so `x = 0` and `x = 1` match the app exactly and values in between are proportional. Save sends `{ artPlacement }` only.

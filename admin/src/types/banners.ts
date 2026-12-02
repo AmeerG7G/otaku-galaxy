@@ -24,6 +24,17 @@ export interface BannerContent {
   subtitleAr: string | null
 }
 
+/**
+ * موضع صورة بنر البطل وحجمها (هجرة ١٠١) — نِسَبٌ لا بكسلات:
+ * `x` ∈ [0,1] من جهة النهاية إلى حدّ النصّ، `y` ∈ [0,1] مركز الصورة عمودياً،
+ * `scale` ∈ [0.5,2] مضاعِف الارتفاع الأساسي. `null` = الرسم الافتراضي.
+ */
+export interface BannerArtPlacement {
+  x: number
+  y: number
+  scale: number
+}
+
 export interface AdminBanner extends BannerContent {
   id: string
   imageUrl: string
@@ -41,6 +52,8 @@ export interface AdminBanner extends BannerContent {
    * `coming_soon`: يُعرض للتطبيق الأحدث والموقع فقط.
    */
   destinationProductStatus?: 'missing' | 'not_public' | 'coming_soon' | 'visible' | null
+  /** غيابها (خادمٌ أقدم من ١٠١) كـ`null`: الرسم الافتراضي. */
+  artPlacement?: BannerArtPlacement | null
 }
 
 export interface AdminBannerListResponse {
@@ -67,4 +80,6 @@ export interface BannerUpdatePayload extends Partial<BannerContent> {
   sortOrder?: number
   /** الخادم يقبلها في PATCH — كانت الشاشة تفترض خطأً أنه لا يقبلها. */
   isActive?: boolean
+  /** موضعٌ جديد، أو `null` للعودة للافتراضي. الغياب = لا تغيير. */
+  artPlacement?: BannerArtPlacement | null
 }

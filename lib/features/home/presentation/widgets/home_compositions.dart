@@ -67,6 +67,7 @@ class _BannerArt extends StatelessWidget {
     this.start,
     this.boxKey,
     this.drop = 0,
+    this.placement,
   });
 
   /// فتحة الشخصية المضمَّنة — تُعرض حين لا صورة أو فشل تحميلها. `null`:
@@ -92,6 +93,11 @@ class _BannerArt extends StatelessWidget {
   /// البطاقة يقصّه `clipBehavior`. لا تمسّ الشخصية الاحتياطية.
   final double drop;
 
+  /// موضع صورة المسؤول وحجمها كما حفظهما في محرّر اللوحة (هجرة 101).
+  /// `null`: الرسم الافتراضي أعلاه حرفياً ([drop] والتوسيط والارتفاع). حين
+  /// يُعطى يحلّ محلّ الثلاثة: الصندوق نفسه، والصورة فيه حيث وضعها المسؤول.
+  final model.BannerArtPlacement? placement;
+
   /// أصغر إزاحةٍ متساوية عن حافّتين تُبقي زاوية الرسم داخل انحناء زاوية
   /// البطاقة: r·(1 − 1/√2). أقلّ منها وتقصّ الزاويةُ المدوَّرة طرفَ الصورة.
   static double insetFor(double cornerRadius) =>
@@ -104,6 +110,34 @@ class _BannerArt extends StatelessWidget {
     final Widget fallback = slot == null
         ? const SizedBox.shrink()
         : CharacterArtwork(slot: slot, height: height);
+    final imageUrl = this.imageUrl;
+    final placement = this.placement;
+    if (imageUrl != null && placement != null) {
+      return PositionedDirectional(
+        top: inset,
+        bottom: inset,
+        start: start ?? inset,
+        end: inset,
+        child: CustomSingleChildLayout(
+          key: boxKey,
+          delegate: BannerArtLayout(
+            placement: placement,
+            textDirection: Directionality.of(context),
+          ),
+          // `FittedBox` يأخذ حجم الصورة بنسبتها ثم يصغّرها معاً إن تجاوز
+          // العرضُ الصندوق — فحدود الصورة المرسومة هي حدود عنصرها، ولا
+          // هوامش شفّافة يُحسب عليها الموضع (كما تحسبه معاينة اللوحة).
+          child: FittedBox(
+            child: Image.network(
+              imageUrl,
+              height: height * placement.scale,
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) => fallback,
+            ),
+          ),
+        ),
+      );
+    }
     return PositionedDirectional(
       top: inset,
       bottom: inset,
@@ -125,7 +159,7 @@ class _BannerArt extends StatelessWidget {
             ? FractionalTranslation(
                 translation: Offset(0, drop),
                 child: Image.network(
-                  imageUrl!,
+                  imageUrl,
                   height: height,
                   fit: BoxFit.contain,
                   alignment: AlignmentDirectional.centerEnd,
@@ -137,6 +171,43 @@ class _BannerArt extends StatelessWidget {
       ),
     );
   }
+}
+
+/// تخطيط صورة البنر داخل صندوقها حسب [model.BannerArtPlacement].
+///
+/// [CRITICAL] المعادلة نفسها في معاينة لوحة التحكم
+/// (`admin/src/components/heroArtGeometry.ts`) — تغييرها هنا دون هناك يجعل
+/// المسؤول يضع الشخصية في مكانٍ ويراها الزبون في غيره.
+///
+/// - العرض لا يتجاوز الصندوق (الصورة تُصغَّر متناسبةً، لا تُقصّ ولا تُشوَّه)،
+///   فلا تدخل تحت عمود النصّ أبداً. الارتفاع حرّ: الصورة الأكبر من الصندوق
+///   تتجاوز حافّته وتقصّها البطاقة.
+/// - أفقياً: `x` نسبةٌ من المساحة الحرّة (عرض الصندوق − عرض الصورة) مقيسةً
+///   من جهة النهاية، فـ0 ملتصقةٌ بالنهاية و1 بحدّ النصّ، بكل اتجاه.
+/// - عمودياً: مركز الصورة عند `y` × ارتفاع الصندوق.
+class BannerArtLayout extends SingleChildLayoutDelegate {
+  const BannerArtLayout({required this.placement, required this.textDirection});
+
+  final model.BannerArtPlacement placement;
+  final TextDirection textDirection;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      BoxConstraints(maxWidth: constraints.maxWidth);
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final free = math.max(0.0, size.width - childSize.width);
+    final fromEnd = free * placement.x;
+    final left = textDirection == TextDirection.rtl ? fromEnd : free - fromEnd;
+    final top = placement.y * size.height - childSize.height / 2;
+    return Offset(left, top);
+  }
+
+  @override
+  bool shouldRelayout(BannerArtLayout oldDelegate) =>
+      oldDelegate.placement != placement ||
+      oldDelegate.textDirection != textDirection;
 }
 
 /// بطاقة البطل في الرئيسية — تدرّج وردي→بنفسجي→أزرق مع صورة بنر المسؤول في
@@ -287,6 +358,8 @@ class HomeHeroCard extends StatelessWidget {
                   cornerRadius: AppDimens.radiusXl,
                   start: textStart + textWidth,
                   drop: imageDrop,
+                  // موضع المسؤول إن حفظه، وإلا الافتراضي أعلاه كما هو.
+                  placement: banner.artPlacement,
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(
@@ -378,8 +451,13 @@ class HomeHeroCard extends StatelessWidget {
 /// الشريط الترويجي تحت البطل.
 ///
 /// عدد البطاقات ليس ثابتاً: يضيف المسؤول ما يشاء من لوحة التحكم ويرتّبها.
-/// حين لا يضبط شيئاً تظهر بطاقة «خصومات فعّالة» وحدها، مشتقّةً من خصمٍ حقيقي
-/// في الكتالوج؛ وبلا خصمٍ حقيقي لا يظهر الشريط إطلاقاً.
+/// حين لا يضبط شيئاً لا يظهر الشريط إطلاقاً.
+///
+/// [PRODUCT] (المالك، 2026-12-02) لا بطاقة مركّبة من الكتالوج: كانت تظهر
+/// بطاقة «خصومات فعّالة · حتى X٪» كلّما خلا الشريط من بنرات المسؤول وفي
+/// الكتالوج خصم — فحذفُ كل البنرات يُبقي «بنراً»، وخصمٌ ٩٪ على منتجٍ واحد
+/// يُظهر بنراً يعلن عنه. البنرات يديرها المسؤول وحده، والأسعار مستقلّةٌ عنها؛
+/// الخصومات تُرى في قسم «العروض» وشارات المنتجات.
 ///
 /// [PRODUCT] أُزيلت البطاقة الترويجية الأولى المضمَّنة (2026-09-28): نصٌّ
 /// تسويقيّ ثابت في الكود يظهر في التطبيق ولا يراه المسؤول في اللوحة ولا
@@ -388,16 +466,11 @@ class HomePromoRail extends StatelessWidget {
   const HomePromoRail({
     super.key,
     required this.onTap,
-    this.maxDiscount,
     this.banners = const <model.Banner>[],
     this.onOpenBanner,
   });
 
   final VoidCallback onTap;
-
-  /// أعلى نسبة خصم حقيقية في الكتالوج. `null` يعني لا خصومات فعلية الآن،
-  /// فلا نعرض بطاقة الخصومات إطلاقاً بدل ادّعاء نسبة غير موجودة.
-  final int? maxDiscount;
 
   /// البطاقات التي يديرها المسؤول، بترتيبه.
   final List<model.Banner> banners;
@@ -443,8 +516,8 @@ class HomePromoRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final managed = banners;
-    // بلا بنرات مُدارة ولا خصمٍ حقيقي لا شيء يُعرض — لا صفّ فارغ بارتفاعه.
-    if (managed.isEmpty && maxDiscount == null) return const SizedBox.shrink();
+    // بلا بنرات مُدارة لا شيء يُعرض — لا صفّ فارغ بارتفاعه ولا بطاقة بديلة.
+    if (managed.isEmpty) return const SizedBox.shrink();
     final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
     final cardHeight = cardHeightFor(textScale);
     return SizedBox(
@@ -462,39 +535,26 @@ class HomePromoRail extends StatelessWidget {
       child: ListView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.fromLTRB(18, _railTopPadding, 18, 0),
-        children: managed.isNotEmpty
-            ? [
-                for (final (index, banner) in managed.indexed) ...[
-                  if (index > 0) const SizedBox(width: AppDimens.space4),
-                  _PromoCard(
-                    title:
-                        banner.title ??
-                        context.strings('promoBadge'),
-                    subtitle: banner.subtitle ?? '',
-                    // الأولى بلا شخصية احتياطية: كانت الصورة 4، وحُذفت
-                    // (2026-09-28) — صورة البنر المرفوعة وحدها تُعرض.
-                    slot: index == 0 ? null : VisualSlots.homePromoSecondary,
-                    imageUrl: banner.imageUrl,
-                    height: cardHeight,
-                    colors: _palettes[index % _palettes.length],
-                    onTap: () => banner.isTappable && onOpenBanner != null
-                        ? onOpenBanner!(banner)
-                        : onTap(),
-                  ),
-                ],
-              ]
-            : [
-                _PromoCard(
-                  title: context.strings('promoActiveDiscounts'),
-                  subtitle: context.strings.p('promoUpToDiscount', {
-                    'percent': '$maxDiscount',
-                  }),
-                  slot: VisualSlots.homePromoSecondary,
-                  height: cardHeight,
-                  colors: _palettes[1],
-                  onTap: onTap,
-                ),
-              ],
+        children: [
+          for (final (index, banner) in managed.indexed) ...[
+            if (index > 0) const SizedBox(width: AppDimens.space4),
+            _PromoCard(
+              title:
+                  banner.title ??
+                  context.strings('promoBadge'),
+              subtitle: banner.subtitle ?? '',
+              // الأولى بلا شخصية احتياطية: كانت الصورة 4، وحُذفت
+              // (2026-09-28) — صورة البنر المرفوعة وحدها تُعرض.
+              slot: index == 0 ? null : VisualSlots.homePromoSecondary,
+              imageUrl: banner.imageUrl,
+              height: cardHeight,
+              colors: _palettes[index % _palettes.length],
+              onTap: () => banner.isTappable && onOpenBanner != null
+                  ? onOpenBanner!(banner)
+                  : onTap(),
+            ),
+          ],
+        ],
       ),
     );
   }
