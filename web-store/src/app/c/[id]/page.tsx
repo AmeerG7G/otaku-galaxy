@@ -3,7 +3,7 @@ import { cache } from 'react';
 import Link from '@/components/Link';
 import { notFound } from 'next/navigation';
 import { Breadcrumbs } from '@/components/Breadcrumbs';
-import { CategoryChips, Pagination, ProductListing, SortLinks, parsePage, parseSort } from '@/components/Catalog';
+import { CategoryChips, ProductFeed, parsePage, parseSort } from '@/components/Catalog';
 import { cspNonce, JsonLd } from '@/components/JsonLd';
 import { isUuid, listCategories, listProducts } from '@/lib/catalog';
 import { siteOrigin } from '@/lib/config';
@@ -66,7 +66,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 }
 
 export default async function CategoryPage(props: Props) {
-  const { page, sort, data } = await read(props);
+  const { sort, data } = await read(props);
   if (!data) notFound();
   const { categories, category, subs, activeSub, products } = data;
 
@@ -93,10 +93,15 @@ export default async function CategoryPage(props: Props) {
           ))}
         </nav>
       ) : null}
-      <SortLinks basePath={basePath} active={sort} extra={keep} />
+      {/* No sort row here: sorting lives on «الكل» only. An older `?sort=` link still orders the list. */}
       <section className="section" aria-label="المنتجات">
-        <ProductListing result={products} emptyText="لا توجد منتجات في هذا القسم حالياً." />
-        <Pagination page={page} hasMore={products.hasMore} basePath={basePath} extra={{ ...keep, ...(sort === 'newest' ? {} : { sort }) }} />
+        <ProductFeed
+          result={products}
+          emptyText="لا توجد منتجات في هذا القسم حالياً."
+          source={{ kind: 'products', categoryId: category.id, subcategoryId: activeSub?.id, sort }}
+          basePath={basePath}
+          extra={{ ...keep, ...(sort === 'newest' ? {} : { sort }) }}
+        />
       </section>
     </>
   );
