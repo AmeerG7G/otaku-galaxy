@@ -51,6 +51,16 @@ export const authController = {
     return ok(res, result, 'استلمنا طلبك — ستتواصل معك الإدارة عبر واتساب لإعادة تعيين كلمة المرور', 202);
   }) as RequestHandler,
 
+  /**
+   * خروج هذا الجهاز (STEP 94) — بلا وسيط المصادقة: التوكن المنتهي أو الذي خرج من
+   * قبل يأخذ `200` أيضاً (`revoked: false`)، فالخروج المكرَّر لا يبدو للعميل خطأً.
+   */
+  logout: (async (req, res) => {
+    const header = req.headers.authorization;
+    const token = header?.startsWith('Bearer ') ? header.slice(7) : undefined;
+    return ok(res, await authService.logout(token), 'تم تسجيل الخروج');
+  }) as RequestHandler,
+
   renewSession: (async (req, res) => {
     const result = await authService.renewSession(req.auth!);
     return ok(res, result);

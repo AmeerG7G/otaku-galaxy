@@ -9,7 +9,7 @@ import { adminPushRepo } from '../repositories/adminPushRepo.js';
 import { userRepo } from '../repositories/userRepo.js';
 import type { AuthUser } from '../types/index.js';
 import { Errors } from '../utils/errors.js';
-import { signToken } from './authService.js';
+import { sessionService } from './sessionService.js';
 
 /**
  * إدارة المسؤولين — المسؤول الأعلى ومسؤولوه الفرعيون.
@@ -167,7 +167,15 @@ export const adminAccountsService = {
         const updated = await userRepo.findById(tx, auth.id);
         return {
           profile: profileOf(auth, updated!),
-          token: passwordChanges ? signToken(updated!) : null,
+          // توكن هذا المتصفّح لجلسته نفسها (STEP 94) — كما في `authService.changePassword`.
+          token: passwordChanges
+            ? (
+                await sessionService.continue(tx, updated!, {
+                  sessionId: auth.sessionId,
+                  legacyTokenSha256: auth.legacyTokenSha256,
+                })
+              ).token
+            : null,
         };
       }),
     );

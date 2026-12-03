@@ -320,9 +320,21 @@ export const userRepo = {
     return groups;
   },
 
+  /**
+   * حالة الحساب للمصادقة — ومعها، في الاستعلام نفسه، حالة جلسة التوكن (هجرة ١٠٤).
+   *
+   * `sessionLive`:
+   *   • توكنٌ له `sid` ([session.sessionId]): حيٌّ إن وُجد صفّه لهذا الحساب ولم يُبطَل.
+   *     [CRITICAL] صفٌّ غائب = مُبطل (fail closed): لا يُحذف صفٌّ قبل انتهاء توكنه،
+   *     فغيابه لا يعني إلا قاعدةً مستعادة أو خللاً — لا جلسةً تستحق القبول.
+   *   • توكنٌ قديم بلا `sid` ([session.legacyTokenSha256]): حيٌّ ما لم يُبطِله خروجٌ
+   *     سابق بتجزئته — لا صفّ = صدر قبل الجلسات، فيُقبل كما كان.
+   *   • بلا [session]: `null` (لم يُسأل عنه).
+   */
   async findAuthState(
     db: pg.Pool | pg.PoolClient,
     id: string,
+    session?: { sessionId?: string; legacyTokenSha256?: Buffer },
   ): Promise<{
     id: string;
     role: Role;
@@ -332,7 +344,26 @@ export const userRepo = {
     locale: AppLocale;
     isSuperAdmin: boolean;
     permissions: AdminSection[];
+    sessionLive: boolean | null;
   } | null> {
+    const columns = `u.id, u.role, u.phone, u.is_active, u.token_version, u.preferred_language,
+              u.is_super_admin, u.admin_permissions`;
+    let sql = `SELECT ${columns}, NULL::timestamptz AS revoked_at, FALSE AS session_found
+         FROM users u WHERE u.id = $1`;
+    const values: unknown[] = [id];
+    if (session?.sessionId) {
+      sql = `SELECT ${columns}, s.revoked_at, (s.id IS NOT NULL) AS session_found
+         FROM users u
+         LEFT JOIN auth_sessions s ON s.id = $2 AND s.user_id = u.id
+        WHERE u.id = $1`;
+      values.push(session.sessionId);
+    } else if (session?.legacyTokenSha256) {
+      sql = `SELECT ${columns}, s.revoked_at, (s.id IS NOT NULL) AS session_found
+         FROM users u
+         LEFT JOIN auth_sessions s ON s.legacy_token_sha256 = $2 AND s.user_id = u.id
+        WHERE u.id = $1`;
+      values.push(session.legacyTokenSha256);
+    }
     const { rows } = await db.query<{
       id: string;
       role: Role | 'deleted';
@@ -342,12 +373,9 @@ export const userRepo = {
       preferred_language: string;
       is_super_admin: boolean;
       admin_permissions: string[];
-    }>(
-      `SELECT id, role, phone, is_active, token_version, preferred_language,
-              is_super_admin, admin_permissions
-         FROM users WHERE id = $1`,
-      [id],
-    );
+      revoked_at: Date | null;
+      session_found: boolean;
+    }>(sql, values);
     const row = rows[0];
     // [STEP 78] الحساب المحذوف كالغائب: توكنه يُرفض بـ`UNAUTHORIZED` (رمزٌ
     // يُنهي الجلسة في التطبيق والموقع) لا بـ«موقوف».
@@ -364,6 +392,11 @@ export const userRepo = {
       locale: isAppLocale(row.preferred_language) ? row.preferred_language : DEFAULT_LOCALE,
       isSuperAdmin: isAdmin && row.is_super_admin,
       permissions: isAdmin && !row.is_super_admin ? normalizePermissions(row.admin_permissions) : [],
+      sessionLive: session?.sessionId
+        ? row.session_found && row.revoked_at === null
+        : session?.legacyTokenSha256
+          ? row.revoked_at === null
+          : null,
     };
   },
 

@@ -1,4 +1,5 @@
-import { db } from '../database/pool.js';
+import { db, withTransaction } from '../database/pool.js';
+import { authSessionRepo } from '../repositories/authSessionRepo.js';
 import {
   deviceTokenRepo,
   type DevicePlatform,
@@ -18,16 +19,25 @@ export const pushService = {
   async registerDevice(
     userId: string,
     input: { token: string; platform: DevicePlatform },
+    sessionId: string | null = null,
   ) {
     // [SECURITY] رمزُ جهاز مسؤولٍ فعّال لا يُسجَّل جهازَ زبون: لا يُنقل منه
     // ولا يُضاعَف، فلا يصل إشعارُ زبونٍ متصفّحَ اللوحة ولا يُطفأ جهاز المسؤول.
     if (await adminPushRepo.isActiveAdminToken(db, input.token)) {
       throw Errors.conflict('هذا الجهاز مسجَّل للوحة التحكم', 'DEVICE_TOKEN_TAKEN');
     }
-    const result = await deviceTokenRepo.register(db, {
-      userId,
-      token: input.token,
-      platform: input.platform,
+    // [STEP 94] الجهاز يُربط بجلسة من سجّله، تحت قفل صفّها: خروجٌ سبق التسجيل يُرى
+    // فيُرفض (`SESSION_REVOKED`)، وخروجٌ تأخّر ينتظره فيعطّل الجهاز الجديد معه.
+    const result = await withTransaction(async (tx) => {
+      if (sessionId && !(await authSessionRepo.lockLive(tx, { id: sessionId, userId }))) {
+        throw Errors.unauthorized('انتهت صلاحية الجلسة — سجّل الدخول من جديد', 'SESSION_REVOKED');
+      }
+      return deviceTokenRepo.register(tx, {
+        userId,
+        token: input.token,
+        platform: input.platform,
+        sessionId,
+      });
     });
     return { registered: true, created: result.created };
   },

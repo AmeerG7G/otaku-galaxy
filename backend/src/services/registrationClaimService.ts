@@ -4,7 +4,8 @@ import { db, withTransaction } from '../database/pool.js';
 import { accountRequestRepo } from '../repositories/accountRequestRepo.js';
 import { toPublicUser, type UserRow } from '../repositories/userRepo.js';
 import { AppError, Errors } from '../utils/errors.js';
-import { signToken, type AuthResult } from './authService.js';
+import type { AuthResult } from './authService.js';
+import { sessionService } from './sessionService.js';
 
 /**
  * الدخول التلقائي بعد موافقة الإدارة — «تذكرة التسجيل».
@@ -173,7 +174,9 @@ export const registrationClaimService = {
         'UPDATE registration_claims SET consumed_at = now() WHERE user_id = $1 AND consumed_at IS NULL',
         [user.id],
       );
-      return { status: 'approved', token: signToken(user), user: toPublicUser(user) };
+      // جلسةٌ جديدة في المعاملة نفسها (STEP 94) — كالدخول بكلمة المرور.
+      const { token } = await sessionService.start(tx, user);
+      return { status: 'approved', token, user: toPublicUser(user) };
     });
   },
 };

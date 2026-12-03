@@ -85,6 +85,13 @@ export interface AuthUser {
    * جهازٌ لجلسةٍ أُبطلت بين المصادقة والمعاملة.
    */
   sessionTokenVersion?: number;
+  /**
+   * `sid` التوكن — صفّ جلسته في `auth_sessions` (STEP 94). `null` لتوكنٍ قديم صدر
+   * قبل الجلسات: يُعرَف عندها بتجزئته ([legacyTokenSha256]).
+   */
+  sessionId?: string | null;
+  /** تجزئة التوكن القديم (بلا `sid`) — ليُبطله الخروج أو يتبنّاه التجديد. */
+  legacyTokenSha256?: Buffer | null;
 }
 
 /** بيانات المستخدم المكشوفة في الردود (بلا password_hash). */
