@@ -427,6 +427,23 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                 ],
               ),
 
+              // حملة خصم (102) بموعد انتهاء: متى ينتهي هذا السعر — بتوقيت المتجر.
+              // الموعد من الخادم؛ حملةٌ بلا انتهاء لا تَعِد بموعد.
+              if (product.hasCampaign && product.campaignEndsAt != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  context.strings.p('offerEndsOn', {
+                    'date': formatStoreIsoDateTime(product.campaignEndsAt!),
+                  }),
+                  key: const Key('product_offer_ends'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: 12,
+                    fontWeight: AppDimens.weightBold,
+                    color: theme.colorScheme.error,
+                  ),
+                ),
+              ],
+
               // [STEP 70] عرض القطعتين (085): المبلغ نفسه الذي تحسبه العربة على
               // الخادم لقطعتين من هذا المنتج — عرضٌ فقط، والحساب على الخادم.
               if (product.pairPrice != null) ...[

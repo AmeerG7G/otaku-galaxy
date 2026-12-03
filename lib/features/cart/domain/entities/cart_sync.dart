@@ -63,6 +63,8 @@ class CartSyncNotice {
     this.priceChanged = false,
     this.quantityReduced = false,
     this.itemRemoved = false,
+    this.offerEnded = false,
+    this.offerStarted = false,
   });
 
   /// [before] ما كان معروضاً قبل المزامنة؛ [after] ما أعاده الخادم.
@@ -74,10 +76,27 @@ class CartSyncNotice {
       for (final item in before)
         if (item.lineId != null) item.lineId!: item,
     };
+    // حملة الخصم (102): سطرٌ كان مخفَّضاً بحملةٍ ولم يعد = انتهى العرض (أو
+    // أُوقف)؛ سطرٌ صار مخفَّضاً = بدأ عرض. تغيّرٌ آخر في السعر يبقى «تحدّث السعر».
+    bool offerGone(CartItem before, CartItem now) =>
+        before.product.hasCampaign && !now.product.hasCampaign;
+    bool offerCame(CartItem before, CartItem now) =>
+        !before.product.hasCampaign && now.product.hasCampaign;
     return CartSyncNotice(
+      offerEnded: after.items.any((item) {
+        final previous = shown[item.lineId];
+        return previous != null && offerGone(previous, item);
+      }),
+      offerStarted: after.items.any((item) {
+        final previous = shown[item.lineId];
+        return previous != null && offerCame(previous, item);
+      }),
       priceChanged: after.items.any((item) {
         final previous = shown[item.lineId];
-        return previous != null && previous.product.price != item.product.price;
+        return previous != null &&
+            previous.product.price != item.product.price &&
+            !offerGone(previous, item) &&
+            !offerCame(previous, item);
       }),
       quantityReduced: after.adjustments.any(
         (a) => a.reason == CartAdjustmentReason.reduced,
@@ -92,12 +111,22 @@ class CartSyncNotice {
   final bool quantityReduced;
   final bool itemRemoved;
 
-  bool get hasChanges => priceChanged || quantityReduced || itemRemoved;
+  /// انتهى (أو أُوقف) عرضٌ كان يخفّض سطراً — عاد السطر إلى سعره الحالي.
+  final bool offerEnded;
 
-  /// مفاتيح `AppStrings` للرسالة، بترتيبٍ ثابت: الإزالة، ثم الكمية، ثم السعر.
+  /// بدأ عرضٌ على سطرٍ في السلة — السعر الجديد أقلّ.
+  final bool offerStarted;
+
+  bool get hasChanges =>
+      priceChanged || quantityReduced || itemRemoved || offerEnded || offerStarted;
+
+  /// مفاتيح `AppStrings` للرسالة، بترتيبٍ ثابت: الإزالة، ثم الكمية، ثم العرض
+  /// (انتهى ثم بدأ)، ثم السعر.
   List<String> get messageKeys => [
     if (itemRemoved) 'cartSyncItemRemoved',
     if (quantityReduced) 'cartSyncQuantityReduced',
+    if (offerEnded) 'cartSyncOfferEnded',
+    if (offerStarted) 'cartSyncOfferStarted',
     if (priceChanged) 'cartSyncPriceChanged',
   ];
 }

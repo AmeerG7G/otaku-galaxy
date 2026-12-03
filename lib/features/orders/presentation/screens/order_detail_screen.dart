@@ -625,13 +625,30 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> with LocaleRefetc
                         ],
                       ),
                     ),
-                    // السعر
-                    Text(
-                      formatPrice(item.lineTotal),
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: AppDimens.weightBold,
-                        color: Theme.of(context).colorScheme.primary,
-                      ),
+                    // السعر — ولبندٍ بحملة خصم (102) سعره قبلها مشطوباً:
+                    // لقطة الطلب، لا حال الحملة اليوم.
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          formatPrice(item.lineTotal),
+                          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            fontWeight: AppDimens.weightBold,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                        ),
+                        if (item.product.hasCampaign &&
+                            item.product.previousPrice != null)
+                          Text(
+                            formatPrice(item.product.previousPrice! * item.quantity),
+                            key: const Key('order_line_original_price'),
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              decoration: TextDecoration.lineThrough,
+                              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
                     ),
                   ],
                 ),

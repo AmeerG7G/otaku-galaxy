@@ -36,6 +36,14 @@ export interface OrderItemSnapshot {
    * أقدم. `lineTotal` هو ما دفعه الزبون — قد يقلّ عن `price × quantity` بالعرض.
    */
   pairPrice: number | null;
+  /**
+   * لقطة حملة الخصم ساعة الطلب (102) — `null` كلها لبندٍ بلا حملة أو طلبٍ أقدم.
+   * `price` بعد الخصم، والسعر قبله = `price + campaignDiscount` (= `list_price`
+   * بقيد القاعدة). انتهاء الحملة أو تعديلها لاحقاً لا يمسّ هذا الطلب.
+   */
+  campaignId?: string | null;
+  campaignName?: string | null;
+  campaignDiscount?: number | null;
   quantity: number;
   lineTotal: number;
 }
@@ -152,6 +160,13 @@ const ORDER_WITH_CUSTOMER = `
               'optionValue', oi.option_value,
               'price', oi.price,
               'pairPrice', oi.pair_price,
+              -- خصم الحملة للقطعة ساعة الطلب (102) والسعر قبله؛ NULL بلا حملة.
+              'campaignDiscount', oi.campaign_discount,
+              -- معرّف الحملة واسمها للوحة وحدها — mapOrder يحذفهما للزبون.
+              'campaignId', oi.campaign_id,
+              'campaignName', oi.campaign_name,
+              'originalPrice', CASE WHEN oi.campaign_discount IS NULL THEN NULL
+                                    ELSE oi.price + oi.campaign_discount END,
               'quantity', oi.quantity,
               'lineTotal', oi.line_total
             ) ORDER BY oi.id)
@@ -228,7 +243,10 @@ function mapOrder(row: Record<string, unknown>): OrderWithItems {
     total: Number(row.total),
     customer: (row.customer as OrderWithItems['customer']) ?? null,
     createdAt: new Date(row.created_at as string),
-    items: (row.items as OrderItemSnapshot[]) ?? [],
+    // اسم الحملة ومعرّفها (102) لوثائق الإدارة — لا يُعرضان للزبون.
+    items: ((row.items as OrderItemSnapshot[]) ?? []).map(
+      ({ campaignId: _campaignId, campaignName: _campaignName, ...item }) => item,
+    ),
     zoneName: (row.zone_name as string | null) ?? null,
     deliveryNote: (row.delivery_note as string | null) ?? null,
     rejectionReason: (row.rejection_reason as string | null) ?? null,
@@ -265,8 +283,10 @@ function mapAdminOrder(
   return {
     ...order,
     deliveryDiscountExcess: Number(row.delivery_discount_excess ?? 0),
-    items: order.items.map((item) => ({
+    items: order.items.map((item, index) => ({
       ...item,
+      campaignId: ((row.items as OrderItemSnapshot[] | null)?.[index]?.campaignId) ?? null,
+      campaignName: ((row.items as OrderItemSnapshot[] | null)?.[index]?.campaignName) ?? null,
       currentStock: item.variantId
         ? (stockByVariant.get(item.variantId) ?? null)
         : item.productId
@@ -420,8 +440,8 @@ export const orderRepo = {
            order_id, product_id, product_name, product_name_ckb, image_url, option_value,
            price, quantity, line_total, pair_price,
            variant_id, variant_color_name, variant_color_name_ckb, variant_color_hex,
-           variant_kind
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+           variant_kind, campaign_id, campaign_name, campaign_discount
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
         [
           order.id,
           item.productId,
@@ -438,6 +458,9 @@ export const orderRepo = {
           item.variantColorNameCkb,
           item.variantColorHex,
           item.variantId ? (item.variantKind ?? 'color') : null,
+          item.campaignId ?? null,
+          item.campaignName ?? null,
+          item.campaignDiscount ?? null,
         ],
       );
     }

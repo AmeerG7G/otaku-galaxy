@@ -633,6 +633,20 @@ export const orderService = {
           createdAt: item.createdAt,
         })),
       );
+      // [CRITICAL] لقطة الحملة (102) من قراءة المنتج **نفسها** أعلاه داخل هذه
+      // المعاملة — السعر المقارَن بـ`expectedPrices` والمحفوظ والخصم واحد. الاسم
+      // يُجمَّد هنا: تعديل الحملة أو إنهاؤها لاحقاً لا يمسّ هذا الطلب.
+      const campaignIds = [
+        ...new Set(accepted.flatMap(({ product }) => (product.campaign ? [product.campaign.id] : []))),
+      ];
+      const campaignNames = new Map<string, string>();
+      if (campaignIds.length > 0) {
+        const { rows } = await tx.query<{ id: string; name: string }>(
+          'SELECT id, name FROM discount_campaigns WHERE id = ANY($1::uuid[])',
+          [campaignIds],
+        );
+        for (const row of rows) campaignNames.set(row.id, row.name);
+      }
       const snapshots: OrderItemSnapshot[] = accepted.map(({ item, product, unitPrice, variant }) => ({
         productId: product.id,
         // اللقطة باللغتين تُجمَّد الآن (066): تعديل اسم المنتج لاحقاً لا يغيّر
@@ -650,6 +664,9 @@ export const orderService = {
         optionValue: item.optionValue,
         price: unitPrice,
         pairPrice: product.pairPrice,
+        campaignId: product.campaign?.id ?? null,
+        campaignName: product.campaign ? (campaignNames.get(product.campaign.id) ?? null) : null,
+        campaignDiscount: product.campaign?.amount ?? null,
         quantity: item.quantity,
         lineTotal: lineTotals.get(item.id)!,
       }));
