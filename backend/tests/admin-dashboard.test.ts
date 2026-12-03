@@ -587,12 +587,18 @@ describe('لوحة التحكم — البنرات', () => {
   // قائمة بيضاء مقصودة: كل حقل جديد يُضاف هنا صراحةً، فلا يتسرّب شيء إلى
   // استجابة البنر دون أن يكسر الاختبار. `subtitle` و`placement` أُضيفا مع
   // إدارة بنرات الرئيسية (السطر الثاني، وموضع العرض: بطل أم شريط ترويجي).
-  // والأربعة الصريحة (`titleAr`… `subtitleCkb`) أُضيفت مع نصّ البنر بلغتين (067).
+  // والصريحان (`titleAr`/`subtitleAr`) من 067؛ الكرديان أُزيلا مع تقاعد المحتوى
+  // الكردي (2026-11-23).
+  // و`artPlacement` (موضع صورة البطل وحجمها، `null` = الافتراضي) مع 101.
   const BANNER_KEYS = [
     'id', 'imageUrl', 'title', 'subtitle', 'placement',
-    'titleAr', 'subtitleAr', 'titleCkb', 'subtitleCkb',
+    'titleAr', 'subtitleAr',
     'destinationType', 'destinationValue', 'sortOrder', 'isActive',
+    'artPlacement',
   ].sort();
+  // اللوحة وحدها (100): حال منتج الوجهة — في الإنشاء والتعديل والقائمة سواء،
+  // ولا يخرج في الرئيسية العامة.
+  const ADMIN_BANNER_KEYS = [...BANNER_KEYS, 'destinationProductStatus'].sort();
 
   it('POST و PATCH و GET تعيد الشكل نفسه (camelCase)', async () => {
     const created = await api
@@ -600,14 +606,14 @@ describe('لوحة التحكم — البنرات', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ imageUrl: '/uploads/banner/test/b.png', destinationType: 'none' })
       .expect(201);
-    expect(Object.keys(created.body.data).sort()).toEqual(BANNER_KEYS);
+    expect(Object.keys(created.body.data).sort()).toEqual(ADMIN_BANNER_KEYS);
 
     const patched = await api
       .patch(`/api/admin/banners/${created.body.data.id}`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ titleAr: 'معدَّل' })
       .expect(200);
-    expect(Object.keys(patched.body.data).sort()).toEqual(BANNER_KEYS);
+    expect(Object.keys(patched.body.data).sort()).toEqual(ADMIN_BANNER_KEYS);
 
     const listed = await api
       .get('/api/admin/banners')
@@ -616,7 +622,7 @@ describe('لوحة التحكم — البنرات', () => {
     const row = listed.body.data.items.find(
       (b: { id: string }) => b.id === created.body.data.id,
     );
-    expect(Object.keys(row).sort()).toEqual(BANNER_KEYS);
+    expect(Object.keys(row).sort()).toEqual(ADMIN_BANNER_KEYS);
 
     await api
       .delete(`/api/admin/banners/${created.body.data.id}`)

@@ -10,6 +10,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:otaku_galaxy/core/design_system/design_system.dart';
+import 'package:otaku_galaxy/core/l10n/app_strings.dart';
 import 'package:otaku_galaxy/core/utils/formatters.dart';
 import 'package:otaku_galaxy/features/restock/data/restock_repository.dart';
 import 'package:otaku_galaxy/features/restock/presentation/restock_notify_button.dart';
@@ -60,6 +61,7 @@ Future<_StubRestock> pumpButton(
   WidgetTester tester, {
   RestockWaiting? waiting,
   RestockSubscription? subscribeResult,
+  bool reminder = false,
 }) async {
   final repo = _StubRestock(waiting: waiting, subscribeResult: subscribeResult);
   await GetIt.I.reset();
@@ -73,9 +75,9 @@ Future<_StubRestock> pumpButton(
       value: auth,
       child: MaterialApp(
         theme: AppTheme.light,
-        home: const Directionality(
+        home: Directionality(
           textDirection: TextDirection.rtl,
-          child: Scaffold(body: RestockNotifyButton(productId: _productId)),
+          child: Scaffold(body: RestockNotifyButton(productId: _productId, reminder: reminder)),
         ),
       ),
     ),
@@ -324,6 +326,53 @@ void main() {
       );
       expect(find.text('أعلمني عند توفر المنتج'), findsOneWidget);
       expect(find.textContaining('بانتظار'), findsNothing);
+    });
+  });
+
+  // «ذكرني» (2026-11-20) — الطلب نفسه، نصوصٌ خاصة، والاشتراك يُلغى دائماً.
+  group('وضع «ذكرني»', () {
+    testWidgets('غير مشترك: «ذكرني» قابلٌ للضغط، والضغط يشترك ويعرض «سنذكّرك — إلغاء التذكير»', (tester) async {
+      final repo = await pumpButton(
+        tester,
+        reminder: true,
+        subscribeResult: RestockSubscription(
+          subscribed: true,
+          alreadySubscribed: false,
+          restockAt: DateTime.utc(2099, 3, 1, 21),
+        ),
+      );
+      expect(find.text(AppStrings.arabic('remindMe')), findsOneWidget);
+      await tester.tap(find.text(AppStrings.arabic('remindMe')));
+      await tester.pumpAndSettle();
+      expect(repo.subscribeCalls, 1);
+      expect(find.text(AppStrings.arabic('reminderSet')), findsOneWidget);
+      // لا لوحة «بانتظار توفيره بتاريخ…» للعرض فقط: التذكير قابلٌ للإلغاء.
+      expect(find.text(AppStrings.arabic('reminderActiveCancel')), findsOneWidget);
+    });
+
+    testWidgets('مشترك بموعد: زرّ الإلغاء يعمل ويعيد «ذكرني»', (tester) async {
+      final repo = await pumpButton(
+        tester,
+        reminder: true,
+        waiting: RestockWaiting(productId: _productId, restockAt: DateTime.utc(2099, 3, 1, 21)),
+      );
+      expect(find.text(AppStrings.arabic('reminderActiveCancel')), findsOneWidget);
+      await tester.tap(find.text(AppStrings.arabic('reminderActiveCancel')));
+      await tester.pumpAndSettle();
+      expect(repo.unsubscribeCalls, 1);
+      expect(find.text(AppStrings.arabic('reminderCancelled')), findsOneWidget);
+      expect(find.text(AppStrings.arabic('remindMe')), findsOneWidget);
+    });
+
+    testWidgets('اشتراكٌ مكرّر: «التذكير مفعَّل مسبقاً»', (tester) async {
+      await pumpButton(
+        tester,
+        reminder: true,
+        subscribeResult: const RestockSubscription(subscribed: true, alreadySubscribed: true),
+      );
+      await tester.tap(find.text(AppStrings.arabic('remindMe')));
+      await tester.pumpAndSettle();
+      expect(find.text(AppStrings.arabic('reminderAlreadySet')), findsOneWidget);
     });
   });
 }

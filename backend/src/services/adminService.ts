@@ -4,6 +4,7 @@ import {
   categoryRepo,
   productRepo,
   subcategoryRepo,
+  withBasePricing,
   type ProductVariant,
 } from '../repositories/catalogRepo.js';
 import { notificationRepo } from '../repositories/notificationsRepo.js';
@@ -19,7 +20,9 @@ import { config } from '../config/index.js';
 import type { NotificationType, OrderStatus } from '../types/index.js';
 import type { Gender } from '../types/index.js';
 import { isValidDayForMonth } from './birthdayService.js';
-import { Errors } from '../utils/errors.js';
+import { AppError, Errors } from '../utils/errors.js';
+import { SALE_BLOCKER_TEXTS } from '../domain/adminEventTexts.js';
+import { processProductSchedules } from '../jobs/productScheduleJob.js';
 import type { ProductNames } from '../utils/locale.js';
 import { orderService } from './orderService.js';
 import { restockService } from './restockService.js';
@@ -145,110 +148,80 @@ async function assertSubcategoryBelongs(
   }
 }
 
-/** خيارٌ كما يصل من المدقّق: الكردية غائبة = لم يُرسلها العميل (`validators/admin.ts`). */
+/** خيارٌ كما يصل من المدقّق — عربيٌّ وحده (`validators/admin.ts`). */
 interface ProductOptionInput {
   name: string;
   values: string[];
-  nameCkb?: string | null;
-  valuesCkb?: string[];
-}
-
-interface StoredProductOption {
-  name: string;
-  nameCkb: string | null;
-  values: string[];
-  valuesCkb: string[];
-}
-
-/**
- * الترجمة الكردية التي تُكتب مع كل خيار عند استبدال خيارات المنتج.
- *
- * [CRITICAL] الحفظ يحذف الخيارات ويُدرجها من جديد، فكان كل حفظٍ من اللوحة
- * يكتب `name`/`values` وحدهما فيمحو `name_ckb`/`values_ckb` بصمت — والزبون
- * الكردي يعود إلى الخيارات بالعربية بعد تعديل سعرٍ أو صورة.
- *
- * الحقل المُرسَل يُكتب كما هو (`null`/`[]` = إفراغٌ مقصود). الغائب — عميلٌ
- * أقدم من الحقلين — يُؤخذ من الخيار المحفوظ بالاسم العربي نفسه، وتُنقل كل
- * قيمة كردية مع قيمتها العربية فتبقى إعادة الترتيب والحذف صحيحتين. قيمةٌ
- * جديدة في خيارٍ مترجَم لا ترجمة لها: رفضٌ برسالة لا خيارٌ نصفه كردي ولا
- * إسقاطٌ صامت لترجمة الخيار كله.
- */
-function resolveOptionTranslations(
-  previous: readonly StoredProductOption[],
-  next: readonly ProductOptionInput[],
-): StoredProductOption[] {
-  const matched = new Set<number>();
-  const resolved = next.map((option) => {
-    // خياران بالاسم العربي نفسه: الأولى به من تحوي قيمُه القيمَ المرسلة.
-    const candidates = previous.flatMap((old, i) => (!matched.has(i) && old.name === option.name ? [i] : []));
-    const index = candidates.find((i) => option.values.every((value) => previous[i]!.values.includes(value)))
-      ?? candidates[0]
-      ?? -1;
-    if (index >= 0) matched.add(index);
-    const old = index >= 0 ? previous[index]! : null;
-
-    const nameCkb = option.nameCkb !== undefined ? option.nameCkb : (old?.nameCkb ?? null);
-    let valuesCkb: string[];
-    if (option.valuesCkb !== undefined) {
-      valuesCkb = option.valuesCkb;
-    } else if (!old || old.valuesCkb.length === 0) {
-      valuesCkb = [];
-    } else {
-      valuesCkb = option.values.map((value) => {
-        const at = old.values.indexOf(value);
-        if (at < 0) {
-          throw Errors.badRequest(
-            `القيمة «${value}» في خيار «${option.name}» بلا ترجمة كردية — أعد تحميل الصفحة وأدخل ترجمتها`,
-            'OPTION_TRANSLATION_MISSING',
-          );
-        }
-        return old.valuesCkb[at]!;
-      });
-    }
-    return { name: option.name, nameCkb, values: option.values, valuesCkb, matched: old !== null, omitted: option.nameCkb === undefined || option.valuesCkb === undefined };
-  });
-  // خيارٌ بلا مطابقٍ بالاسم وكرديّته غائبة، وخيارٌ مترجَم محفوظ لم يطابقه
-  // أحد: الأرجح إعادة تسمية من عميلٍ لا يعرف الترجمة — حفظُه يُسقطها بصمت.
-  // الحذف الصريح (لا خيار جديد غائب الكردية) يبقى مقبولاً.
-  const orphanTranslated = previous.find(
-    (old, i) => !matched.has(i) && (old.nameCkb !== null || old.valuesCkb.length > 0),
-  );
-  const unmatchedOmitted = resolved.find((option) => !option.matched && option.omitted);
-  if (orphanTranslated && unmatchedOmitted) {
-    throw Errors.badRequest(
-      `الخيار «${unmatchedOmitted.name}» بلا ترجمة كردية والخيار المترجَم «${orphanTranslated.name}» حُذف — أعد تحميل الصفحة وأدخل ترجمته`,
-      'OPTION_TRANSLATION_MISSING',
-    );
-  }
-  return resolved.map(({ matched: _matched, omitted: _omitted, ...option }) => option);
 }
 
 async function insertProductOptions(
   tx: pg.PoolClient,
   productId: string,
-  options: readonly StoredProductOption[],
+  options: readonly ProductOptionInput[],
 ) {
   for (const option of options) {
     await tx.query(
       // `clock_timestamp()` لا `now()`: كل الخيارات تُدرج في معاملةٍ واحدة،
       // و`now()` يعطيها اللحظة نفسها فيضيع ترتيب إدخال المسؤول.
-      `INSERT INTO product_options (product_id, name, name_ckb, values, values_ckb, created_at)
-       VALUES ($1, $2, $3, $4, $5, clock_timestamp())`,
-      [productId, option.name, option.nameCkb, option.values, option.valuesCkb],
+      `INSERT INTO product_options (product_id, name, values, created_at)
+       VALUES ($1, $2, $3, clock_timestamp())`,
+      [productId, option.name, option.values],
     );
   }
 }
 
-/** لونٌ كما تكتبه اللوحة (087) — `validators/admin.ts` `variantInput`. */
+/**
+ * يستبدل خيارات المنتج — مع إبقاء ترجمتها الكردية **الخاملة** كما هي.
+ *
+ * [CRITICAL] المحتوى الكردي متقاعد (2026-11-23): لا يُعرض ولا يُكتب، لكن
+ * بياناته تبقى في القاعدة بلا مساس فيُعاد التقاعد دون نسخةٍ احتياطية. الحفظ
+ * يحذف الخيارات ويُدرجها، فالنقل يقع **داخل القاعدة** في الجملة نفسها: خيارٌ
+ * بالاسم والقيم نفسها حرفياً يأخذ `name_ckb`/`values_ckb` المحذوفين. خيارٌ
+ * تغيّرت قيمه لا تُنقل له ترجمةٌ لم تعد تطابقه (ولا تُختلق).
+ */
+async function replaceProductOptions(
+  tx: pg.PoolClient,
+  productId: string,
+  options: readonly ProductOptionInput[],
+) {
+  await tx.query(
+    `CREATE TEMP TABLE IF NOT EXISTS og_dormant_option_ckb
+       (name TEXT, values TEXT[], name_ckb TEXT, values_ckb TEXT[]) ON COMMIT DROP`,
+  );
+  await tx.query('TRUNCATE og_dormant_option_ckb');
+  await tx.query(
+    `WITH removed AS (
+       DELETE FROM product_options WHERE product_id = $1
+       RETURNING name, values, name_ckb, values_ckb
+     )
+     INSERT INTO og_dormant_option_ckb SELECT * FROM removed
+      WHERE name_ckb IS NOT NULL OR cardinality(values_ckb) > 0`,
+    [productId],
+  );
+  await insertProductOptions(tx, productId, options);
+  await tx.query(
+    `UPDATE product_options po
+        SET name_ckb = d.name_ckb, values_ckb = d.values_ckb
+       FROM (SELECT DISTINCT ON (name, values) * FROM og_dormant_option_ckb) d
+      WHERE po.product_id = $1 AND po.name = d.name AND po.values = d.values`,
+    [productId],
+  );
+}
+
+/** لونٌ/تصميمٌ كما تكتبه اللوحة (087) — `validators/admin.ts` `variantInput`. */
 interface ProductVariantInput {
   id?: string;
   colorName: string;
-  colorNameCkb?: string | null;
   colorHex?: string | null;
   imageUrl: string;
   stock: number;
   expectedStock?: number;
   isActive?: boolean;
+  /**
+   * سعرٌ خاص (096): رقمٌ = سعر هذا التصميم، `null` = يرث سعر المنتج، والغائب
+   * = لا يُمسّ (للقائم؛ والجديد يرث).
+   */
+  price?: number | null;
 }
 
 /** حالات الطلب التي لم تُحسم بعد — طلبٌ فيها قد يُقبل أو يُرفض فيمسّ المخزون. */
@@ -328,42 +301,63 @@ async function writeProductVariants(
   for (const [index, variant] of variants.entries()) {
     const values = [
       variant.colorName,
-      variant.colorNameCkb ?? null,
       variant.colorHex ?? null,
       variant.imageUrl,
       variant.stock,
       variant.isActive ?? true,
       index,
+      variant.price ?? null,
     ];
     if (variant.id) {
-      // [CRITICAL] اللون الغائب في الطلب (`colorNameCkb`/`colorHex`) يبقى كما
-      // حُفظ؛ `null` الصريح يمسحه — قاعدة الحقل الغائب في هذه الصفحة.
+      // [CRITICAL] الحقل الغائب في الطلب (`colorHex`/`isActive`/`price`) يبقى
+      // كما حُفظ؛ `null` الصريح يمسحه — قاعدة الحقل الغائب في هذه الصفحة.
+      // `color_name_ckb` (متقاعد) لا يُمسّ.
       await tx.query(
         `UPDATE product_variants
             SET color_name = $2,
-                color_name_ckb = CASE WHEN $9::boolean THEN $3 ELSE color_name_ckb END,
-                color_hex = CASE WHEN $10::boolean THEN $4 ELSE color_hex END,
-                image_url = $5, stock = $6,
-                is_active = CASE WHEN $11::boolean THEN $7 ELSE is_active END,
-                sort_order = $8
+                color_hex = CASE WHEN $9::boolean THEN $3 ELSE color_hex END,
+                image_url = $4, stock = $5,
+                is_active = CASE WHEN $10::boolean THEN $6 ELSE is_active END,
+                sort_order = $7,
+                price = CASE WHEN $11::boolean THEN $8::numeric ELSE price END
           WHERE id = $1 AND product_id = $12`,
         [
           variant.id,
           ...values,
-          variant.colorNameCkb !== undefined,
           variant.colorHex !== undefined,
           variant.isActive !== undefined,
+          variant.price !== undefined,
           productId,
         ],
       );
     } else {
       await tx.query(
         `INSERT INTO product_variants
-           (product_id, color_name, color_name_ckb, color_hex, image_url, stock, is_active, sort_order)
+           (product_id, color_name, color_hex, image_url, stock, is_active, sort_order, price)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
         [productId, ...values],
       );
     }
+  }
+}
+
+/**
+ * [CRITICAL] سعرٌ خاص لتصميمٍ في منتجٍ بلا سعرٍ معلن (084) لا معنى له: المنتج
+ * «قريباً» كله. يُرفض بدل أن يُحفظ سعرٌ لا يُعرض — بعد كتابة التصاميم وقبل
+ * الالتزام، فالمعاملة كلها تتراجع.
+ */
+async function assertVariantPricesHaveBase(tx: pg.PoolClient, productId: string) {
+  const { rows } = await tx.query(
+    `SELECT 1 FROM products p
+      WHERE p.id = $1 AND p.price IS NULL
+        AND EXISTS (SELECT 1 FROM product_variants v WHERE v.product_id = p.id AND v.price IS NOT NULL)`,
+    [productId],
+  );
+  if (rows.length > 0) {
+    throw Errors.badRequest(
+      'حدّد سعر المنتج أولاً — السعر الخاص للتصميم لا يُحفظ لمنتجٍ بلا سعر',
+      'VARIANT_PRICE_WITHOUT_BASE',
+    );
   }
 }
 
@@ -395,11 +389,9 @@ async function applySortOrder(tx: pg.PoolClient, table: 'categories' | 'subcateg
 export const adminService = {
   // ===== المنتجات =====
   async createProduct(input: {
-    /** المحتوى بلغتين (066) — العربية إلزامية، والكردية اختيارية (2026-10-26). */
+    /** المحتوى عربيٌّ وحده (2026-11-23). */
     nameAr: string;
     descriptionAr: string;
-    nameCkb?: string | null;
-    descriptionCkb?: string | null;
     /** `null` = «السعر يُعلن قريباً» (084). */
     price: number | null;
     /** سعر قطعتين (085)؛ الغائب/`null` = لا عرض. */
@@ -420,6 +412,10 @@ export const adminService = {
     deliveryPromoAmount?: number;
     franchiseIds?: string[];
     restockAt?: string | null;
+    /** الجدولة (100): `false` = مسودّة مخفية؛ المواعيد بإزاحتها، الغائب = فوراً. */
+    isActive?: boolean;
+    publishAt?: string | null;
+    availableForSaleAt?: string | null;
   }) {
     const variants = input.variants ?? [];
     // [CRITICAL] منتجٌ بألوان مخزونه مجموع ألوانه (زناد 087): مخزونٌ للمنتج معها
@@ -433,10 +429,10 @@ export const adminService = {
         `INSERT INTO products (
            name, description, price, category_id, subcategory_id, stock,
            is_offer, is_selected, previous_price, has_delivery_promo,
-           delivery_promo_amount, restock_at, name_ckb, description_ckb, pair_price,
-           variant_kind
+           delivery_promo_amount, restock_at, pair_price,
+           variant_kind, is_active, publish_at, available_for_sale_at
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
          RETURNING *`,
         [
           // `name`/`description` هما العمودان العربيان (046، موثَّقان في 066).
@@ -454,10 +450,11 @@ export const adminService = {
           // كان الترويج مطفأً بدل تمرير قيمة متناقضة.
           input.hasDeliveryPromo ? (input.deliveryPromoAmount ?? 0) : 0,
           input.restockAt ?? null,
-          input.nameCkb ?? null,
-          input.descriptionCkb ?? null,
           input.pairPrice ?? null,
           input.variantKind ?? 'color',
+          input.isActive ?? true,
+          input.publishAt ?? null,
+          input.availableForSaleAt ?? null,
         ],
       );
       const product = rows[0]!;
@@ -470,24 +467,26 @@ export const adminService = {
           [product.id, url, index],
         );
       }
-      // منتجٌ جديد لا ترجمة محفوظة له: الغائب = لا ترجمة.
-      await insertProductOptions(tx, product.id, resolveOptionTranslations([], input.options));
-      if (variants.length > 0) await writeProductVariants(tx, product.id, [], variants);
-      return (await productRepo.findById(tx, product.id))!;
+      await insertProductOptions(tx, product.id, input.options);
+      if (variants.length > 0) {
+        await writeProductVariants(tx, product.id, [], variants);
+        await assertVariantPricesHaveBase(tx, product.id);
+      }
+      // موعدٌ في الماضي يُسجَّل انتقاله الآن لا في الدورة التالية (100).
+      await processProductSchedules(tx, { productId: product.id });
+      return withBasePricing((await productRepo.findById(tx, product.id))!);
     });
   },
 
   /**
-   * منتجٌ واحد لصفحة التعديل — الموقوف أيضاً، وخياراته بلغتيها كما حُفظت.
-   *
-   * [CRITICAL] كانت الصفحة تقرأ المسار العام بـ`Accept-Language: ar`: خياراتٌ
-   * محسومة إلى العربية بلا `nameCkb`/`valuesCkb`، فلا يرى المسؤول الترجمة ولا
-   * يُعيدها مع الحفظ — والمنتج الموقوف 404 هناك فتُفتح صفحته بلا خيارات.
+   * منتجٌ واحد لصفحة التعديل — الموقوف أيضاً، مع خياراته. المسار العام يعيد
+   * الموقوف 404 فكانت صفحته تُفتح بلا خيارات.
    */
   async getProductForEdit(id: string) {
     const product = await productRepo.findDetailById(db, id, { includeInactive: true });
     if (!product) throw Errors.notFound('المنتج غير موجود');
-    return product;
+    // اللوحة تحرّر السعر الأساسي لا سعر الزبون بعد الحملة (102).
+    return withBasePricing(product);
   },
 
   /**
@@ -505,35 +504,29 @@ export const adminService = {
     subcategoryId?: string;
     offer?: boolean;
     selected?: boolean;
-    missingKurdish?: boolean;
   }) {
     // `includeInactive` هو الفارق عن القائمة العامة: المسؤول يدير المنتجات
     // المعطّلة أيضاً — بما فيها المرفوعة كعروض — لا النشطة وحدها.
-    const { offer, selected, q, missingKurdish, ...rest } = options;
-    return productRepo.list(db, {
+    const { offer, selected, q, ...rest } = options;
+    const page = await productRepo.list(db, {
       ...rest,
       ...(q !== undefined ? { query: q } : {}),
       ...(offer !== undefined ? { isOffer: offer } : {}),
       ...(selected !== undefined ? { isSelected: selected } : {}),
-      ...(missingKurdish === true ? { missingKurdish: true } : {}),
       includeInactive: true,
       // «السعر يُعلن قريباً» (084): المسؤول يرى ما أعلنه ليسعّره لاحقاً.
       includeUnpriced: true,
     });
+    // السعر الأساسي في اللوحة؛ `campaign` يبيّن السعر الفعلي (102).
+    return { ...page, items: page.items.map((product) => withBasePricing(product)) };
   },
 
   async updateProduct(
     id: string,
     input: {
-      /**
-       * كل حقلٍ لغويٍّ مستقل (066): الغائب لا يُمسّ. تعديل العربية يكتب
-       * عمودَي العربية وحدهما، والكردية عمودَيها وحدهما — لا نسخ بين لغتين.
-       */
+      /** المحتوى عربيٌّ وحده (2026-11-23): الغائب لا يُمسّ. */
       nameAr?: string;
       descriptionAr?: string;
-      /** `null` يمسح الترجمة الكردية (اختيارية منذ 2026-10-26). */
-      nameCkb?: string | null;
-      descriptionCkb?: string | null;
       price?: number | null;
       /** `null` يزيل عرض القطعتين (085)؛ الغائب لا يُمسّ. */
       pairPrice?: number | null;
@@ -556,6 +549,9 @@ export const adminService = {
       franchiseIds?: string[];
       /** موعد التوفر القادم — معلومة إرشادية، لا يغيّر المخزون. */
       restockAt?: string | null;
+      /** الجدولة (100): كلٌّ مستقلّ؛ `null` يمسح (فوراً)، والغائب لا يُمسّ. */
+      publishAt?: string | null;
+      availableForSaleAt?: string | null;
     },
   ) {
     return withTransaction(async (tx) => {
@@ -567,8 +563,10 @@ export const adminService = {
       // أو لا يُرسل إطلاقاً بحسب ترتيب الكتابة. القفل يُسلسلهما.
       await tx.query('SELECT id FROM products WHERE id = $1 FOR UPDATE', [id]);
 
-      const existing = await productRepo.findById(tx, id);
-      if (!existing) throw Errors.notFound('المنتج غير موجود');
+      const found = await productRepo.findById(tx, id);
+      if (!found) throw Errors.notFound('المنتج غير موجود');
+      // السعر الأساسي: لا خصم حملة (102) في مقارنة السعر القديم بالجديد.
+      const existing = withBasePricing(found);
       const previousStock = Number(existing.stock);
       const previousRestockAt = existing.restockAt;
 
@@ -620,8 +618,6 @@ export const adminService = {
       const fields = [
         'name',
         'description',
-        'name_ckb',
-        'description_ckb',
         'price',
         'pair_price',
         'variant_kind',
@@ -635,12 +631,12 @@ export const adminService = {
         'has_delivery_promo',
         'delivery_promo_amount',
         'restock_at',
+        'publish_at',
+        'available_for_sale_at',
       ] as const;
       const map: Record<string, unknown> = {
         name: input.nameAr,
         description: input.descriptionAr,
-        name_ckb: input.nameCkb,
-        description_ckb: input.descriptionCkb,
         price: input.price,
         pair_price: input.pairPrice,
         variant_kind: input.variantKind,
@@ -660,6 +656,11 @@ export const adminService = {
         ...(input.restockAt !== undefined
           ? { restock_at: input.restockAt ?? null }
           : {}),
+        // `null` صريحة تمسح الموعد — كـ`restock_at` (100).
+        ...(input.publishAt !== undefined ? { publish_at: input.publishAt } : {}),
+        ...(input.availableForSaleAt !== undefined
+          ? { available_for_sale_at: input.availableForSaleAt }
+          : {}),
       };
       const sets: string[] = [];
       const values: unknown[] = [id];
@@ -675,14 +676,14 @@ export const adminService = {
       if (input.variants !== undefined) {
         await writeProductVariants(tx, id, existing.variants, input.variants);
       }
+      // سعر المنتج أو تصاميمه تغيّر: لا سعر خاصّ بلا سعرٍ للمنتج (096).
+      if (input.variants !== undefined || input.price !== undefined) {
+        await assertVariantPricesHaveBase(tx, id);
+      }
 
-      // اسم المنتج بلغتيه **بعد** هذا الحفظ — الإشعار يصل كل مشترك بلغته
-      // (`restockService`)، والاسم الذي عدّله المسؤول للتوّ هو الصحيح.
-      const names: ProductNames = {
-        ar: input.nameAr ?? existing.nameAr,
-        // `null` = مُسحت الترجمة للتوّ — لا يُعاد الاسم الكردي القديم.
-        ckb: input.nameCkb !== undefined ? input.nameCkb : existing.nameCkb,
-      };
+      // اسم المنتج **بعد** هذا الحفظ — قالب الإشعار بلغة كل مشترك
+      // (`restockService`)، والاسم العربي الذي عدّله المسؤول للتوّ هو الصحيح.
+      const names: ProductNames = { ar: input.nameAr ?? existing.nameAr };
 
       // عودة المخزون من صفر إلى ما فوق: إشعارات المشتركين وفراغ اشتراكاتهم
       // داخل معاملة التحديث نفسها — إمّا كاملة أو لا شيء.
@@ -699,11 +700,18 @@ export const adminService = {
       // الذين أُجِّل تبليغهم ما دام بلا سعر (`stockReturned`) يُبلَّغون الآن.
       const priceAnnounced =
         existing.price === null && input.price !== undefined && input.price !== null && stockAfter > 0;
+      // موقوفٌ أُعيد تفعيله (2026-11-20): من انتظره وهو موقوف — مخزونٌ عاد أو سعرٌ
+      // أُعلن أثناء الإيقاف — يُبلَّغ الآن إن صار قابلاً للشراء. `stockReturned`
+      // يحسم الشروط كلها (سعر، مخزون، فعّال) من الصفّ بعد الحفظ.
+      const reactivated = existing.isActive === false && input.isActive === true && stockAfter > 0;
+      // الجدولة (100): هذا الحفظ فتح البيع (مسح موعد البيع، أو إظهار منتجٍ حلّ موعد
+      // بيعه) ومخزونه موجود — المنتظرون الذين أُجِّل تبليغهم يُبلَّغون الآن.
+      const saleOpened = !existing.isOnSale && (await productRepo.findById(tx, id))!.isOnSale && stockAfter > 0;
 
-      if (cameBackInStock || priceAnnounced) {
+      if (cameBackInStock || priceAnnounced || reactivated || saleOpened) {
         // إشعارات المشتركين وفراغ اشتراكاتهم ومسح الموعد المتوقَّع — التعريف
         // نفسه الذي يستعمله رفضُ طلبٍ مقبول حين يُرجع القطعة.
-        await restockService.stockReturned(tx, id, names);
+        await restockService.stockReturned(tx, id, names, saleOpened && !cameBackInStock && !priceAnnounced ? 'sale_opened' : 'restock');
       } else if (input.restockAt !== undefined) {
         // ═══ تغيّر موعد التوفر المتوقَّع ═══
         //
@@ -719,7 +727,12 @@ export const adminService = {
 
         // إفراغ الموعد (تاريخ → لا شيء) لا يُشعر أحداً: ليس خبراً يُبلَّغ،
         // والحالة المعروضة للزبون تعود إلى «بانتظار التوفر» من تلقائها.
-        if (changed && nextRestockAt !== null) {
+        //
+        // (2026-11-20) وموعدٌ نُقل إلى الماضي لا يُعلَن — ليس موعداً يُنتظر —
+        // ومنتجٌ موقوف لا يُشعَر عنه بشيء؛ اشتراكاته باقية حتى يعود.
+        const nextIsAhead = nextRestockAt !== null && new Date(nextRestockAt).getTime() > Date.now();
+        const activeAfter = input.isActive ?? existing.isActive;
+        if (changed && nextIsAhead && activeAfter) {
           await restockService.notifyExpectedRestock(tx, {
             productId: id,
             productNames: names,
@@ -747,18 +760,114 @@ export const adminService = {
         }
       }
       if (input.options !== undefined) {
-        // تُقرأ قبل الحذف وتحت قفل المنتج — الترجمة المحفوظة هي مرجع الغائب.
-        const { rows: stored } = await tx.query<StoredProductOption>(
-          `SELECT name, name_ckb AS "nameCkb", values, values_ckb AS "valuesCkb"
-           FROM product_options WHERE product_id = $1 ORDER BY created_at, ctid`,
+        await replaceProductOptions(tx, id, input.options);
+      }
+      // الجدولة (100): انتقالٌ حلّ بهذا الحفظ يُسجَّل الآن، وتنبيهٌ زال سببه (سعرٌ
+      // أُضيف، موعدٌ تغيّر، منتجٌ أُخفي) يُحسم الآن — لا في الدورة التالية.
+      await processProductSchedules(tx, { productId: id });
+      return withBasePricing((await productRepo.findById(tx, id))!);
+    });
+  },
+
+  /**
+   * إجراءات النشر اليدوية (100) — تحت قفل صفّ المنتج.
+   *
+   * • `publish_now`: فعّال، وموعد الظهور «الآن» إن كان لاحقاً أو غائباً (موعدٌ ماضٍ
+   *   يبقى سجلّاً). موعد البيع لا يُمسّ — منتجٌ «قريباً» يبقى «قريباً».
+   * • `hide`: موقوف؛ المواعيد تبقى، فإعادة النشر تعود إليها.
+   * • `start_sale`: يُفتح البيع الآن متى اكتملت شروطه — منتجٌ موقوف يُرفض
+   *   (`PRODUCT_HIDDEN`)، وشرطٌ ناقص يُرفض بأسبابه (`SALE_REQUIREMENTS_MISSING`)
+   *   بدل أن يُفتح بيعٌ لا يمكن. يُظهره أيضاً إن لم يكن ظاهراً بعد.
+   */
+  async productPublication(id: string, action: 'publish_now' | 'hide' | 'start_sale') {
+    return withTransaction(async (tx) => {
+      await tx.query('SELECT id FROM products WHERE id = $1 FOR UPDATE', [id]);
+      const existing = await productRepo.findById(tx, id);
+      if (!existing) throw Errors.notFound('المنتج غير موجود');
+
+      if (action === 'hide') {
+        await tx.query('UPDATE products SET is_active = FALSE WHERE id = $1', [id]);
+      } else if (action === 'publish_now') {
+        await tx.query(
+          `UPDATE products
+              SET is_active = TRUE,
+                  publish_at = CASE WHEN publish_at IS NULL OR publish_at > now() THEN now() ELSE publish_at END,
+                  -- موعد بيعٍ سبق «الآن» صار ماضياً قبل الظهور: يُفتح البيع مع الظهور.
+                  available_for_sale_at = CASE WHEN available_for_sale_at < now() THEN now()
+                                               ELSE available_for_sale_at END
+            WHERE id = $1`,
           [id],
         );
-        const options = resolveOptionTranslations(stored, input.options);
-        await tx.query('DELETE FROM product_options WHERE product_id = $1', [id]);
-        await insertProductOptions(tx, id, options);
+      } else {
+        if (!existing.isActive) {
+          throw Errors.conflict('المنتج مخفي — انشره أولاً ثم افتح بيعه', 'PRODUCT_HIDDEN');
+        }
+        if (existing.saleBlockers.length > 0) {
+          throw new AppError(
+            409,
+            'SALE_REQUIREMENTS_MISSING',
+            `لا يمكن فتح البيع: ${existing.saleBlockers.map((r) => SALE_BLOCKER_TEXTS[r] ?? r).join('، ')}`,
+            { reasons: existing.saleBlockers },
+          );
+        }
+        await tx.query(
+          `UPDATE products
+              SET publish_at = CASE WHEN publish_at IS NULL OR publish_at > now() THEN now() ELSE publish_at END,
+                  available_for_sale_at = now()
+            WHERE id = $1`,
+          [id],
+        );
       }
-      return (await productRepo.findById(tx, id))!;
+      await processProductSchedules(tx, { productId: id });
+      // فتح البيع يدوياً (أو نشرٌ فتحه): المنتظرون يُبلَّغون — `processProductSchedules`
+      // يفعلها لموعد البيع؛ هذا لمن فتح بيعه النشرُ بلا موعد بيع.
+      const after = (await productRepo.findById(tx, id))!;
+      if (!existing.isOnSale && after.isOnSale && after.availableForSaleAt === null) {
+        if (Number(after.stock) > 0) await restockService.stockReturned(tx, id, { ar: after.nameAr }, 'sale_opened');
+        await restockService.variantsReturned(tx, id, { ar: after.nameAr }, 'sale_opened');
+      }
+      return after;
     });
+  },
+
+  /**
+   * تنبيهات الجدولة القائمة (100): حلّ موعد البيع وتعذّر فتحه (`blocked`)، أو
+   * تعطّلت المعالجة (`failed`) — حتى تُحسم. للّوحة: شريطٌ في المنتجات وصفحة المنتج.
+   */
+  async productScheduleAlerts() {
+    const { rows } = await db.query<{
+      id: string;
+      product_id: string;
+      product_name: string;
+      kind: 'publish' | 'sale';
+      scheduled_for: Date;
+      status: 'blocked' | 'failed';
+      reasons: string[];
+      error: string | null;
+      attempts: number;
+      processed_at: Date;
+    }>(
+      `SELECT e.id::text, e.product_id, p.name AS product_name, e.kind, e.scheduled_for,
+              e.status, e.reasons, e.error, e.attempts, e.processed_at
+         FROM product_schedule_events e
+         JOIN products p ON p.id = e.product_id
+        WHERE e.status <> 'done' AND e.resolved_at IS NULL
+        ORDER BY e.scheduled_for DESC, e.id DESC
+        LIMIT 200`,
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      productId: row.product_id,
+      productName: row.product_name,
+      kind: row.kind,
+      scheduledFor: new Date(row.scheduled_for).toISOString(),
+      status: row.status,
+      reasons: row.reasons,
+      reasonTexts: row.reasons.map((r) => SALE_BLOCKER_TEXTS[r] ?? r),
+      error: row.error,
+      attempts: row.attempts,
+      processedAt: new Date(row.processed_at).toISOString(),
+    }));
   },
 
   /** حذف ناعم: اختفاء من الواجهة مع بقاء السجل في قاعدة البيانات. */
@@ -769,7 +878,7 @@ export const adminService = {
   },
 
   // ===== الأقسام =====
-  async createCategory(input: { name: string; nameCkb?: string | null; imageUrl?: string | null; sortOrder?: number }) {
+  async createCategory(input: { name: string; imageUrl?: string | null; sortOrder?: number }) {
     return categoryRepo.create(db, input);
   },
 
@@ -799,7 +908,7 @@ export const adminService = {
 
   async updateSubcategory(
     id: string,
-    input: { name?: string; nameCkb?: string | null; sortOrder?: number; isActive?: boolean },
+    input: { name?: string; sortOrder?: number; isActive?: boolean },
   ) {
     const updated = await subcategoryRepo.update(db, id, input);
     if (!updated) throw Errors.notFound('القسم الفرعي غير موجود');
@@ -822,7 +931,7 @@ export const adminService = {
 
   async updateCategory(
     id: string,
-    input: { name?: string; nameCkb?: string | null; imageUrl?: string | null; isActive?: boolean; sortOrder?: number },
+    input: { name?: string; imageUrl?: string | null; isActive?: boolean; sortOrder?: number },
   ) {
     const updated = await categoryRepo.update(db, id, input);
     if (!updated) throw Errors.notFound('القسم غير موجود');
@@ -871,7 +980,7 @@ export const adminService = {
     });
   },
 
-  async createSubcategory(input: { categoryId: string; name: string; nameCkb?: string | null; sortOrder?: number }) {
+  async createSubcategory(input: { categoryId: string; name: string; sortOrder?: number }) {
     const category = await categoryRepo.update(db, input.categoryId, {});
     if (!category) throw Errors.notFound('القسم غير موجود');
     return subcategoryRepo.create(db, input);
@@ -894,11 +1003,9 @@ export const adminService = {
 
   async createBanner(input: {
     imageUrl: string;
-    /** نصّ البنر بلغتيه (067) — كلٌّ اختياري ومستقل، `null` = لا نصّ. */
+    /** نصّ البنر العربي — اختياري، `null` = لا نصّ. */
     titleAr?: string | null;
     subtitleAr?: string | null;
-    titleCkb?: string | null;
-    subtitleCkb?: string | null;
     placement?: 'hero' | 'promo';
     destinationType: 'product' | 'category' | 'subcategory' | 'anime' | 'none';
     destinationValue?: string | null;
@@ -933,7 +1040,8 @@ export const adminService = {
           requested,
         ]);
       }
-      return banner;
+      // بتمثيل اللوحة: حال منتج الوجهة (100) يُرى فور الحفظ.
+      return (await bannerRepo.findAdmin(tx, banner.id)) ?? banner;
     });
   },
 
@@ -965,7 +1073,7 @@ export const adminService = {
         );
         await applyBannerOrders(tx, assigned);
       }
-      return banner;
+      return banner ? ((await bannerRepo.findAdmin(tx, banner.id)) ?? banner) : banner;
     });
   },
 

@@ -74,7 +74,6 @@ Map<String, dynamic> _devHome() {
 Future<void> _pumpHome(
   WidgetTester tester,
   HomeData data, {
-  int? maxDiscount,
   AppLanguage language = AppLanguage.arabic,
 }) async {
   tester.view.physicalSize = const Size(412, 892);
@@ -94,7 +93,6 @@ Future<void> _pumpHome(
                   HomeHeroCard(onShop: () {}, banner: hero),
                 HomePromoRail(
                   onTap: () {},
-                  maxDiscount: maxDiscount,
                   banners: data.promoBanners,
                 ),
               ],
@@ -140,23 +138,20 @@ void main() {
 
   group('[CRITICAL] لا تظهر في تطبيق الزبون', () {
     for (final language in AppLanguage.values) {
-      for (final maxDiscount in [null, 25]) {
-        testWidgets(
-          '${language.name} — قاعدة التطوير (بطلٌ بلا ترويج) — خصم $maxDiscount',
-          (tester) async {
-            await _pumpHome(
-              tester,
-              HomeData.fromJson(_devHome()),
-              maxDiscount: maxDiscount,
-              language: language,
-            );
-            _expectNoRemovedText();
-            // البطل ما يزال يُعرض من بياناته.
-            expect(find.text('اكتشف، اجمع، واستمتع!'), findsOneWidget);
-            expect(tester.takeException(), isNull);
-          },
-        );
-      }
+      testWidgets(
+        '${language.name} — قاعدة التطوير (بطلٌ بلا ترويج)',
+        (tester) async {
+          await _pumpHome(
+            tester,
+            HomeData.fromJson(_devHome()),
+            language: language,
+          );
+          _expectNoRemovedText();
+          // البطل ما يزال يُعرض من بياناته.
+          expect(find.text('اكتشف، اجمع، واستمتع!'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        },
+      );
     }
   });
 
@@ -186,25 +181,18 @@ void main() {
           _bannerJson(id: 'p1', placement: 'promo', title: 'عرض الصيف', subtitle: 'كل شيء'),
           _bannerJson(id: 'p2', placement: 'promo', title: 'وصل حديثاً', sortOrder: 1),
         ];
-      await _pumpHome(tester, HomeData.fromJson(json), maxDiscount: 25);
+      await _pumpHome(tester, HomeData.fromJson(json));
 
       expect(find.text('اكتشف، اجمع، واستمتع!'), findsOneWidget);
       expect(find.text('عرض الصيف'), findsOneWidget);
       expect(find.text('وصل حديثاً'), findsOneWidget);
-      // بنرات اللوحة تحلّ محلّ البطاقة المشتقّة كما كانت.
+      // بنرات اللوحة وحدها — لا بطاقة مشتقّة من الأسعار (2026-12-02).
       expect(find.text('خصومات فعّالة'), findsNothing);
       _expectNoRemovedText();
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('بلا بنرات: بطاقة الخصومات الحقيقية ما تزال تُعرض', (tester) async {
-      await _pumpHome(tester, const HomeData(), maxDiscount: 30);
-      expect(find.text('خصومات فعّالة'), findsOneWidget);
-      expect(find.text('حتى 30٪'), findsOneWidget);
-      _expectNoRemovedText();
-    });
-
-    testWidgets('بلا بنرات ولا خصومات: لا شريط — لا بطاقة نائبة', (tester) async {
+    testWidgets('بلا بنرات: لا شريط — لا بطاقة نائبة ولا بطاقة خصومات', (tester) async {
       await _pumpHome(tester, const HomeData());
       expect(find.byType(ListView), findsOneWidget, reason: 'قائمة الرئيسية وحدها');
       expect(tester.getSize(find.byType(HomePromoRail, skipOffstage: false)).height, 0);
@@ -213,8 +201,8 @@ void main() {
 
     test('بنرٌ بلا عنوان يأخذ شارة «عرض» لا نصّ البطاقة المحذوفة', () {
       const banner = model.Banner(id: 'x', placement: 'promo');
-      expect(banner.titleIn(AppLanguage.arabic), isNull);
-      expect(banner.titleIn(AppLanguage.kurdish), isNull);
+      expect(banner.title, isNull);
+      expect(banner.title, isNull);
       expect(AppStrings.arabic('promoBadge'), 'عرض');
     });
   });

@@ -14,7 +14,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:otaku_galaxy/core/l10n/bilingual_text.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -139,7 +138,7 @@ class _Reviews implements ReviewRepository {
 Review _photo(String id, String product) => Review(
   id: id,
   productId: 'p-$id',
-  productNames: BilingualText(ar: product),
+  productName: product,
   orderId: 'o1',
   rating: 5,
   comment: 'رائع',

@@ -23,6 +23,11 @@ class CartCubit extends Cubit<CartState> {
 
   List<CartItem> _items = [];
 
+  /// آخر محاولةٍ لتحديث الأسعار من الخادم فشلت (غير متصل) — الأسطر المعروضة
+  /// آخر ما وصل، لا السعر المؤكَّد الآن. يُرفع بأول ردٍّ من الخادم يحمل الأسطر.
+  /// الإرسال يتحقّق على الخادم على أي حال، فلا طلب بسعرٍ غير مؤكَّد.
+  bool _unverified = false;
+
   /// يزداد مع كل حالةٍ تُبثّ — به تعرف المزامنة أن تعديلاً وقع أثناءها.
   int _generation = 0;
 
@@ -56,12 +61,18 @@ class CartCubit extends Cubit<CartState> {
     try {
       snapshot = await _repository.syncCart();
     } catch (_) {
-      // غير متصل — نبقي الحالة الحالية.
+      // غير متصل — نبقي الأسطر الحالية ونقول إن أسعارها لم تُؤكَّد (حملةٌ قد
+      // تكون انتهت). لا سعر محلي يحلّ محلّ سعر الخادم أبداً.
+      if (!_unverified && _generation == started && _items.isNotEmpty) {
+        _unverified = true;
+        _emit();
+      }
       return null;
     }
     final notice = CartSyncNotice.between(before: shown, after: snapshot);
     if (_generation == started) {
       _items = snapshot.items;
+      _unverified = false;
       _emit();
     }
     if (notice.hasChanges && !_notices.isClosed) _notices.add(notice);
@@ -82,6 +93,7 @@ class CartCubit extends Cubit<CartState> {
         variantId: variantId,
         quantity: quantity,
       );
+      _unverified = false;
       _emit();
     } catch (_) {
       await _sync();
@@ -135,6 +147,7 @@ class CartCubit extends Cubit<CartState> {
     }
     try {
       _items = await _repository.removeFromCart(item.lineId!);
+      _unverified = false;
       _emit();
     } catch (_) {
       await _sync();
@@ -150,6 +163,7 @@ class CartCubit extends Cubit<CartState> {
   Future<void> _updateQuantity(String lineId, int quantity) async {
     try {
       _items = await _repository.updateQuantity(lineId, quantity);
+      _unverified = false;
     } catch (_) {
       await _sync();
     }
@@ -187,7 +201,7 @@ class CartCubit extends Cubit<CartState> {
     if (_items.isEmpty) {
       emit(const CartEmpty());
     } else {
-      emit(CartLoaded(items: List.unmodifiable(_items)));
+      emit(CartLoaded(items: List.unmodifiable(_items), pricesUnverified: _unverified));
     }
   }
 

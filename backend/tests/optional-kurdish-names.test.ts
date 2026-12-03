@@ -4,8 +4,9 @@ import { db } from '../src/database/pool.js';
 import { api, createAdminUser } from './helpers.js';
 
 /**
- * [PRODUCT] (المالك، 2026-10-26) الأسماء الكردية اختيارية في كل محتوى تديره
- * اللوحة وله عمود `*_ckb` (046): الأقسام، الأقسام الفرعية، المحافظات، المناطق.
+ * [PRODUCT] (المالك، 2026-10-26) الأسماء الكردية اختيارية للمحافظات والمناطق
+ * (عمود `*_ckb` من 046). الأقسام والأقسام الفرعية محتوى تجاري عربيٌّ وحده منذ
+ * تقاعد المحتوى الكردي (2026-11-23) — كرديّتها تُرفض.
  *
  * ما يُثبَّت بالمسار الحقيقي (HTTP ← خدمة ← PostgreSQL):
  *   - الإنشاء بلا كردية يُقبل ويُخزَّن NULL، والزبون الكردي يرى العربية.
@@ -51,8 +52,11 @@ async function publicCategory(id: string, lang: 'ar' | 'ckb') {
   return items.find((c) => c.id === id)!;
 }
 
-describe('الأقسام والأقسام الفرعية', () => {
-  it('[CRITICAL] إنشاء بلا كردية ← NULL، والزبون الكردي يرى العربية', async () => {
+// [I18N] الأقسام محتوى تجاري عربيٌّ وحده منذ 2026-11-23 — الكردية تُرفض صراحةً.
+const RETIRED = 'المحتوى الكردي لم يعد مدعوماً — المحتوى التجاري بالعربية فقط. حدّث لوحة التحكم';
+
+describe('الأقسام والأقسام الفرعية — عربية فقط', () => {
+  it('[CRITICAL] إنشاء بالعربية ← NULL في العمود الخامل، والزبون الكردي يرى العربية', async () => {
     const res = await api
       .post('/api/admin/categories')
       .set(A())
@@ -64,28 +68,28 @@ describe('الأقسام والأقسام الفرعية', () => {
     expect((await publicCategory(id, 'ckb')).name).toBe(`قسم ${STAMP}`);
   });
 
-  it('إضافة الكردية لاحقاً تظهر للكردي، والعربي يبقى عربياً، ثم المسح يعيد العربية', async () => {
-    const id = (
-      await api.post('/api/admin/categories').set(A()).send({ name: `قسم لاحق ${STAMP}`, nameCkb: '' }).expect(201)
-    ).body.data.id as string;
+  it('[CRITICAL] nameCkb مرفوضٌ في الإنشاء والتعديل — لا يُحفظ ولا يُسقط بصمت', async () => {
+    for (const nameCkb of [`بەش ${STAMP}`, '', null]) {
+      const res = await api.post('/api/admin/categories').set(A()).send({ name: `قسم مرفوض ${STAMP}`, nameCkb }).expect(400);
+      expect(res.body.message).toBe(RETIRED);
+    }
+    const id = (await api.post('/api/admin/categories').set(A()).send({ name: `قسم لاحق ${STAMP}` }).expect(201)).body.data.id as string;
     created.categories.push(id);
+    const patched = await api.patch(`/api/admin/categories/${id}`).set(A()).send({ nameCkb: `بەش ${STAMP}` }).expect(400);
+    expect(patched.body.message).toBe(RETIRED);
     expect((await nameCkbOf('categories', id)).name_ckb).toBeNull();
-
-    await api.patch(`/api/admin/categories/${id}`).set(A()).send({ nameCkb: `بەش ${STAMP}` }).expect(200);
-    expect((await publicCategory(id, 'ckb')).name).toBe(`بەش ${STAMP}`);
-    expect((await publicCategory(id, 'ar')).name).toBe(`قسم لاحق ${STAMP}`);
-
-    // تعديل العربية لا يمسّ الكردية.
-    await api.patch(`/api/admin/categories/${id}`).set(A()).send({ name: `قسم معدَّل ${STAMP}` }).expect(200);
-    expect(await nameCkbOf('categories', id)).toEqual({ name: `قسم معدَّل ${STAMP}`, name_ckb: `بەش ${STAMP}` });
-
-    // المسح بـnull: العربية لا تُمسّ، والكردي يرى العربية.
-    await api.patch(`/api/admin/categories/${id}`).set(A()).send({ nameCkb: null }).expect(200);
-    expect(await nameCkbOf('categories', id)).toEqual({ name: `قسم معدَّل ${STAMP}`, name_ckb: null });
-    expect((await publicCategory(id, 'ckb')).name).toBe(`قسم معدَّل ${STAMP}`);
   });
 
-  it('القسم الفرعي: إنشاء بلا كردية ومعها، ثم المسح بالفارغ', async () => {
+  it('[CRITICAL] كرديةٌ خاملة محفوظة قبل التقاعد: لا تصل الزبون، ولا يمحوها تعديل العربية', async () => {
+    const id = (await api.post('/api/admin/categories').set(A()).send({ name: `قسم قديم ${STAMP}` }).expect(201)).body.data.id as string;
+    created.categories.push(id);
+    await db.query('UPDATE categories SET name_ckb = $2 WHERE id = $1', [id, `بەش ${STAMP}`]);
+    expect((await publicCategory(id, 'ckb')).name).toBe(`قسم قديم ${STAMP}`);
+    await api.patch(`/api/admin/categories/${id}`).set(A()).send({ name: `قسم معدَّل ${STAMP}` }).expect(200);
+    expect(await nameCkbOf('categories', id)).toEqual({ name: `قسم معدَّل ${STAMP}`, name_ckb: `بەش ${STAMP}` });
+  });
+
+  it('القسم الفرعي: عربيٌّ وحده، والكردية مرفوضة', async () => {
     const categoryId = (
       await api.post('/api/admin/categories').set(A()).send({ name: `أب ${STAMP}` }).expect(201)
     ).body.data.id as string;
@@ -96,44 +100,29 @@ describe('الأقسام والأقسام الفرعية', () => {
       .set(A())
       .send({ categoryId, name: `فرعي ${STAMP}` })
       .expect(201);
-    expect(plain.body.data.nameCkb).toBeNull();
+    expect(plain.body.data).not.toHaveProperty('nameCkb');
 
-    const both = await api
+    const refused = await api
       .post('/api/admin/subcategories')
       .set(A())
       .send({ categoryId, name: `فرعي ثانٍ ${STAMP}`, nameCkb: `لاوەکی ${STAMP}` })
-      .expect(201);
-    const subId = both.body.data.id as string;
-    expect(both.body.data.nameCkb).toBe(`لاوەکی ${STAMP}`);
+      .expect(400);
+    expect(refused.body.message).toBe(RETIRED);
 
     const ckb = await publicCategory(categoryId, 'ckb');
-    expect(ckb.subcategories.map((s) => s.name).sort()).toEqual(
-      [`فرعي ${STAMP}`, `لاوەکی ${STAMP}`].sort(),
-    );
+    expect(ckb.subcategories.map((s) => s.name)).toEqual([`فرعي ${STAMP}`]);
 
-    const cleared = await api
-      .patch(`/api/admin/subcategories/${subId}`)
+    const patched = await api
+      .patch(`/api/admin/subcategories/${plain.body.data.id}`)
       .set(A())
-      .send({ nameCkb: '   ' })
-      .expect(200);
-    expect(cleared.body.data).toMatchObject({ name: `فرعي ثانٍ ${STAMP}`, nameCkb: null });
+      .send({ nameCkb: 'x' })
+      .expect(400);
+    expect(patched.body.message).toBe(RETIRED);
   });
 
-  it('رسائل الرفض عربية تسمّي الحقل ولغته', async () => {
+  it('رسائل الرفض عربية تسمّي الحقل', async () => {
     const short = await api.post('/api/admin/categories').set(A()).send({ name: 'ق' }).expect(400);
     expect(short.body.message).toBe('اسم القسم قصير جداً (حرفان كحد أدنى)');
-    const longCkb = await api
-      .post('/api/admin/categories')
-      .set(A())
-      .send({ name: `قسم ${STAMP} طويل`, nameCkb: 'ب'.repeat(61) })
-      .expect(400);
-    expect(longCkb.body.message).toBe('اسم القسم بالكردية طويل جداً (60 حرفاً كحد أقصى)');
-    const wrongType = await api
-      .post('/api/admin/categories')
-      .set(A())
-      .send({ name: `قسم ${STAMP} نوع`, nameCkb: 5 })
-      .expect(400);
-    expect(wrongType.body.message).toBe('اسم القسم بالكردية يجب أن يكون نصاً');
   });
 });
 

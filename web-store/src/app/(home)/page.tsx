@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { cache } from 'react';
-import { CategoryChips, Pagination, ProductListing, SortLinks, parsePage, parseSort } from '@/components/Catalog';
+import { CategoryChips, ProductFeed, SortLinks, parsePage, parseSort } from '@/components/Catalog';
 import { AppPromoBanner } from '@/components/AppPromoBanner';
 import { getAppPromo, listCategories, listProducts } from '@/lib/catalog';
 import { HOME_TITLE, homeCanonical, openGraph, SITE_DESCRIPTION } from '@/lib/seo';
@@ -36,6 +36,7 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
  * The storefront opens directly on the catalog — no welcome or landing page,
  * no hero art. Same categories and products as the app, from the same API.
  * The admin's «download the app» card, when enabled, sits under the heading.
+ * Sorting is offered here, on «الكل», only; categories list newest first.
  */
 export default async function CatalogPage({ searchParams }: Props) {
   const params = await searchParams;
@@ -51,8 +52,7 @@ export default async function CatalogPage({ searchParams }: Props) {
       <CategoryChips categories={categories} />
       <SortLinks basePath="/" active={sort} />
       <section className="section" aria-label="المنتجات">
-        <ProductListing result={products} emptyText="لا توجد منتجات متاحة حالياً." />
-        <Pagination page={page} hasMore={products.hasMore} basePath="/" extra={extra} />
+        <ProductFeed result={products} emptyText="لا توجد منتجات متاحة حالياً." source={{ kind: 'products', sort }} basePath="/" extra={extra} />
       </section>
     </>
   );

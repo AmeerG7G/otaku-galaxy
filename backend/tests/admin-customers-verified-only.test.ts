@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { db } from '../src/database/pool.js';
-import { api, createAdminUser, createSubAdmin, purgeSubAdmins, registerAndLogin } from './helpers.js';
+import { api, createAdminUser, createSubAdmin, purgeSubAdmins, registerAndLogin, registeredUser } from './helpers.js';
 
 /**
  * قائمة الزبائن في اللوحة (`GET /api/admin/users`) تحمل الحسابات **المقبولة** فقط.
@@ -25,9 +25,11 @@ function freshPhone() {
 async function submitRegistration() {
   const body = { username: 'طالب حساب', phone: freshPhone(), password: 'first-pass-1', gender: 'male' as const };
   const res = await api.post('/api/auth/register').send(body).expect(202);
-  const userId = res.body.data.user.id as string;
+  // الردّ إيصالٌ وحده (لا `user` — STEP 88)؛ الحساب المعلَّق من القاعدة.
+  const account = await registeredUser(body.phone);
+  const userId = account.id;
   createdUserIds.push(userId);
-  return { requestId: res.body.data.request.id as string, userId, phone: res.body.data.user.phone as string };
+  return { requestId: res.body.data.request.id as string, userId, phone: account.phone };
 }
 
 /** القائمة كما تطلبها اللوحة، مرشّحةً برقم الحساب ليكون الجواب عن هذا الحساب وحده. */

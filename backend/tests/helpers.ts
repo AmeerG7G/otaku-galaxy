@@ -300,3 +300,33 @@ export async function simulateLegacyNullGender(userId: string) {
     client.release();
   }
 }
+
+/**
+ * الحساب الذي أنشأه طلب تسجيل — من القاعدة بالرقم.
+ *
+ * (2026-11-20) ردّ `/api/auth/register` لم يعد يحمل `user` في أي مسار: الرقم
+ * المفعَّل سلفاً يتلقّى الإيصال نفسه بلا حساب (لا تعداد)، فلا يجوز أن يختلف
+ * شكل الردّ بين المسارين. الاختبارات التي تحتاج الحساب المعلَّق تقرؤه هنا.
+ */
+export async function registeredUser(phone: string) {
+  const { normalizeIraqiPhone } = await import('../src/utils/phone.js');
+  const canonical = normalizeIraqiPhone(phone) ?? phone;
+  const { rows } = await db.query<{
+    id: string;
+    phone: string;
+    role: string;
+    gender: string | null;
+    username: string;
+    phone_verified_at: Date | null;
+  }>('SELECT id, phone, role, gender, username, phone_verified_at FROM users WHERE phone = $1', [canonical]);
+  const row = rows[0];
+  if (!row) throw new Error(`no account for ${canonical}`);
+  return {
+    id: row.id,
+    phone: row.phone,
+    role: row.role,
+    gender: row.gender,
+    username: row.username,
+    isPhoneVerified: row.phone_verified_at !== null,
+  };
+}

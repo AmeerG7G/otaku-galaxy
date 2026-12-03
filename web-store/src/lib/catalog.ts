@@ -3,6 +3,7 @@ import { apiFetch } from './api';
 import { playStoreUrl } from './app-link';
 import { toAppPromo, type AppPromo } from './app-promo';
 import { mediaOrigin } from './config';
+import { LISTING_PAGE_SIZE } from './listing';
 import { resolveMediaUrl } from './media';
 import { NO_SOCIAL_LINKS, toSocialLinks, type SocialLinks } from './social-links';
 import type { Category, Governorate, LoyaltyLevel, Paginated, Product, ProductSort, Review, Zone } from './types';
@@ -43,7 +44,7 @@ export async function listProducts(options: {
   const { data } = await apiFetch<Paginated<Product>>('/catalog/products', {
     query: {
       page: options.page ?? 1,
-      limit: options.limit ?? 24,
+      limit: options.limit ?? LISTING_PAGE_SIZE,
       categoryId: options.categoryId,
       subcategoryId: options.subcategoryId,
       sort: options.sort,
@@ -53,7 +54,7 @@ export async function listProducts(options: {
 }
 
 /** The API's largest page (`limit` max 50) and a bound on how many pages one walk may read. */
-const LISTING_PAGE_SIZE = 50;
+const SITEMAP_PAGE_SIZE = 50;
 const LISTING_MAX_PAGES = 200;
 
 /**
@@ -65,7 +66,7 @@ const LISTING_MAX_PAGES = 200;
 export async function listAllProducts(): Promise<Product[]> {
   const seen = new Map<string, Product>();
   for (let page = 1; page <= LISTING_MAX_PAGES; page += 1) {
-    const result = await listProducts({ page, limit: LISTING_PAGE_SIZE });
+    const result = await listProducts({ page, limit: SITEMAP_PAGE_SIZE });
     for (const product of result.items) if (!seen.has(product.id)) seen.set(product.id, product);
     if (!result.hasMore || result.items.length === 0) break;
   }
@@ -73,7 +74,7 @@ export async function listAllProducts(): Promise<Product[]> {
 }
 
 export async function searchProducts(q: string, page = 1): Promise<Paginated<Product>> {
-  const { data } = await apiFetch<Paginated<Product>>('/catalog/products/search', { query: { q, page, limit: 24 } });
+  const { data } = await apiFetch<Paginated<Product>>('/catalog/products/search', { query: { q, page, limit: LISTING_PAGE_SIZE } });
   return { ...data, items: data.items.map(withMedia) };
 }
 

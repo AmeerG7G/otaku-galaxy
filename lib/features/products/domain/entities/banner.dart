@@ -1,6 +1,5 @@
-import '../../../../core/l10n/bilingual_text.dart';
+import '../../../../core/l10n/content_text.dart';
 import '../../../../core/network/media_url.dart';
-import '../../../settings/presentation/cubit/locale_cubit.dart';
 
 /// وجهة البنر عند الضغط — تطابق `destination_type` في القاعدة.
 enum BannerDestination { product, category, subcategory, anime, none }
@@ -26,21 +25,18 @@ BannerDestination _destinationFrom(String? raw) {
 /// أعلى الرئيسية، و`promo` الشريط الأفقي تحتها. الوجهة كذلك بيانات لا كود —
 /// لا مسار تنقّل مخبوز في الواجهة.
 ///
-/// النصّ بلغتين (هجرة ٠٦٧): عنوانٌ وسطرٌ ثانٍ بالعربية، ومثلهما بالكردية —
-/// يكتبها المسؤول مستقلةً، وكلٌّ اختياري. لا `title` واحداً: الشاشة تقرأ
-/// [titleIn]/[subtitleIn] بلغة واجهتها **الآن**، فيتبدّل النصّ مع تبديل اللغة
-/// بلا جلبٍ ثانٍ.
+/// النصّ (هجرة ٠٦٧): عنوانٌ وسطرٌ ثانٍ، كلٌّ اختياري — محتوى تجاري **عربيٌّ في
+/// كل لغة واجهة** (2026-11-23). الشاشة تقرأ [title]/[subtitle].
 class Banner {
   const Banner({
     required this.id,
     this.imageUrl,
     this.titleAr,
     this.subtitleAr,
-    this.titleCkb,
-    this.subtitleCkb,
     this.placement = 'promo',
     this.destination = BannerDestination.none,
     this.destinationValue,
+    this.artPlacement,
   });
 
   final String id;
@@ -52,25 +48,21 @@ class Banner {
   /// السطر الثاني بالعربية؛ `null` = لا سطر عربي.
   final String? subtitleAr;
 
-  /// العنوان بالكردية (سوراني)؛ `null` = ناقص.
-  final String? titleCkb;
-
-  /// السطر الثاني بالكردية (سوراني)؛ `null` = ناقص.
-  final String? subtitleCkb;
-
   final String placement;
   final BannerDestination destination;
 
   /// معرّف الوجهة (منتج/قسم/أنمي) — يفسَّر حسب [destination].
   final String? destinationValue;
 
-  /// العنوان بلغة الواجهة — لغتها إن حضرت وإلا الأخرى، أو `null` بلا نصّ.
-  String? titleIn(AppLanguage language) =>
-      pickEitherLanguage(ar: titleAr, ckb: titleCkb, language: language);
+  /// موضع صورة بنر البطل وحجمها كما ضبطهما المسؤول (هجرة 101). `null`: لم
+  /// يُضبط شيء، فيُرسم الموضع الافتراضي كما كان قبل المحرّر.
+  final BannerArtPlacement? artPlacement;
 
-  /// السطر الثاني بلغة الواجهة — القاعدة نفسها ([pickEitherLanguage]).
-  String? subtitleIn(AppLanguage language) =>
-      pickEitherLanguage(ar: subtitleAr, ckb: subtitleCkb, language: language);
+  /// العنوان المعروض — `null` بلا نصّ (فتعرض الواجهة نصّها الافتراضي).
+  String? get title => presentContent(titleAr);
+
+  /// السطر الثاني المعروض — `null` بلا نصّ.
+  String? get subtitle => presentContent(subtitleAr);
 
   /// هل للبنر وجهة قابلة للفتح؟
   bool get isTappable =>
@@ -83,13 +75,62 @@ class Banner {
       imageUrl: resolveMediaUrl(json['imageUrl'] as String?),
       titleAr: _explicitOrLegacy(json, 'titleAr', legacyKey: 'title'),
       subtitleAr: _explicitOrLegacy(json, 'subtitleAr', legacyKey: 'subtitle'),
-      titleCkb: _text(json['titleCkb']),
-      subtitleCkb: _text(json['subtitleCkb']),
       placement: json['placement']?.toString() ?? 'promo',
       destination: _destinationFrom(json['destinationType'] as String?),
       destinationValue: json['destinationValue'] as String?,
+      artPlacement: BannerArtPlacement.tryParse(json['artPlacement']),
     );
   }
+}
+
+/// موضع صورة البنر وحجمها — نِسَبٌ لا بكسلات، فتصدق على كل عرضٍ ولغة.
+///
+/// المعنى نفسه في الخادم (هجرة 101) ومعاينة لوحة التحكم:
+/// - [x] ∈ [0, 1]: موضع الصورة أفقياً في المساحة الحرّة لصندوق الرسم — 0
+///   ملتصقةٌ بجهة النهاية، 1 ملتصقةٌ بحدّ عمود النصّ. الصندوق يبدأ بعد النصّ،
+///   فلا قيمةٌ تُدخل الصورة تحته.
+/// - [y] ∈ [0, 1]: مركز الصورة عمودياً، نسبةً من ارتفاع الصندوق (0.5 الوسط).
+/// - [scale] ∈ [0.5, 2]: مضاعِف الارتفاع الأساسي. العرض يتبع نسبة الصورة
+///   ولا يتجاوز عرض الصندوق — تصغيرٌ متناسب لا تشويه.
+class BannerArtPlacement {
+  const BannerArtPlacement({
+    required this.x,
+    required this.y,
+    required this.scale,
+  });
+
+  static const double minScale = 0.5;
+  static const double maxScale = 2;
+
+  final double x;
+  final double y;
+  final double scale;
+
+  /// قيمةٌ صالحة أو `null` — ردٌّ ناقص أو خارج الحدود لا يكسر الرئيسية بل
+  /// يعيد الرسم الافتراضي (الخادم يرفض ذلك أصلاً؛ هذا حزامُ أمان).
+  static BannerArtPlacement? tryParse(Object? raw) {
+    if (raw is! Map) return null;
+    final x = raw['x'], y = raw['y'], scale = raw['scale'];
+    if (x is! num || y is! num || scale is! num) return null;
+    bool fraction(num v) => v.isFinite && v >= 0 && v <= 1;
+    if (!fraction(x) || !fraction(y)) return null;
+    if (!scale.isFinite || scale < minScale || scale > maxScale) return null;
+    return BannerArtPlacement(
+      x: x.toDouble(),
+      y: y.toDouble(),
+      scale: scale.toDouble(),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is BannerArtPlacement &&
+      other.x == x &&
+      other.y == y &&
+      other.scale == scale;
+
+  @override
+  int get hashCode => Object.hash(x, y, scale);
 }
 
 /// الحقل الصريح، أو — لردٍّ أقدم من ٠٦٧ لا يحمله — الحقل القديم.

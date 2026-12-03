@@ -88,6 +88,9 @@ class _RecordingStorage implements AuthLocalStorage {
   String? get storedGender => _userJson == null
       ? null
       : (jsonDecode(_userJson!) as Map<String, dynamic>)['gender'] as String?;
+
+  @override
+  Future<void> replaceToken(String token) => saveSession(token, getUserJson() ?? '');
 }
 
 Map<String, dynamic> _user(String gender) => {
@@ -133,7 +136,7 @@ class _Harness {
       updateProfileUsecase: UpdateProfileUsecase(repo),
       changePasswordUsecase: ChangePasswordUsecase(repo),
     );
-    api.onUnauthorized = () => auth.forceLogout();
+    api.onUnauthorized = auth.sessionRejected;
     await auth.loadSession();
     expect(auth.user?.gender, gender);
     return _Harness(adapter, storage, auth);

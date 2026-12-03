@@ -6,7 +6,6 @@ import {
   App,
   Button,
   Card,
-  Checkbox,
   Flex,
   Space,
   Table,
@@ -19,10 +18,11 @@ import {
   ReloadOutlined,
   StarFilled,
 } from '@ant-design/icons'
-import { deleteProduct, listProducts } from '../api/productsApi'
+import { deleteProduct, listProducts, listProductScheduleAlerts } from '../api/productsApi'
+import { formatStoreInstant, LIFECYCLE_COLOR, LIFECYCLE_LABEL } from '../utils/productSchedule'
 import { listAdminCategories } from '../api/categoriesApi'
 import { ApiError } from '../api/client'
-import type { Product } from '../types/products'
+import type { Product, VariantKind } from '../types/products'
 import EmptyState from '../components/EmptyState'
 import { ProductLink } from '../components/ui/ProductLink'
 import { SearchField } from '../components/ui/SearchField'
@@ -32,6 +32,9 @@ import ProductPriceText from '../components/ProductPriceText'
 import { productCover } from '../utils/gallery'
 
 const PAGE_LIMIT = 12
+
+/** وسم عدد الخيارات في عمود المخزون — باسم نوعها (090). */
+const VARIANT_COUNT_NOUN: Record<VariantKind, string> = { color: 'لون', design: 'تصميم', size: 'مقاس' }
 
 /** مهلة سكون الكتابة قبل إرسال البحث — نفس إيقاع صفحة العملاء. */
 const SEARCH_DEBOUNCE_MS = 350
@@ -46,8 +49,6 @@ export default function ProductsPage() {
   // للمشاركة والرجوع إليه بزرّ المتصفح.
   const categoryId = value('categoryId')
   const subcategoryId = value('subcategoryId')
-  // «أكمل الكردية»: المنتجات التي ينقصها اسمٌ أو وصفٌ كردي — ترشيحٌ على الخادم.
-  const missingKurdish = value('missingKurdish') === 'true'
 
   // البحث بالاسم: يُكتب محلياً، ويُدفع إلى الرابط (`q`) بعد سكون الكتابة،
   // ويعود بالقائمة إلى صفحتها الأولى — البقاء على الصفحة الخامسة بعد تضييق
@@ -88,8 +89,10 @@ export default function ProductsPage() {
     return () => clearTimeout(timer)
   }, [searchInput, search, setSearchParams])
 
+  // تنبيهات الجدولة (100): موعد بيعٍ حلّ وتعذّر فتحه، أو عطل معالجة.
+  const scheduleAlerts = useQuery({ queryKey: ['product-schedule-alerts'], queryFn: listProductScheduleAlerts })
   const productsQuery = useQuery({
-    queryKey: ['products', { page, categoryId, subcategoryId, q: search, missingKurdish }],
+    queryKey: ['products', { page, categoryId, subcategoryId, q: search }],
     queryFn: () =>
       listProducts({
         page,
@@ -97,7 +100,6 @@ export default function ProductsPage() {
         ...(search ? { q: search } : {}),
         ...(categoryId ? { categoryId } : {}),
         ...(subcategoryId ? { subcategoryId } : {}),
-        ...(missingKurdish ? { missingKurdish: 'true' as const } : {}),
       }),
   })
 
@@ -153,19 +155,14 @@ export default function ProductsPage() {
     {
       title: 'المنتج',
       key: 'name',
-      // الصورة والاسم رابطٌ إلى صفحة المنتج (STEP 64 §3). الاسمان صريحان:
-      // العربي أولاً ثم الكردي — أو إعلان نقصه. لا يُقرأ `name`.
+      // الصورة والاسم رابطٌ إلى صفحة المنتج (STEP 64 §3) — الاسم العربي الصريح.
       render: (_: unknown, product: Product) => (
-        <Space direction="vertical" size={4}>
-          <ProductLink
-            productId={product.id}
-            image={productCover(product.images, product.variants)}
-            imageSize={52}
-            name={<span lang="ar">{product.nameAr}</span>}
-            secondary={product.nameCkb ? <span lang="ckb">{product.nameCkb}</span> : undefined}
-          />
-          {product.kurdishMissing && <Tag color="orange">الكردية ناقصة</Tag>}
-        </Space>
+        <ProductLink
+          productId={product.id}
+          image={productCover(product.images, product.variants)}
+          imageSize={52}
+          name={<span lang="ar">{product.nameAr}</span>}
+        />
       ),
     },
     {
@@ -185,7 +182,7 @@ export default function ProductsPage() {
       dataIndex: 'price',
       key: 'price',
       render: (value: number | null, product: Product) => (
-        <ProductPriceText price={value} pairPrice={product.pairPrice} />
+        <ProductPriceText price={value} pairPrice={product.pairPrice} campaign={product.campaign} />
       ),
     },
     {
@@ -201,7 +198,7 @@ export default function ProductsPage() {
           )}
           {/* المنتج الملوَّن: المخزون مجموع ألوانه النشطة (STEP 74). */}
           {(product.variants?.length ?? 0) > 0 && (
-            <Tag color="purple">{`${product.variants!.length} ألوان`}</Tag>
+            <Tag color="purple">{`${product.variants!.length} ${VARIANT_COUNT_NOUN[product.variantKind ?? 'color']}`}</Tag>
           )}
         </Space>
       ),
@@ -223,8 +220,28 @@ export default function ProductsPage() {
       title: 'الحالة',
       dataIndex: 'isActive',
       key: 'isActive',
-      render: (value: boolean) =>
-        value ? <Tag color="green">نشط</Tag> : <Tag color="default">غير نشط</Tag>,
+      // المرحلة (100) من الخادم؛ خادمٌ أقدم بلا مرحلة: نشط/غير نشط كما كان.
+      render: (value: boolean, product: Product) => {
+        if (!product.lifecycle) {
+          return value ? <Tag color="green">نشط</Tag> : <Tag color="default">غير نشط</Tag>
+        }
+        const when =
+          product.lifecycle === 'scheduled' && product.publishAt
+            ? product.publishAt
+            : product.lifecycle === 'coming_soon' && product.availableForSaleAt
+              ? product.availableForSaleAt
+              : null
+        return (
+          <Space direction="vertical" size={2}>
+            <Tag color={LIFECYCLE_COLOR[product.lifecycle]}>{LIFECYCLE_LABEL[product.lifecycle]}</Tag>
+            {when && (
+              <Typography.Text type="secondary" style={{ fontSize: 12 }} dir="ltr">
+                {formatStoreInstant(when)}
+              </Typography.Text>
+            )}
+          </Space>
+        )
+      },
     },
     {
       title: 'العرض',
@@ -309,6 +326,25 @@ export default function ProductsPage() {
         }
       />
 
+      {Array.isArray(scheduleAlerts.data) && scheduleAlerts.data.length > 0 && (
+        <Alert
+          type="warning"
+          showIcon
+          data-testid="schedule-alerts"
+          message={`مواعيد بيعٍ تعذّر تنفيذها (${scheduleAlerts.data!.length})`}
+          description={
+            <Space direction="vertical" size={2}>
+              {scheduleAlerts.data!.map((alert) => (
+                <Link key={alert.id} to={`/products/${alert.productId}/edit`}>
+                  «{alert.productName}» — {formatStoreInstant(alert.scheduledFor)}:{' '}
+                  {alert.status === 'failed' ? `عطل في المعالجة (${alert.error ?? ''})` : alert.reasonTexts.join('، ')}
+                </Link>
+              ))}
+            </Space>
+          }
+        />
+      )}
+
       <Card>
         {/*
           [STEP 64 §4] كان `Space wrap` يلفّ كل عنصر في صندوقه فلا يتشاركان
@@ -318,26 +354,11 @@ export default function ProductsPage() {
         */}
         <Flex wrap gap={12} align="center" style={{ marginBottom: 16 }}>
           <SearchField
-            placeholder="ابحث باسم المنتج (عربي أو كردي)"
+            placeholder="ابحث باسم المنتج"
             aria-label="بحث المنتجات بالاسم"
             value={searchInput}
             onChange={(event) => setSearchInput(event.target.value)}
           />
-          <Checkbox
-            style={{ minHeight: 'var(--ant-control-height, 38px)', display: 'inline-flex', alignItems: 'center' }}
-            checked={missingKurdish}
-            onChange={(event) =>
-              setSearchParams((current) => {
-                const nextParams = new URLSearchParams(current)
-                if (event.target.checked) nextParams.set('missingKurdish', 'true')
-                else nextParams.delete('missingKurdish')
-                nextParams.set('page', '1')
-                return nextParams
-              })
-            }
-          >
-            الكردية ناقصة فقط
-          </Checkbox>
         </Flex>
         {productsQuery.isError ? (
           <Alert

@@ -58,12 +58,9 @@ export default function ProductNewPage() {
     setSubmitError(null)
     const hasVariants = values.variants.length > 0
     createMutation.mutate({
-      // المحتوى باللغتين — العربية إلزامية؛ الكردية الفارغة `null` (لا ترجمة،
-      // الزبون الكردي يرى العربية). النموذج يقصّ الأربعة.
+      // المحتوى عربيٌّ وحده — النموذج يقصّه.
       nameAr: values.nameAr,
       descriptionAr: values.descriptionAr,
-      nameCkb: values.nameCkb || null,
-      descriptionCkb: values.descriptionCkb || null,
       // `null` = «السعر يُعلن لاحقاً» (084)؛ النموذج يُفرغ معه العرضين.
       price: values.price,
       pairPrice: values.pairPrice ?? null,
@@ -85,6 +82,10 @@ export default function ProductNewPage() {
         ? (values.deliveryPromoAmount ?? 0)
         : 0,
       franchiseIds: values.franchiseIds ?? [],
+      // الجدولة (100): مسودّة مخفية، أو ظهورٌ/بيعٌ مجدول — المواعيد بتوقيت بغداد.
+      isActive: values.isActive,
+      publishAt: values.publishAt ?? null,
+      availableForSaleAt: values.availableForSaleAt ?? null,
     })
   }
 
@@ -118,8 +119,6 @@ export default function ProductNewPage() {
         initialValues={{
           nameAr: '',
           descriptionAr: '',
-          nameCkb: '',
-          descriptionCkb: '',
           categoryId: presetCategoryId,
           subcategoryId: presetSubcategoryId ?? null,
           images: [],
@@ -131,7 +130,8 @@ export default function ProductNewPage() {
           deliveryPromoAmount: 0,
           previousPrice: null,
           pairPrice: null,
-          variantKind: 'color',
+          // إضافة التصاميم بالجملة هي الحالة الغالبة (2026-11-23) — النوع يُغيَّر من النموذج.
+          variantKind: 'design',
           franchiseIds: [],
         }}
         submitting={createMutation.isPending}

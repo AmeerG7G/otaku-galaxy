@@ -57,48 +57,31 @@ async function findProductInAdminList(id: string): Promise<Product | null> {
   return null
 }
 
-/**
- * محتوى النموذج باللغتين من الحقول **الصريحة** وحدها.
- *
- * [CRITICAL] لا `name`/`description`: في المسار العام هما محسومان بلغة الطلب،
- * ومتصفّحٌ يرسل `ckb` (أو مسؤولٌ تفضيله المحفوظ كردي) كان سيملأ حقل «الاسم
- * بالعربية» بالكردية — فيكتبها الحفظ في العمود العربي. الكردية الناقصة
- * (`null`) تصل حقلاً فارغاً يكمله المسؤول، لا نسخةً من العربية.
- */
-function contentDraft(
-  product: Pick<Product, 'nameAr' | 'descriptionAr' | 'nameCkb' | 'descriptionCkb'>,
-) {
+/** محتوى النموذج من الحقلين **الصريحين** — عربيٌّ وحده (2026-11-23). */
+function contentDraft(product: Pick<Product, 'nameAr' | 'descriptionAr'>) {
   return {
     nameAr: product.nameAr,
     descriptionAr: product.descriptionAr,
-    nameCkb: product.nameCkb ?? '',
-    descriptionCkb: product.descriptionCkb ?? '',
   }
 }
 
-/** الخيار بلغتيه كما حُفظ — يصل النموذجَ ويعود منه كاملاً (انظر `ProductOptionInput`). */
 function optionToDraft(option: ProductOption): ProductOptionInput {
-  return {
-    name: option.name,
-    values: option.values,
-    nameCkb: option.nameCkb ?? null,
-    valuesCkb: option.valuesCkb ?? [],
-  }
+  return { name: option.name, values: option.values }
 }
 
 /**
- * اللون بلغتيه من الحقول **الصريحة** (`colorNameAr`/`colorNameCkb`) — لا
- * `colorName` المحسوم بلغة الطلب، للسبب نفسه في `contentDraft`.
+ * اللون/التصميم من الحقل **الصريح** `colorNameAr`، وسعره الخاص (096) — خادمٌ
+ * أقدم لا يرسل `priceOverride` فيرث.
  */
 export function variantToDraft(variant: ProductVariant): ProductVariantDraft {
   return {
     id: variant.id,
     colorName: variant.colorNameAr ?? variant.colorName,
-    colorNameCkb: variant.colorNameCkb ?? null,
     colorHex: variant.colorHex ?? null,
     imageUrl: variant.imageUrl,
     stock: variant.stock,
     isActive: variant.isActive,
+    priceOverride: variant.priceOverride ?? null,
   }
 }
 
@@ -130,6 +113,11 @@ function adminProductToDraft(product: Product, options: ProductOption[]): Produc
     // [CRITICAL] بلا هذا يصل النموذجَ حقلٌ فارغ، و`handleSubmit` يرسل
     // `restockAt: null` صراحةً — فيمسح حفظُ منتجٍ معطّل موعدَه المحفوظ.
     restockAt: product.restockAt ?? null,
+    // الجدولة (100) — خادمٌ أقدم لا يرسلها: ظاهرٌ ويُباع كما كان.
+    publishAt: product.publishAt ?? null,
+    availableForSaleAt: product.availableForSaleAt ?? null,
+    lifecycle: product.lifecycle,
+    saleBlockers: product.saleBlockers ?? [],
   }
 }
 
@@ -164,6 +152,33 @@ export async function getProductForEdit(id: string): Promise<ProductForEdit> {
     }
     throw error
   }
+}
+
+export type PublicationAction = 'publish_now' | 'hide' | 'start_sale'
+
+/** نشر الآن / إخفاء / فتح البيع الآن (100) — مسارٌ ضيّق تحت قفل المنتج. */
+export async function productPublication(id: string, action: PublicationAction): Promise<ProductMutationResult> {
+  const response = await client.post<ApiEnvelope<Product>>(`/admin/products/${id}/publication`, { action })
+  return { product: response.data.data!, message: response.data.message ?? '' }
+}
+
+export interface ProductScheduleAlert {
+  id: string
+  productId: string
+  productName: string
+  kind: 'publish' | 'sale'
+  scheduledFor: string
+  status: 'blocked' | 'failed'
+  reasons: string[]
+  reasonTexts: string[]
+  error: string | null
+  attempts: number
+  processedAt: string
+}
+
+/** تنبيهات الجدولة القائمة (100): موعد بيعٍ حلّ وتعذّر، أو عطل معالجة. */
+export function listProductScheduleAlerts(): Promise<ProductScheduleAlert[]> {
+  return get<ProductScheduleAlert[]>('/admin/products/schedule-alerts')
 }
 
 export interface ProductFlags {

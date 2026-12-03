@@ -23,6 +23,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:otaku_galaxy/core/design_system/design_system.dart';
 import 'package:otaku_galaxy/features/auth/data/datasources/auth_local_storage.dart';
 import 'package:otaku_galaxy/features/auth/domain/entities/auth_session.dart';
+import 'package:otaku_galaxy/features/auth/domain/entities/session_renewal.dart';
 import 'package:otaku_galaxy/features/auth/domain/entities/account_request.dart';
 import 'package:otaku_galaxy/features/auth/domain/entities/user.dart';
 import 'package:otaku_galaxy/features/auth/domain/repositories/auth_repository.dart';
@@ -126,6 +127,10 @@ class _StubAuthRepository implements AuthRepository {
     String? preferredLanguage,
   }) async => _user;
   @override
+  Future<SessionRenewal> renewSession() async =>
+      const SessionRenewal(renewed: false);
+
+  @override
   Future<AuthSession> changePassword({
     required String currentPassword,
     required String newPassword,
@@ -147,6 +152,9 @@ class _InMemoryAuthStorage implements AuthLocalStorage {
   Future<void> updateUser(String userJson) async {}
   @override
   Future<void> logout() async {}
+
+  @override
+  Future<void> replaceToken(String token) => saveSession(token, getUserJson() ?? '');
 }
 
 AuthCubit _authCubit() {

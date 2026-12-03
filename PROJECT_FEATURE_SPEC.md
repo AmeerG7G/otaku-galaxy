@@ -12850,3 +12850,558 @@ The owner also stated on 2026-11-15 that the six STEP 85 Kurdish keys are approv
 - The `minLength` attribute is removed from the new and confirm password inputs, because the browser counts UTF-16 units and the API counts code points. The forms are `noValidate`, so the attribute never blocked submission.
 - Login is unchanged: old accounts keep signing in with whatever password they have.
 - A rejection from the server (`VALIDATION_ERROR`, `WEAK_PASSWORD`) still shows the API's message in the form alert, as before.
+
+---
+
+# STEP 88 — 90-DAY SLIDING SESSION, LOGIN HARDENING, «ذكرني» (2026-11-20)
+
+Owner-approved rules (2026-11-20). Baseline: production `62b406f`. Branch
+`feat/session-security-remind-me` (local). Investigation that led here: the 7-day absolute
+token with no renewal on any client signed every customer out 7 days after their last
+password entry.
+
+## 88.1 Customer session — 90 days of inactivity, no absolute cap
+
+| | Rule |
+|---|---|
+| Token lifetime | Customer 90 days from issue (`domain/session.ts`). **Admin stays 7 days, no renewal** — owner decision 2026-11-23 (admin tokens read every customer's data). `JWT_EXPIRES_IN` is no longer read (every env template said `7d`; reading it would have kept Production at 7 days). |
+| Renewal | `POST /api/auth/session/renew` (customer only, else 403 `SESSION_RENEWAL_CUSTOMERS_ONLY`) re-signs with the same `tv`. Token younger than 12 h → `{ renewed: false }`, no new token. Expired / revoked / suspended → the normal 401/403. |
+| Qualifying activity | App: session restore at launch and app resume (`AppLifecycleListener`), at most once a day (token `iat` ≥ 24 h). Web: a page navigation through `proxy.ts` (pages only — never BFF calls, assets or prefetches), at most once a day; the sealed cookie is rewritten with the new token's lifetime. Polling and retries never call the renew endpoint, so they never extend a session. |
+| Revocation | Unchanged: password change, admin reset, suspension, deletion bump `token_version`; the renewed token carries the same version, so both die together. |
+
+## 88.2 The late-401 race
+
+- **App:** `ApiClient` passes the token the rejected request actually carried
+  (`onUnauthorized(rejectedToken)`); `AuthCubit.sessionRejected` clears only if that token is still
+  the stored one. A renewal that finishes after a new sign-in does not overwrite it.
+- **Web:** the BFF no longer clears the cookie on an API rejection (a `Set-Cookie` on a late
+  response would wipe a newer sign-in). It sets `X-OG-Session-Ended: 1`; the browser then POSTs
+  `/bff/session/check`, which carries the **current** cookie and clears it only if the API rejects
+  that token. `/bff/session/expired` and page reads already re-check.
+- **Only recognized codes end a session** (app and web): 401 `UNAUTHORIZED` / `SESSION_REVOKED`,
+  403 `ACCOUNT_SUSPENDED`. A 401 without one of those codes (proxy HTML, unreadable body) no
+  longer signs anyone out.
+
+## 88.3 Login and registration hardening
+
+- **Per-phone throttle across all IPs (097 `login_throttle`)**: 5 free attempts, then each attempt
+  imposes a wait before the next — 30 s doubling to a 15-minute cap; forgotten after 24 h without
+  attempts; cleared on a correct password. Claimed under a row lock **before** bcrypt, so parallel
+  guesses serialise (20 parallel → exactly 6 checked). Requests made during the wait are refused
+  (429 `LOGIN_RATE_LIMITED`, `Retry-After`) and **do not** extend it — no permanent lockout.
+  Unknown numbers are throttled identically. Stored in the database: survives restarts.
+  The in-memory (IP + phone) limiter stays.
+- **Login timing:** an unknown phone runs one bcrypt comparison against a random hash.
+- **Registration:** an already-approved phone gets the same 202 receipt as a new request (random
+  id, nothing written, no admin alert; `PHONE_TAKEN` is gone from this route). The response no
+  longer carries `user` on any path. Every path costs one bcrypt operation. Both clients show a
+  hint under the receipt: sign in, or use «نسيت كلمة المرور؟».
+- **Legacy passwords:** login still accepts any non-empty password; a pre-STEP 84 6-character
+  password logs in (test in `login-throttle.test.ts`).
+
+## 88.4 Android secure storage
+
+- `res/xml/data_extraction_rules.xml` (API 31+) and `backup_rules.xml` (≤30) exclude the four
+  flutter_secure_storage 11.0.0 preference files from cloud backup and device transfer: the
+  Keystore key never travels, so a restored copy could never be decrypted.
+- `AuthLocalStorage.load()` no longer throws out of DI: an unreadable store starts signed out,
+  logs the error type only, and deletes the unreadable keys.
+
+## 88.5 «ذكرني»
+
+| | Rule |
+|---|---|
+| Button | Active product, price not announced, expected date (`restock_at`) in the future. No date or a past date: the disabled «السعر لم يُعلن بعد» button as before. Guests sign in first. Always cancellable. |
+| Storage | `restock_subscriptions` reused (uniqueness, cascade, demand page). 098 adds `kind` (`restock` default / `reminder`) — only the notification text depends on it. |
+| Trigger | Only when the product becomes **purchasable**: announced price **and** stock > 0 **and** active. The date alone, or the price alone, never notifies. Event-driven inside the product-save transaction (stock 0→n, price announced with stock, **reactivation**); the subscription is consumed with its notification → no duplicates. No scheduler: nothing happens when a date passes. |
+| Inactive product | Subscriptions kept; no notification (also for ordinary restock subscribers now). Reactivation re-evaluates. |
+| Reschedule | Existing `restockRescheduled` to all subscribers on an actual change; not when the date moves into the past, is removed, or the product is inactive. |
+| Text | Notification type `backInStock` (push preference «stock», opens the product). Title = «product» + «أصبح متاحاً الآن» (words from the approved body). Body ar (owner-approved): «المنتج الذي طلبت تذكيراً به أصبح متاحاً الآن! يمكنك زيارة المتجر للاطلاع عليه.» Kurdish is a **proposal** — `docs/localization/backend-reminder-ckb.md`, app keys in `review-queue.json` (NEEDS_NATIVE_REVIEW). |
+
+Not changed: the dashboard «طلبات التوفر» page lists only stock-0 products, so a reminder on an
+unpriced product that already has stock does not appear there (proposal, not in scope).
+
+## 88.6 Migrations
+
+`097_login_throttle.sql` (new table) and `098_restock_subscription_kind.sql` (column with a
+default). Both have rollback scripts. Numbers start at 097 because dev carries 093–096
+(WhatsApp history + its retirement, STEP 87); Production has no 093–096, and the runner applies by
+file name, so the gap is harmless.
+
+---
+
+# STEP 86 — ARABIC-ONLY BUSINESS CONTENT, BULK PRODUCT DESIGNS, PER-DESIGN PRICE (2026-11-23)
+
+## 86.1 Decisions (owner, 2026-11-23)
+
+- **Kurdish is an interface language only.** Everything the dashboard manages — products, their
+  designs/colours/sizes and options, categories, subcategories, banners — is Arabic in both the
+  Arabic and the Kurdish interface. Supersedes the content parts of STEP 66/67 (migrations 066, 067)
+  and the Kurdish content backfill (047). UI strings, server error messages, notification templates,
+  loyalty level names and **governorates/delivery zones keep their Kurdish** (zones are delivery
+  reference data, owner's choice).
+- **Retire, keep data.** No migration drops or rewrites a `*_ckb` column. The API, dashboard, web store
+  and app no longer read or write them; every Kurdish content key on a write is refused with 400 and
+  «المحتوى الكردي لم يعد مدعوماً — المحتوى التجاري بالعربية فقط. حدّث لوحة التحكم» (never silently
+  dropped). Existing order/review snapshots (`product_name_ckb`, `variant_color_name_ckb`) stay in the
+  database; new orders and reviews write NULL there. A later cleanup migration needs a separate
+  owner approval.
+- **Bulk designs.** One product, many designs: the existing variant system (087, `variant_kind =
+  'design'`, 090) is the design entity — no parallel product system.
+- **Per-design price (migration 096).** `product_variants.price` NULL = inherits `products.price`;
+  a positive number = that design's own price. Changing the product price moves every inheriting
+  design and never a custom one; `price: null` restores inheritance.
+- **Pair offer (085) and previous price (016) apply to inheriting designs only.** A design with its own
+  price is sold at exactly that price and never completes a pair.
+
+## 86.2 Backend
+
+- `096_product_variant_price.sql` (+ `scripts/rollback/096_product_variant_price.down.sql`, which refuses
+  while any custom price exists). Non-destructive, no data migration.
+- Price resolution on the server only: cart line `unitPrice = COALESCE(variant.price, product.price)`,
+  `pairPrice` NULL for a custom-priced design; checkout quote and order creation use the same rule
+  (`linePricing` in `orderService`), and `order_items.price` stays the immutable snapshot.
+  `pairPricedLineTotals` counts only lines that carry the offer (unchanged result before 096).
+- `expectedPrices[]` accepts an optional `variantId`. With it, the price is checked against that line;
+  without it (older clients send one price per product) the price must match **one** of the product's
+  lines, so two designs at two prices never cause a false `PRODUCT_PRICE_CHANGED`.
+- Product variants in every product response carry `priceOverride` (NULL = inherits) and `price`
+  (effective). `VARIANT_PRICE_WITHOUT_BASE` (400): a custom price on a «price announced later» product.
+- Kurdish content removed from: product/variant/option/category/subcategory/banner DTOs, cart lines,
+  order items, reviews, restock lists, search (always the Arabic document, `idx_products_search_ar_trgm`),
+  the dashboard `missingKurdish` filter. Saving product options carries a dormant option translation
+  over to an option with identical name and values (in SQL), so a save never wipes stored data.
+
+## 86.3 Dashboard
+
+- Product form: Arabic content only. «إضافة منتج» defaults to «تصميم».
+- Designs editor (`VariantsEditor`): bulk image selection → one design per image in selection order,
+  named 1, 2, 3… (continuing after the highest number on an existing product), each with the shared
+  «الكمية لكل تصميم» (per design, not a pool). Uploads run 3 at a time with per-card progress, failure
+  and retry; save is blocked until every upload finishes. Drag-and-drop and arrow reordering, rename,
+  replace image, remove (ordered designs are deactivated by the server, never deleted), per-design
+  inherited/custom price with «استعادة», per-design stock, explicit bulk stock action (all or selected)
+  behind a confirmation, totals (designs, stock, custom-priced).
+- Categories and banners: Arabic fields only; the «الكردية ناقصة» badges and filter are gone.
+
+## 86.4 Flutter and web store
+
+- Flutter: `ContentText` replaces `BilingualText`; no model reads a Kurdish content field; the product
+  page shows a selected custom-priced design's price without strike-through or pair offer; order
+  submission sends `variantId` with each expected price. The `productKurdishMissingNote` string stays in
+  `AppStrings` unused (localization resources are not edited as a side effect).
+- Web store: design prices next to custom-priced designs, the pair-offer note excludes them, checkout
+  sends `expectedPrices` per (product, design).
+
+## 86.5 Known limits
+
+- Installed app builds older than this change show the product price for every design; the cart and
+  order (server-priced) are always right.
+- `MAX_PRODUCT_VARIANTS` stays 20 per product.
+- A cart line created earlier with a Kurdish option value is now refused at add/sync like any invalid
+  option.
+- The Kurdish search index (`idx_products_search_ckb_trgm`) and `product_search_text_ckb` stay in the
+  schema unused until the cleanup migration.
+
+---
+
+# STEP 90 — SCHEDULED PRODUCT VISIBILITY AND SALES AVAILABILITY (2026-11-23, finalized 2026-11-24)
+
+Built on `feat/bulk-product-designs`, uncommitted. First written as «STEP 89 / migration 099»; both
+collided with `feat/approval-auto-login` (STEP 89, `099_registration_claims.sql`). Renumbered on
+2026-11-24 to **STEP 90** and **`100_product_schedule.sql`** after the audit in §90.8 (migrations) and
+§90.9 (STEP numbers).
+
+Approved decisions (owner, 2026-11-24): the price stays **hidden** while «coming soon»; the customer sees
+the sale **date and time in Baghdad time**; the product becomes normally purchasable at that instant;
+the backend alone decides visibility and purchase eligibility; products without dates behave as
+before; no product or banner record is deleted or rewritten by scheduling; transitions survive
+restarts and downtime.
+
+## 90.1 Lifecycle
+
+Two independent instants per product, `publish_at` and `available_for_sale_at` (`TIMESTAMPTZ`, UTC in the
+database; the dashboard enters Baghdad time and sends ISO with offset). `NULL` = immediately — every
+existing product keeps both `NULL` and behaves exactly as before. `is_active` keeps its meaning
+(hidden/draft vs active); there is no new status column.
+
+| State (`lifecycle`) | Condition | Customer sees |
+|---|---|---|
+| `hidden` | `is_active = false` | nothing, on every public path |
+| `scheduled` | active, `publish_at > now()` | nothing, on every public path |
+| `coming_soon` | visible, `available_for_sale_at > now()` | content, images, designs, «يُطرح للبيع DATE»; **no price** (price, pair price, previous price, design prices are `null`), no cart |
+| `sale_blocked` | visible, sales open, no price or no active design | visible, not purchasable (existing 084 behaviour) |
+| `on_sale` | visible, sales open, priced | normal; zero stock = sold out as before |
+
+Visibility and sales are decided **at query time** with the database clock (`publiclyVisible`,
+`saleOpen` in `catalogRepo.ts`), so a transition happens at its exact second, needs no running job and
+survives restarts. A price is never required while hidden or coming soon (084 already allows `NULL`).
+The database refuses a sales instant before the publication instant (`products_sale_not_before_publish`
+→ 400 `SALE_BEFORE_PUBLISH`).
+
+## 90.2 Backend
+
+- Migration `100_product_schedule.sql` (+ `scripts/rollback/100_product_schedule.down.sql`, refuses while
+  any product is scheduled in the future): two nullable columns, the check constraint, two partial
+  indexes, `product_schedule_events`, and the `product_schedule` admin push preference key. No data
+  migration.
+- Public paths filtered by `publiclyVisible`: catalogue list/home/discover/detail/search, favourites
+  (list and add), collections add, franchise product counts, restock subscribe (product and design),
+  cart lines, cart sync (a hidden or rescheduled line is removed and reported), checkout quote
+  (`PRODUCT_UNAVAILABLE`) and order creation (`PRODUCT_UNAVAILABLE`). `POST /cart` on a coming-soon
+  product: 409 `PRODUCT_NOT_ON_SALE`. Price sort treats a coming-soon price as absent (no leak through
+  ordering). Clients without `X-OG-Unpriced: 1` never receive a coming-soon product (masked price ⇒
+  the existing 084 rule).
+- Designs: a design is never purchasable before its product; design prices are masked with the
+  product's. Pair-offer and per-design price rules (STEP 86) are unchanged once sales open.
+- `productScheduleJob` (every `PRODUCT_SCHEDULE_INTERVAL_MS`, default 30 s, first run at boot): records
+  each due transition once in `product_schedule_events` (unique per product/kind/instant), under a
+  transaction-level advisory lock (one instance works, others skip), product rows `FOR UPDATE SKIP
+  LOCKED`, one savepoint per product. At the sales instant: requirements met ⇒ `done` and «notify me»
+  subscribers are notified (restock subscriptions on a coming-soon product are accepted and wait for
+  the sales opening); requirements missing (`NO_PRICE`, `NO_STOCK`, `NO_ACTIVE_DESIGN`) ⇒ `blocked`,
+  admin push `product_schedule`, persistent dashboard alert until resolved; processing error ⇒
+  `failed` with its message, retried up to 10 times, shown to admins. Alerts resolve automatically when
+  the requirement is met, the product is hidden, or the sales instant changes. Admin saves and actions
+  run the same processing for that product inside their transaction.
+- Admin API: `publishAt`, `availableForSaleAt`, `isActive` on create; `publishAt`, `availableForSaleAt`
+  on update (absent = untouched, `null` = immediately). Responses carry `publishAt`,
+  `availableForSaleAt`, `lifecycle`, `saleBlockers`, `isPublished`, `isOnSale`. New routes (section
+  `products`): `POST /admin/products/:id/publication {action: publish_now | hide | start_sale}` and
+  `GET /admin/products/schedule-alerts`. `start_sale` refuses a hidden product (`PRODUCT_HIDDEN`) and
+  missing requirements (409 `SALE_REQUIREMENTS_MISSING`, `details.reasons`).
+- Public product responses carry `availableForSaleAt` (non-null only while sales are closed) and never
+  the admin fields.
+
+## 90.3 Dashboard
+
+Product form card «الظهور والبيع»: visibility mode (hidden draft / scheduled / visible now), publication
+date + time, sales mode (with publication / later), sales date + time — all typed in Baghdad time
+(`storeDate`), each editable independently; an unchanged loaded instant is sent back as is even when
+past; a new instant must be in the future and the sales instant not before the publication instant.
+Price is optional while hidden or coming soon. Live customer preview, saved lifecycle tag, and an
+advance warning of what will block the sale. The old «نشط» switch is replaced by the visibility mode.
+Edit page: immediate actions «انشر الآن» / «أخفِ المنتج» / «افتح البيع الآن» and the product's
+alerts. Products list: lifecycle tag with its instant, and a banner listing open schedule alerts. Admin
+push preferences: «تعذّر فتح بيع منتج مجدول».
+
+## 90.4 Sale date and time on each client
+
+The API sends `availableForSaleAt` as a full UTC instant (ISO 8601) and only while sales are closed;
+the price is `null` in the same response. No API change was needed for the time.
+
+| Client | Shows during «coming soon» | Purchase |
+|---|---|---|
+| Flutter (this change) | «يُطرح للبيع YYYY-MM-DD HH:mm» in the price slot of card, row and product page (`saleStartsOn`, `formatStoreIsoDateTime`); the product page's action is «أعلمني عند توفره» (§90.6) | blocked: `price` is `null` ⇒ `priceAnnounced = false` (084 guard) |
+| Flutter builds ≥ 084, older than this change | «السعر لم يُعلن بعد», no date (they ignore the new field); a future `restockAt`, if set, still shows as «متوقع التوفر» | blocked the same way |
+| Flutter builds < 084 (no `X-OG-Unpriced`) | nothing: coming-soon products, and banners pointing to them, are not returned | — |
+| Web store | «قريباً — يُطرح للبيع YYYY-MM-DD HH:mm» on card and page; «أعلمني عند توفره» on the page (§90.6); no Offer in JSON-LD | no add-to-cart; API refuses |
+| Dashboard | Baghdad date + time fields, list tag with «YYYY-MM-DD HH:mm», preview with date + time | — |
+
+Decision (2026-11-24, owner-approved): customers see the **Baghdad date and time**, 24-hour, Western
+digits. The time is dropped when the instant is exactly midnight — a rule this feature defines in one
+helper per client (`formatStoreIsoDateTime` in Flutter, `formatStoreDateTime` in the web store), tested
+there; a day-only schedule never reads «00:00». Reason: sales open
+at an hour; a date alone made a 09:00 opening look open at 08:00. Client-side only, additive: old
+builds are unchanged, the API contract is unchanged, and the date is never compared with the device
+clock. Flutter's price text on the product page is `Flexible` (the Kurdish label overflowed by 6 px at
+360 px). Kurdish key `saleStartsOn` is a machine draft, `NEEDS_NATIVE_REVIEW` (584 keys on this branch,
+0 native-approved).
+
+## 90.5 Banners pointing to products that are not public
+
+Before: a banner kept linking to its product after the product was hidden (the page then 404'd).
+
+Now the public banner read (`/catalog/home`: `banners`, `heroBanner`, `promoBanners`) applies the
+product's own visibility rule: a banner whose destination is a product is returned only when that
+product's page would open for the same client — `publiclyVisible` + `pricedOnly` with the client's
+`X-OG-Unpriced` header. So hidden, scheduled-not-yet-published, and non-existent products suppress their
+banner; a coming-soon product's banner is shown to clients that can open it (web store, current app)
+and not to pre-084 builds; available products and non-product banners are unchanged. The hero slot
+falls to the next banner. Nothing is deleted or rewritten: the banner and its `destination_value` stay,
+and it returns by itself when the product is published. A product banner with an empty value (leads
+nowhere) is unchanged. Chosen over rejecting at save time because a banner is often prepared before a
+scheduled launch.
+
+Admin banner responses (list, create, update) carry `destinationProductStatus`: `null` (destination is not
+a product), `visible`, `coming_soon`, `not_public`, `missing`; the public shape is unchanged. The
+dashboard banner list shows a red tag for `not_public`/`missing` («البنر مخفي عن الزبائن…») and a gold one
+for `coming_soon` («لا يظهر في التطبيقات القديمة»).
+
+## 90.6 «Notify me» on coming-soon products
+
+No new architecture and no new endpoint: the existing restock subscription (`POST/DELETE
+/restock-subscriptions`, `GET /restock-subscriptions/mine[/variants]`, `viewer.restockSubscribed` on
+the product read) is reused.
+
+- Backend: a coming-soon product (visible, sales closed) accepts a subscription even with stock present —
+  «notify me» means «when sales open». Hidden, not-yet-published and non-existent products answer 404;
+  a product on sale with stock answers 409 `PRODUCT_IN_STOCK` (unchanged). Repeated taps are idempotent
+  (`alreadySubscribed`, one row, one admin alert). Ownership comes from the session only. When sales
+  open (job cycle, «افتح البيع الآن», or an admin save) `stockReturned`/`variantsReturned` write one
+  `backInStock` notification per subscriber inside the same transaction and consume the subscription,
+  so concurrent instances, later cycles and restarts never notify twice. A sales opening missed while
+  the server was down is processed by the first cycle after boot. Push delivery follows the existing
+  `stock` preference (`pushOutboxJob`); the in-app notification is always written, as for every
+  restock notification.
+- `GET /restock-subscriptions/mine[/variants]`: `inStock` now means «purchasable now» (stock and sales
+  open), so a coming-soon product is no longer listed as «متوفر الآن». Shape unchanged.
+- Flutter: on a coming-soon product page the bottom action is the existing `RestockNotifyButton`
+  (loading skeleton, guest → login sheet, «سنُعلمك فور توفّره», «أنت على قائمة الانتظار مسبقاً», error
+  snack with unchanged state, busy state blocks duplicate taps, cancel via the existing DELETE). The
+  sale date stays in the price slot; an expected-restock date (`restockAt`) does not replace the
+  waiting state there (`ignoreRestockDate`).
+- Web store: the product page shows the existing `ProductRestockButton` (state from `viewer`, disabled
+  while a request runs) or the login prompt for visitors; «price later» (084) products without a sale
+  date keep no alert, since the API refuses it while stock is present. The toggle now says «أنت على
+  قائمة الانتظار مسبقاً» when the API answers `alreadySubscribed`.
+- Old builds: they do not show the action for coming-soon products (they see «السعر لم يُعلن بعد»);
+  nothing changes for them.
+
+## 90.7 Known limits / open
+
+- Builds older than this change show a coming-soon product as «السعر لم يُعلن بعد» (no date); builds
+  older than 084 never see it. No server-side workaround: putting the sale date into `restockAt` would
+  repurpose an existing field.
+- Notification text (changed 2026-11-24): opening the sale (job cycle, «افتح البيع الآن», or an admin
+  save that opens it) now writes the `saleStarted` template («…» بدأ بيعه الآن) instead of «back in
+  stock». Same notification **type** (`backInStock`: icon, tap-to-open-product, `stock` push
+  preference), same subscription consumption; no schema change, no new endpoint, and every client
+  (including old builds) already renders the server's title/body. Ordinary restock (stock 0 → n on a
+  product that is on sale) keeps «عاد للتوفر»; a coming-soon product with stock returning is deferred
+  until its sale opens. The Arabic wording and the Kurdish are **proposals**: Arabic awaits owner
+  approval, Kurdish awaits a native reviewer (`docs/localization/backend-sale-started-ckb.md`); the
+  Kurdish is not marked approved anywhere. `saleStartsOn` (app string) stays `NEEDS_NATIVE_REVIEW`.
+- Integration with `feat/session-security-remind-me` (098 `restock_subscriptions.kind`, «ذكرني»): that
+  branch classifies **every** `price IS NULL` product as a reminder that requires a future `restockAt`
+  (`REMINDER_NOT_AVAILABLE` otherwise), and gates `stockReturned` on `price IS NOT NULL AND is_active
+  AND stock > 0`. When merging: a coming-soon product (sales closed) must stay eligible for the
+  restock subscription whatever its stored price, and the `stockReturned` gate must keep this branch's
+  `publiclyVisible` + `saleOpen` conditions as well as that branch's `stock > 0`. Its «ذكرني» button
+  and this «أعلمني» button must not both show: coming-soon (has `availableForSaleAt`) → «أعلمني»;
+  price later with a future `restockAt` → «ذكرني».
+  Concrete merge rules (resolve the textual conflicts this way): (1) `restockService.subscribe`:
+  `reminder = product.price === null && product.isOnSale` — a coming-soon product is never a
+  reminder, whatever its stored price; hidden/unpublished stays 404. (2) `notifyRestocked`: group by
+  (locale, kind) as that branch does; reason `sale_opened` swaps only the `restock` group's template
+  to `saleStarted`, a `reminder` subscriber keeps the owner-approved `reminderAvailable` text.
+  (3) `stockReturned` gate: `price IS NOT NULL AND is_active AND publish-visible AND sale open AND
+  stock > 0`. (4) Flutter detail screen order: `!priceAnnounced && saleStartsAt != null` →
+  `RestockNotifyButton(ignoreRestockDate)`; else `!priceAnnounced && remindMeEligible` →
+  `RestockNotifyButton(reminder)`; else the disabled label — `saleStartsAt` wins, so never two
+  buttons. Web `p/[id]/page.tsx`: the `availableForSaleAt` branch renders `ProductRestockButton`, the
+  other unpriced branch `ProductReminderButton`. One subscription row per (user, product) exists
+  either way (`ON CONFLICT DO NOTHING`), so a user cannot hold both kinds.
+- Localization counts: `feat/approval-auto-login` also adds keys (588 there, 584 here); `status.json`,
+  `README.md` counts and `sorani-review-queue.md` must be regenerated after merging, not hand-merged.
+- Dashboard performance: measured in jsdom only (§90.10); no real-browser profile was taken.
+
+## 90.8 Migration numbering — audit and decision (applied 2026-11-24)
+
+The runner (`scripts/migrate.ts`) applies every `.sql` file not yet in `schema_migrations` in **filename
+order**, tracking the **full filename** (`name TEXT UNIQUE`). A repeated number therefore does not break
+the runner, but the filename is the identity: renaming a file that a database has already applied makes
+the runner apply it again. Rollbacks are `scripts/rollback/<same name>.down.sql`;
+`migration-rollback.test.ts` pairs them by name.
+
+Migrations from 096 on every local and `origin` branch and every worktree (including uncommitted files):
+
+| Number | File | Branch(es) | Committed |
+|---|---|---|---|
+| 096 | `096_product_variant_price.sql` | `feat/bulk-product-designs`, `feat/approval-auto-login`, `feat/admin-remove-image-url` | yes |
+| 097 | `097_login_throttle.sql` | `feat/session-security-remind-me` | yes |
+| 098 | `098_restock_subscription_kind.sql` | `feat/session-security-remind-me` | yes |
+| 099 | `099_registration_claims.sql` | `feat/approval-auto-login` | yes |
+| 100 | `100_product_schedule.sql` (was `099_product_schedule.sql`) | `feat/bulk-product-designs` (this work) | **no** |
+
+No branch or worktree uses 100 or above.
+
+Who could have applied the old name `099_product_schedule.sql` (read-only `SELECT` on
+`schema_migrations`, 2026-11-24): the local dev database has no migration from 095 on; the shared local
+test database has `095`, `096_product_variant_price`, `099_registration_claims` and no schedule columns
+or table; the file was never committed, so staging and production (which deploy committed code) cannot
+have it; it was applied only in disposable `postgres:16` containers, since removed. Renaming was
+therefore safe and is done: `100_product_schedule.sql`, `scripts/rollback/100_product_schedule.down.sql`
+(its `schema_migrations` name and refusal message), and every code-comment tag `(099)` → `(100)`. No SQL
+change. Dependencies: the migration touches `products` and `admin_notification_prefs` only; none of
+096_retire/097/098/099_registration_claims touch those, so order between them is free.
+
+Before any deploy, confirm on the target database (read-only) that neither `099_product_schedule.sql`
+nor `100_product_schedule.sql` is in `schema_migrations`. Later migrations take 101+.
+
+## 90.9 STEP numbering — audit and proposal
+
+STEP headings from 86 on, every local and `origin` branch:
+
+| STEP | Section | Where |
+|---|---|---|
+| 86 | Password policy in the web store | `origin/prod`, `origin/staging`, `feat/session-security-remind-me` (approved, deployed) |
+| 86 | Arabic-only content, bulk designs, per-design price | `feat/bulk-product-designs` (committed), copied into `feat/approval-auto-login`, `feat/admin-remove-image-url` |
+| 88 | 90-day session, login hardening, «ذكرني» | `feat/session-security-remind-me` |
+| 89 | Automatic sign-in after approval | `feat/approval-auto-login` |
+| 89 | Dashboard images upload-only | `feat/admin-remove-image-url` |
+| 90 | Scheduled visibility and sales (this section) | `feat/bulk-product-designs` (uncommitted) |
+
+Proposal (not applied to other branches' sections; each is renumbered on its own branch or in the
+integration branch, headings and every `§`/`STEP` reference inside it):
+- Keep 86 (password policy, web store), 87, 88 as they are.
+- Bulk designs (currently «86» on three branches) → **STEP 89**: it precedes the scheduling and image
+  sections that build on it, and later STEPs supersede earlier ones.
+- Scheduling → **STEP 90** (done here).
+- Automatic sign-in after approval → **STEP 91**; Dashboard upload-only images → **STEP 92**.
+This branch's committed STEP 86 heading is left untouched here (approved documentation from another
+session); it is renamed at integration with the others.
+
+## 90.10 Verification
+
+Final runs on 2026-11-24, one suite at a time (nothing else running), after the renumbering:
+
+| Suite | Result |
+|---|---|
+| Migrations, fresh disposable `postgres:16` | fresh apply ✓; re-run applies nothing ✓; rollback refused while a product is scheduled in the future ✓; rollback ✓; upgrade from the previous schema with existing products (dates stay `NULL`, rows unchanged) ✓; second re-run applies nothing ✓ |
+| Backend, another fresh `postgres:16`, migrations only | 143 files, 2463/2463 passed, 0 skipped |
+| Dashboard tests | 60 files, 591/591 passed |
+| Dashboard `tsc -b` / `oxlint` / `vite build --mode prod` | clean (one type error in a new test fixed) / 0 errors, 3 warnings in files this work does not touch / built |
+| Flutter `flutter analyze lib test` | no issues |
+| Flutter tests (all of `test/` except `api_integration_test.dart`) | 2752/2752 passed |
+| Flutter `api_integration_test.dart` | not run — needs a running API on :4000 with a seeded admin; the local dev database is behind (nothing from 095 on) |
+| Web store tests / `tsc --noEmit` / `eslint` / `next build` | 29 files, 269/269 / clean / clean / built |
+| `git diff --check` (tracked and untracked) | clean |
+
+Dashboard performance (measured with a React Profiler probe in jsdom, 2026-11-24): the scheduling card adds
+54 DOM nodes to the product form (533 vs 479) and no buttons, so role queries are unaffected; typing five
+digits into «السعر» costs ~3 extra React commits and ~45% more time (~800 vs ~560 ms). Stubbing only the
+live customer preview removes all of it. A memoised plain-element preview gave no measurable gain and was
+not kept; no other change is supported by a measurement, so none was made. The new form tests run in
+1–2 s each alone on the default timeout; earlier 20 s timeouts came from other suites running in
+parallel, not from the card.
+
+---
+
+# STEP 89 — DASHBOARD IMAGES ARE UPLOAD-ONLY: NO MANUAL IMAGE URL ENTRY (2026-11-23)
+
+Numbered 89 because STEP 88 (`feat/session-security-remind-me`)
+are taken on branches not yet merged. Branch `feat/admin-remove-image-url`, based on
+`feat/bulk-product-designs` (9ea747b, STEP 86).
+
+## 89.1 Decision (owner, 2026-11-23)
+
+- In the dashboard an image is added or replaced **only by uploading a file from the device**. No image
+  field accepts a typed or pasted URL.
+- **Dashboard only. Data and API are unchanged.** No migration. No stored image reference is rewritten
+  or deleted. The API still accepts and returns the same references it did before, so existing records
+  (including externally hosted `https://…` images) keep displaying in the dashboard, the app and the web
+  store. In the dashboard they are shown and saved back unchanged, and can only be replaced by an upload
+  or removed.
+
+## 89.2 Dashboard
+
+- Product gallery (`ImagesEditor`): the per-image «رابط الصورة» field and «إضافة برابط (n/10)» are gone.
+  Each stored image is a 72px thumbnail with preview and delete. The 10-image counter moved to
+  «رفع صورة من الجهاز (n/10)». The validity check (`isValidImageRef`) stays, so an invalid legacy value is
+  still flagged and can be deleted.
+- Colour/design cards (`VariantsEditor`, including STEP 86 bulk designs): the «أو رابط صورة» field is gone.
+  Only «رفع / استبدال» remains (`VariantImageUpload`). It is the direct child of the `Form.Item`, takes the
+  injected `value/onChange` and ignores `onChange`, so an `Upload` change event never writes to the
+  field. The reference is written only by the upload when it completes. Bulk selection, 3-at-a-time
+  uploads, retry, the save-blocking «انتظر» rule and ordering are unchanged.
+- Single image field (`ImageUploadField`, used only by Banners and the web-app promo card): the
+  «أو ألصق رابط صورة مستضافة خارجياً» field is gone. Upload, preview, «إزالة» (promo), the JPG/PNG/WebP
+  and 5 MB limits and the no-permission state are unchanged. The promo image was already
+  `/uploads/…`-only on the server (STEP 82).
+- Categories have no dashboard image field (unchanged).
+
+## 89.3 Tests
+
+- `ImageUpload.test.tsx`: no text input in either component; legacy `/uploads/…` and `https://…` images
+  render and stay in the form; «إزالة» clears.
+- `BannersPage.test.tsx`: no URL field or paste instructions; an external banner image is shown and sent
+  back unchanged on save; a replacement upload sends the new reference. `fillRequired` uploads.
+- `SettingsPage.test.tsx`: the saved promo image is shown as a preview with no URL field.
+- `ProductVariants.test.tsx` / `ProductDesignsBulk.test.tsx`: card images come from uploads (`uploadInto`)
+  and are read from the card's `<img>`; a guard asserts no «رابط صورة» field.
+
+## 89.4 Verification (2026-11-24)
+
+- `tsc -b` clean. `oxlint`: 0 errors (pre-existing warnings only). `vite build --mode prod` succeeds.
+- Full admin suite, `vitest run --maxWorkers=1`: **58 files, 582/582 passed** (569 s).
+- Load trap: with `--maxWorkers=2` while another session ran vitest on the same 4-core / 7 GB machine
+  (load average ~8), earlier runs failed 1 and then 10 tests, almost all timeouts. The failing set changed
+  every run, and each file passed on its own (ProductsPage 11/11 ×4, ProductVariants 19/19 ×2,
+  ProductEditPage 17/17, AdminsPage 14/14, CustomerDetailPage 9/9). The ProductsPage search/back-navigation
+  test waits only the default 1 s for a 350 ms debounce. It does not import any file this step changed.
+
+---
+
+# STEP 89 — AUTOMATIC SIGN-IN AFTER ADMIN APPROVAL (2026-11-23)
+
+Owner requirement: after the dashboard approves a registration, the customer must not type the phone
+and password again — reopening or returning to the app completes sign-in and lands on Home.
+Registration, the admin approval workflow and the login gate are unchanged.
+
+## 89.1 Mechanism — a one-time registration claim (migration 099)
+
+- `POST /auth/register` (still 202, still no session) also returns `claim {id, secret, expiresAt}` when
+  the caller **wrote** the pending password (new registration, or a fresh one after rejection) or
+  **proved** it (resuming a pending request with the same password, bcrypt-compared). Resuming with a
+  different password gets `claim: null` — knowing someone's phone never yields their session.
+- `registration_claims` stores only SHA-256 of the 32-byte secret, bound to the user, the account
+  request and the user's `token_version` at issue. TTL 30 days. No password, no token, no phone.
+- `POST /auth/register/claim {claimId, secret}`: pending → 202 `{status:'pending'}`; approved → 200
+  `{token, user}` (exactly the login contract), once — consumption is atomic under the users row lock
+  and consumes every open claim of the account; rejected → 403 `ACCOUNT_REQUEST_REJECTED`; anything
+  else (wrong secret, unknown/malformed id, consumed, expired, token_version changed by an admin
+  password reset, suspension or deletion) → 410 `REGISTRATION_CLAIM_INVALID`, one response.
+- Resuming a pending request no longer bumps `token_version` (a pending account has no session to
+  revoke; the bump would have killed the owner's claim whenever anyone re-submitted their phone).
+- Own rate limiter (IP + claim id), outside the login flood bucket. No FCM involvement: a push is
+  never proof of approval and carries no secret.
+
+## 89.2 App
+
+- The claim goes to `FlutterSecureStorage` (`pending_registration_claim`) next to the token; the
+  password is never stored. `AuthCubit.loadSession` (cold start, bounded wait 8 s) and
+  `PendingRegistrationWatcher` (app resumed) exchange it; one request in flight at a time.
+- Approved → the session is saved through the normal path and the app goes to Home. Pending → claim
+  kept. Network/5xx/429 → claim kept, retried on the next open/resume. Rejected / invalid / suspended →
+  claim cleared, a message, and manual sign-in with the phone prefilled (the account and request stay).
+- The pending screen shows «الدخول تلقائي بعد الموافقة» as step 3 and a «التحقق من الموافقة الآن»
+  button when a claim exists; otherwise it is unchanged. Five new strings (Kurdish NEEDS_NATIVE_REVIEW).
+
+---
+
+# STEP 91 — BANNERS ARE ADMIN-ONLY; HERO IMAGE POSITION AND SIZE FROM THE DASHBOARD (2026-12-02)
+
+> Number chosen past STEP 86–90. Note: STEP 86 and STEP 89 each already appear twice in this log (web-store password policy / Arabic-only content; upload-only images / auto sign-in) — pre-existing, left unchanged because code comments cite them.
+
+## 91.1 Owner decisions (2026-12-02)
+
+- **Only banners the admin creates are shown.** Zero active banners means no hero card and no promo rail: no fallback, default, generated or promotional banner.
+- **Product prices and banners are independent.** Applying, changing or removing a product discount never creates, shows or changes a banner. Discounts are visible in «العروض» and on product badges only.
+- **The admin positions and sizes the hero banner image visually** (drag, scale slider and numeric input, reset, save). Until an admin saves, the image is drawn exactly as before (end side, vertically centred, 15% drop, owner decision 2026-10-26).
+- The rejected 1.5× / `centreFromEnd` banner-art work is **not** part of this and was not integrated. It exists as uncommitted changes in the `banner-art-1-5x` worktree and as commit `8d92dbbf` («banner art 1.5x height and left-of-centre layout») on `release/full-non-whatsapp` (not in `dev`/`staging`/`prod`).
+
+## 91.2 Root cause of both banner bugs
+
+One source, in Flutter only. `HomeScreen._maxDiscountOf` took the highest `discountPercent` among the home products and passed it to `HomePromoRail(maxDiscount:)`. With no `promo` banners, the rail drew a synthesized card «خصومات فعّالة · حتى X٪». So deleting every banner still left a «banner» whenever any product had a discount (bug A), and a 9% discount on one product produced a 9% «banner» (bug B). The backend was already correct: `DELETE /api/admin/banners/:id` hard-deletes, `/api/catalog/home` returns only `is_active` rows, and no pricing path touches `banners`.
+
+Fix: `maxDiscount`, `_maxDiscountOf` and the synthesized card are removed; `HomePromoRail` renders managed banners or nothing. The `promoActiveDiscounts` / `promoUpToDiscount` strings are now unused but were left in `AppStrings` and the review queue (no localization edits as a side effect).
+
+## 91.3 Hero image placement — model
+
+Migration `101_banner_art_placement.sql` adds `banners.art_x`, `art_y`, `art_scale` (`DOUBLE PRECISION`, nullable). CHECKs: all three NULL or all three set; `art_x, art_y ∈ [0,1]`, `art_scale ∈ [0.5, 2]`. Existing rows stay NULL = legacy drawing. Rollback: `backend/scripts/rollback/101_banner_art_placement.down.sql` (drops the columns/constraints and the `schema_migrations` row; saved placements are lost, banners kept).
+
+Ratios, not pixels, relative to the art box (`_BannerArt`: inset r·(1−1/√2) from top/bottom/end, starting after the widest text column):
+- `x`: fraction of the free horizontal space (box width − image width) measured from the end side: 0 = flush to the card edge, 1 = flush to the text column. The image never goes under the text.
+- `y`: image centre at `y` × box height. At least half the image stays inside the box; overflow past the card edge is clipped by the card.
+- `scale`: multiplies the base height 168. Width follows the image's aspect ratio and is capped at the box width (proportional shrink, never distortion).
+
+## 91.4 API
+
+- Banner DTO (admin list/create/update and `/api/catalog/home`): `artPlacement: {x, y, scale} | null`.
+- `PATCH /api/admin/banners/:id` accepts `artPlacement` (object, strict keys) or `null` (reset). Absent = unchanged. Out-of-range, non-numeric, partial or extra keys → 400 with an Arabic message. Same `can('banners')` guard as every banner route.
+
+## 91.5 Clients
+
+- Flutter: `Banner.artPlacement` (`BannerArtPlacement.tryParse` — a malformed value falls back to the legacy drawing). `HomeHeroCard` passes it to `_BannerArt`; when set, `BannerArtLayout` (a `SingleChildLayoutDelegate`) positions a `FittedBox`-wrapped image. Promo cards ignore it.
+- Dashboard: «موضع الصورة» on hero rows opens `HeroArtEditor`. The preview mirrors the Flutter geometry (`admin/src/components/heroArtGeometry.ts`, the same formulas as `BannerArtLayout`) at 320 / 375 / 412 / 800 widths. Approximations: card height fixed at 197 (Arabic, normal text scale) and the text column reserved at its maximum (190), so `x = 0` and `x = 1` match the app exactly and values in between are proportional. Save sends `{ artPlacement }` only.

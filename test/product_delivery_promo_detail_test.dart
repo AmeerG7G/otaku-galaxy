@@ -36,9 +36,7 @@ const _promoAr = 'هذا المنتج ضمن عرض التوصيل المميّ�
 Product _product({bool promo = true, double amount = 1000}) => Product(
   id: 'p1',
   nameAr: 'مجسم لوفي',
-  nameCkb: 'پەیکەری لوفی',
   descriptionAr: 'وصف',
-  descriptionCkb: 'وەسف',
   price: 25000,
   images: const [],
   stock: 5,

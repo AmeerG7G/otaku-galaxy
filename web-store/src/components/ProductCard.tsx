@@ -1,5 +1,5 @@
 import Link from '@/components/Link';
-import { COMING_SOON, formatIqd, pairOfferLabel, PRICE_COMING_SOON } from '@/lib/format';
+import { COMING_SOON, formatIqd, notOnSaleLabel, pairOfferLabel } from '@/lib/format';
 import { coverImage } from '@/lib/gallery';
 import type { Product } from '@/lib/types';
 
@@ -20,7 +20,7 @@ export function ProductCard({ product, eager = false }: { product: Product; eage
       <div className="product-card__body">
         <span className="product-card__name">{product.name}</span>
         {product.price === null ? (
-          <span className="price-soon">{PRICE_COMING_SOON}</span>
+          <span className="price-soon">{notOnSaleLabel(product)}</span>
         ) : (
           <span className="price-row">
             <span className="price">{formatIqd(product.price)}</span>

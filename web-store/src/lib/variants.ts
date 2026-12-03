@@ -39,13 +39,14 @@ export function safeHex(hex: string | null | undefined): string | null {
   return hex && HEX.test(hex) ? hex : null;
 }
 
-/**
- * The colour name to show on a line: Kurdish when the page renders Kurdish
- * and a translation exists, otherwise Arabic. The store renders Arabic today.
- */
-export function lineColorName(line: LineVariant, language: 'ar' | 'ckb' = 'ar'): string | null {
-  if (language === 'ckb' && line.variantColorNameCkb) return line.variantColorNameCkb;
+/** The colour/design name to show on a line — Arabic, like every business content (2026-11-23). */
+export function lineColorName(line: LineVariant): string | null {
   return line.variantColorName ?? line.variantColorNameAr ?? null;
+}
+
+/** A design with its own price (096) — sold at exactly that price, never in the pair offer. */
+export function hasOwnPrice(variant: Pick<ProductVariant, 'priceOverride'>): boolean {
+  return typeof variant.priceOverride === 'number';
 }
 
 /**

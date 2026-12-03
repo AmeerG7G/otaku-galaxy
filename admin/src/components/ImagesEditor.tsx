@@ -1,7 +1,7 @@
 import { isValidImageRef, resolveMediaUrl } from '../utils/media'
 import { useState } from 'react'
-import { App, Button, Form, Image, Input, Space, Upload } from 'antd'
-import { DeleteOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons'
+import { App, Button, Form, Image, Space, Upload } from 'antd'
+import { DeleteOutlined, UploadOutlined } from '@ant-design/icons'
 import { uploadImage, type UploadPurpose } from '../api/uploadsApi'
 
 const MAX_IMAGES = 10
@@ -47,32 +47,24 @@ export default function ImagesEditor({
 
   return (
     <Form.List name="images">
-      {(fields, { add, remove }) => (
+      {(fields, { remove }) => (
         <>
           {fields.map((field) => (
             <Space key={field.key} align="start" style={{ display: 'flex' }} wrap>
-              <Image
-                src={resolveMediaUrl(images[field.name])}
-                width={48}
-                height={48}
-                style={{ objectFit: 'cover', borderRadius: 4 }}
-                preview={false}
-                fallback={PLACEHOLDER_IMAGE}
-              />
               <Form.Item
                 name={field.name}
                 rules={[
-                  { required: true, message: 'رابط الصورة مطلوب' },
                   {
+                    // صورٌ محفوظة سابقاً قد تكون روابط خارجية؛ تبقى كما هي ما دامت صالحة.
                     validator: (_rule, value: string) =>
-                      !value || isValidImageRef(value)
+                      value && isValidImageRef(value)
                         ? Promise.resolve()
                         : Promise.reject(new Error('رابط الصورة غير صالح')),
                   },
                 ]}
-                style={{ flex: 1, minWidth: 260 }}
+                style={{ marginBottom: 8 }}
               >
-                <Input placeholder="رابط الصورة" />
+                <StoredImage />
               </Form.Item>
               <Button
                 danger
@@ -96,19 +88,29 @@ export default function ImagesEditor({
                 loading={uploading}
                 disabled={fields.length >= MAX_IMAGES}
               >
-                رفع صورة من الجهاز
+                رفع صورة من الجهاز ({fields.length}/{MAX_IMAGES})
               </Button>
             </Upload>
-            <Button
-              icon={<PlusOutlined />}
-              onClick={() => add('')}
-              disabled={fields.length >= MAX_IMAGES}
-            >
-              إضافة برابط ({fields.length}/{MAX_IMAGES})
-            </Button>
           </Space>
         </>
       )}
     </Form.List>
+  )
+}
+
+/**
+ * صورةٌ محفوظة في القائمة: عرضٌ فقط. الطريقة الوحيدة لإضافة صورة هي الرفع من
+ * الجهاز (لا إدخال رابط يدوياً)؛ ‎Form.Item‎ يمرّر القيمة لتبقى مسجّلةً وتُتحقَّق.
+ */
+function StoredImage({ value }: { value?: string }) {
+  return (
+    <Image
+      src={resolveMediaUrl(value)}
+      width={72}
+      height={72}
+      alt="صورة المنتج"
+      style={{ objectFit: 'cover', borderRadius: 6 }}
+      fallback={PLACEHOLDER_IMAGE}
+    />
   )
 }

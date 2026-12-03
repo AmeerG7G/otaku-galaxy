@@ -93,8 +93,6 @@ describe('[CRITICAL] سعر القطعتين من اللوحة إلى المخز
       .send({
         nameAr: `${TAG} ${name}`,
         descriptionAr: 'وصف',
-        nameCkb: `${TAG} ${name}`,
-        descriptionCkb: 'وەسف',
         price: 4000,
         pairPrice: 7000,
         categoryId: catalog.categoryId,
@@ -157,7 +155,7 @@ describe('[CRITICAL] سعر القطعتين من اللوحة إلى المخز
     const bad = await api
       .post('/api/admin/products')
       .set(admin())
-      .send({ nameAr: `${TAG} بلا سعر`, descriptionAr: 'و', nameCkb: `${TAG} بلا سعر`, descriptionCkb: 'و', price: null, pairPrice: 7000, categoryId: catalog.categoryId, stock: 1 });
+      .send({ nameAr: `${TAG} بلا سعر`, descriptionAr: 'و', price: null, pairPrice: 7000, categoryId: catalog.categoryId, stock: 1 });
     expect(bad.status).toBe(400);
     expect(bad.body.error.code).toBe('INVALID_PAIR_PRICE');
   });
@@ -384,8 +382,6 @@ describe('[CRITICAL] تطبيق 1.0.0 المثبَّت وسعر القطعتين
       .send({
         nameAr: `${TAG} ${name}`,
         descriptionAr: 'وصف',
-        nameCkb: `${TAG} ${name}`,
-        descriptionCkb: 'وەسف',
         price: 4000,
         pairPrice: 7000,
         categoryId: catalog.categoryId,

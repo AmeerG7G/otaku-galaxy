@@ -101,6 +101,9 @@ class _RecordingStorage implements AuthLocalStorage {
     _token = null;
     _userJson = null;
   }
+
+  @override
+  Future<void> replaceToken(String token) => saveSession(token, getUserJson() ?? '');
 }
 
 Map<String, dynamic> _user({String language = 'ar'}) => {
@@ -161,7 +164,7 @@ class _Harness {
       languageOf: () => locale.state,
     );
     // نفس الربط الذي يقيمه `injection_container.dart`.
-    api.onUnauthorized = () => auth.forceLogout();
+    api.onUnauthorized = auth.sessionRejected;
     locale.onLanguageChanged = (_) => auth.syncPreferredLanguage();
 
     await auth.loadSession();

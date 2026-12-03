@@ -6,48 +6,33 @@ import { bannerRepo, governorateRepo } from '../repositories/storefrontRepo.js';
 import type { ProductSort } from '../types/index.js';
 import { Errors } from '../utils/errors.js';
 import type { AppLocale } from '../utils/locale.js';
-import {
-  localizeBanner,
-  localizeNamed,
-  localizeOption,
-  localizeProduct,
-} from '../utils/localize.js';
+import { localizeNamed } from '../utils/localize.js';
 
 /**
- * قسمٌ ومعه أقسامه الفرعية — كلاهما يُحسم لغةً.
+ * قسمٌ ومعه أقسامه الفرعية — باسميهما العربيين في كل واجهة (المحتوى التجاري
+ * عربيٌّ وحده، 2026-11-23).
  *
- * `key` هوية القسم الثابتة عبر اللغات والبيئات: اسمه العربي الفريد (الهجرة
- * 002)، لا نصٌّ يُعرض. التطبيق يقفل الترتيب المعتمد وألوان البطاقات عليها؛
- * كان يقفلهما على `name`، فلمّا صار `name` كردياً فقدت الأقسام الستة
- * رتبتها ولونها. المعرّف لا يصلح: `UUID` يختلف بين البيئات.
+ * `key` هوية القسم الثابتة عبر البيئات: اسمه العربي الفريد (الهجرة 002)، لا
+ * نصٌّ يُعرض. التطبيق يقفل الترتيب المعتمد وألوان البطاقات عليها. يبقى حقلاً
+ * مستقلاً عن `name` لأن التطبيقات المثبّتة تقرؤه.
  */
-function localizeCategory<
-  T extends {
-    name: string;
-    nameCkb?: string | null;
-    subcategories: Array<{ name: string; nameCkb?: string | null }>;
-  },
->(category: T, locale: AppLocale) {
-  const { subcategories, ...rest } = localizeNamed(category, locale) as T;
-  return {
-    ...rest,
-    key: category.name,
-    subcategories: subcategories.map((s) => localizeNamed(s, locale)),
-  };
+function withCategoryKey<T extends { name: string }>(category: T) {
+  return { ...category, key: category.name };
 }
 
 export const catalogService = {
   /** بيانات الصفحة الرئيسية: بانرات، عروض، مختارات، أقسام، اكتشاف عشوائي. */
-  async getHome(locale: AppLocale, { includeUnpriced = false }: { includeUnpriced?: boolean } = {}) {
+  async getHome({ includeUnpriced = false }: { includeUnpriced?: boolean } = {}) {
     // بذرة ثابتة ← ترتيب «اكتشف» مستقر بين الطلبات بدل قائمة تتبدّل بكل تحديث.
     const DISCOVER_SEED = 'home';
     const DISCOVER_LIMIT = 10;
 
     const [banners, heroBanners, promoBanners, offers, selected, categories, discover] =
       await Promise.all([
-      bannerRepo.listActive(db),
-      bannerRepo.listActive(db, 'hero'),
-      bannerRepo.listActive(db, 'promo'),
+      // بنرٌ لمنتجٍ لا يراه هذا العميل لا يُعرض له (100) — بقاعدة المنتج نفسها.
+      bannerRepo.listActive(db, undefined, { includeUnpriced }),
+      bannerRepo.listActive(db, 'hero', { includeUnpriced }),
+      bannerRepo.listActive(db, 'promo', { includeUnpriced }),
       productRepo.list(db, { page: 1, limit: 8, isOffer: true, includeUnpriced }),
       productRepo.list(db, { page: 1, limit: 8, isSelected: true, includeUnpriced }),
       categoryRepo.list(db),
@@ -57,26 +42,26 @@ export const catalogService = {
     ]);
 
     return {
-      banners: banners.map((b) => localizeBanner(b, locale)),
+      banners,
       /**
        * لوحة البطل — واحدة تُعرض: الأولى ترتيباً.
        *
        * الموضع واحد في التصميم، فإرسال قائمة كان سيترك التطبيق يقرّر أيّها
        * يعرض — قرارٌ يخصّ المسؤول لا الجهاز. الترتيب في اللوحة هو الجواب.
        */
-      heroBanner: heroBanners[0] ? localizeBanner(heroBanners[0], locale) : null,
+      heroBanner: heroBanners[0] ?? null,
       /** الشريط الترويجي — عدد مفتوح بترتيب المسؤول. */
-      promoBanners: promoBanners.map((b) => localizeBanner(b, locale)),
-      offers: offers.items.map((p) => localizeProduct(p, locale)),
-      selectedProducts: selected.items.map((p) => localizeProduct(p, locale)),
-      categories: categories.map((c) => localizeCategory(c, locale)),
-      discover: discover.map((p) => localizeProduct(p, locale)),
+      promoBanners,
+      offers: offers.items,
+      selectedProducts: selected.items,
+      categories: categories.map(withCategoryKey),
+      discover,
     };
   },
 
-  async listCategories(locale: AppLocale) {
+  async listCategories() {
     const items = await categoryRepo.list(db);
-    return items.map((c) => localizeCategory(c, locale));
+    return items.map(withCategoryKey);
   },
 
   async listProducts(options: {
@@ -89,33 +74,24 @@ export const catalogService = {
     sort?: ProductSort;
     /** «السعر يُعلن قريباً» (084) — لمن يطلبه صراحةً فقط. */
     includeUnpriced?: boolean;
-  }, locale: AppLocale) {
-    const page = await productRepo.list(db, options);
-    return { ...page, items: page.items.map((p) => localizeProduct(p, locale)) };
+  }) {
+    return productRepo.list(db, options);
   },
 
   /**
-   * البحث بلغة الطلب نفسها التي تُحسم بها الأسماء (`resolveLocale` —
-   * ترويسة `Accept-Language` التي يرسلها التطبيق بلغة واجهته). لا معامل
-   * `?lang=` ثانٍ: آليةٌ واحدة للغة في الـAPI كله.
+   * البحث في المحتوى العربي — ما تعرضه كل واجهة (المحتوى التجاري عربيٌّ وحده،
+   * 2026-11-23). لغة الواجهة لا تغيّر النتائج.
    */
-  async search(query: string, page: number, limit: number, locale: AppLocale, includeUnpriced = false) {
-    const result = await productRepo.search(db, query, page, limit, locale, includeUnpriced);
-    return { ...result, items: result.items.map((p) => localizeProduct(p, locale)) };
+  async search(query: string, page: number, limit: number, includeUnpriced = false) {
+    return productRepo.search(db, query, page, limit, includeUnpriced);
   },
 
-  async productDetail(id: string, locale: AppLocale, includeUnpriced = false) {
+  async productDetail(id: string, includeUnpriced = false) {
     // تمثيل المنتج يأتي من المُحوِّل المعتمد؛ الخيارات وحدها إضافة التفاصيل.
     // بلا سعرٍ معلن ولم يُطلب ⇒ ٤٠٤ كالمعطَّل: التطبيق المثبَّت لا يرى «٠ د.ع».
     const product = await productRepo.findDetailById(db, id, { includeUnpriced });
     if (!product) throw Errors.notFound('المنتج غير موجود');
-    const localized = localizeProduct(product, locale);
-    const options = (product as { options?: unknown }).options;
-    if (!Array.isArray(options)) return localized;
-    return {
-      ...localized,
-      options: options.map((o) => localizeOption(o as never, locale)),
-    };
+    return product;
   },
 
   /**

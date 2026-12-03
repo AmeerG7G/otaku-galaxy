@@ -100,7 +100,6 @@ const _offline = AppException('connection error', messageKey: 'errConnection');
 Product _product(String id, String name) => Product(
   id: id,
   nameAr: name,
-  nameCkb: name,
   price: 1000,
   images: ['https://cdn.test/$id.png'],
   stock: 5,

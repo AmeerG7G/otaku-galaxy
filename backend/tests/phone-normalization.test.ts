@@ -191,7 +191,8 @@ describe('التطبيع عبر مسارات المصادقة', () => {
       .send({ username: 'الثاني', phone: canonical, password: 'quiet-river-731',
         gender: 'male',
       });
-    expect(again.status).toBeGreaterThanOrEqual(400);
+    // الردّ لا يكشف الرقم المأخوذ (202 كأي طلب — STEP 88)؛ المهمّ أن لا حساب ثانٍ.
+    expect(again.status).toBe(202);
 
     const { rows } = await db.query<{ total: string }>(
       `SELECT count(*)::text AS total FROM users

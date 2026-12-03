@@ -8,16 +8,16 @@ import { cspNonce, JsonLd } from '@/components/JsonLd';
 import { ProductGrid } from '@/components/ProductCard';
 import { ProductGallery } from '@/components/ProductGallery';
 import { ProductReviews } from '@/components/ProductReviews';
-import { ColorRestockList, ProductRestockButton, RestockLoginPrompt } from '@/components/RestockAlerts';
+import { ColorRestockList, ProductReminderButton, ProductRestockButton, ReminderLoginPrompt, RestockLoginPrompt } from '@/components/RestockAlerts';
 import { VariantSelectionProvider } from '@/components/VariantSelection';
 import { listCategories, listProductReviews, listProducts } from '@/lib/catalog';
 import { siteOrigin } from '@/lib/config';
 import { coverImage } from '@/lib/gallery';
-import { COMING_SOON, displayRestockAt, formatIqd, formatStoreDate, pairOfferLabel, PRICE_COMING_SOON } from '@/lib/format';
+import { campaignEndsLabel, COMING_SOON, displayRestockAt, formatIqd, formatStoreDate, isReminderEligible, notOnSaleLabel, pairOfferLabel } from '@/lib/format';
 import { breadcrumbJsonLd, HOME_LABEL, openGraph, productCanonical, productDescription, productJsonLd, type Crumb } from '@/lib/seo';
 import { readSession } from '@/lib/server-session';
 import type { Category, Product } from '@/lib/types';
-import { customerVariants, variantAvailable } from '@/lib/variants';
+import { customerVariants, hasOwnPrice, variantAvailable } from '@/lib/variants';
 import { loadProduct } from './load';
 
 export const dynamic = 'force-dynamic';
@@ -102,13 +102,30 @@ export default async function ProductPage({ params, searchParams }: Props) {
       <div>
         <h1>{product.name}</h1>
         {product.price === null ? (
-          // Announced before its price (084): shown, never sold — no add-to-cart,
-          // no stock state. The API refuses it at cart, quote and order anyway.
+          // Announced before its price (084), or scheduled «coming soon» (100, the
+          // API hides the price until sales open): shown, never sold — no
+          // add-to-cart, no stock state. The API refuses it at cart, quote and order.
           <>
-            <p className="price-soon price-soon--detail">{PRICE_COMING_SOON}</p>
-            {restockOn ? <p className="pill pill-low">متوقع التوفر: {formatStoreDate(restockOn)}</p> : null}
+            <p className="price-soon price-soon--detail">{notOnSaleLabel(product)}</p>
+            {restockOn && !product.availableForSaleAt ? <p className="pill pill-low">متوقع التوفر: {formatStoreDate(restockOn)}</p> : null}
             {product.description ? <p>{product.description}</p> : null}
-            <p className="hint">يُتاح الطلب حين يُعلن السعر.</p>
+            <p className="hint">{product.availableForSaleAt ? 'يُتاح الطلب عند فتح البيع.' : 'يُتاح الطلب حين يُعلن السعر.'}</p>
+            {/* Scheduled «coming soon» (100): the existing alert — the API accepts it
+                and notifies when the sale opens. «Price later» (084) with a future
+                expected date gets «ذكرني» (098) instead; otherwise neither alert. */}
+            {product.availableForSaleAt ? (
+              viewer ? (
+                <ProductRestockButton productId={product.id} initial={viewer.restockSubscribed} />
+              ) : !session ? (
+                <RestockLoginPrompt productId={product.id} />
+              ) : null
+            ) : isReminderEligible(product) ? (
+              viewer ? (
+                <ProductReminderButton productId={product.id} initial={viewer.restockSubscribed} />
+              ) : !session ? (
+                <ReminderLoginPrompt productId={product.id} />
+              ) : null
+            ) : null}
           </>
         ) : (
           <>
@@ -117,9 +134,14 @@ export default async function ProductPage({ params, searchParams }: Props) {
               {product.previousPrice ? <span className="price-previous">{formatIqd(product.previousPrice)}</span> : null}
               {product.discountPercent ? <span className="pill pill-promo">خصم {product.discountPercent}٪</span> : null}
             </p>
+            {campaignEndsLabel(product.campaign?.endsAt) ? (
+              // A campaign with an end date (102): when this price stops — Baghdad time.
+              <p className="hint" data-campaign-ends>{campaignEndsLabel(product.campaign?.endsAt)}</p>
+            ) : null}
             {product.pairPrice != null ? (
               <p className="pill pill-promo pill-offer">
                 {pairOfferLabel(product.pairPrice)} بدل {formatIqd(product.price * 2)} — ولو اختلف الخيار
+                {variants.some(hasOwnPrice) ? ' (عدا ذات السعر الخاص)' : ''}
               </p>
             ) : null}
             {product.hasDeliveryPromo && product.deliveryPromoAmount > 0 ? (
