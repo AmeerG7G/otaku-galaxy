@@ -126,7 +126,6 @@ describe('product page', () => {
       id,
       colorName: name,
       colorNameAr: name,
-      colorNameCkb: null,
       colorHex: '#ff0000',
       imageUrl: '/uploads/product/x.png',
       stock,
@@ -144,6 +143,54 @@ describe('product page', () => {
     expect(html).toContain('إلغاء التنبيه');
     expect(html).not.toContain('بانتظار التوفر — إلغاء التنبيه');
     expect(html.match(/restock-color"/g)).toHaveLength(1);
+  });
+
+  // Scheduled «coming soon» (100): no price, the sale date, and the existing alert.
+  const comingSoon: Product = { ...base, price: null, stock: 4, availableForSaleAt: '2099-02-23T06:00:00.000Z' };
+
+  it('coming soon: a customer gets «أعلمني» with their own state, a visitor the login prompt', async () => {
+    state.session = session;
+    let html = await productHtml({ ...comingSoon, viewer: { isFavorite: false, restockSubscribed: false, restockVariantIds: [] } });
+    expect(html).toContain('يُطرح للبيع 2099-02-23 09:00');
+    expect(html).toContain('أعلمني عند توفره');
+    expect(html).toContain('aria-pressed="false"');
+    expect(html).not.toContain('data-add-to-cart');
+
+    html = await productHtml({ ...comingSoon, viewer: { isFavorite: false, restockSubscribed: true, restockVariantIds: [] } });
+    expect(html).toContain('بانتظار التوفر — إلغاء التنبيه');
+
+    state.session = null;
+    html = await productHtml(comingSoon);
+    expect(html).toContain('لنعلمك عند توفر المنتج نحتاج حسابك');
+    expect(html).not.toContain('أعلمني عند توفره');
+  });
+
+  it('price later (084, no sale date) keeps no alert — the API refuses it while stock is present', async () => {
+    state.session = session;
+    const html = await productHtml({ ...comingSoon, availableForSaleAt: null, viewer: { isFavorite: false, restockSubscribed: false, restockVariantIds: [] } });
+    expect(html).not.toContain('أعلمني عند توفره');
+    expect(html).not.toContain('لنعلمك عند توفر المنتج');
+  });
+
+  it('D5: scheduled coming-soon keeps scheduled button even with future restockAt; unpriced with future restockAt shows «ذكرني»', async () => {
+    state.session = session;
+    const futureRestock = '2099-03-01T21:00:00.000Z';
+    const scheduledHtml = await productHtml({
+      ...comingSoon,
+      restockAt: futureRestock,
+      viewer: { isFavorite: false, restockSubscribed: false, restockVariantIds: [] },
+    });
+    expect(scheduledHtml).toContain('أعلمني عند توفره');
+    expect(scheduledHtml).not.toContain('ذكرني');
+
+    const reminderHtml = await productHtml({
+      ...comingSoon,
+      availableForSaleAt: null,
+      restockAt: futureRestock,
+      viewer: { isFavorite: false, restockSubscribed: false, restockVariantIds: [] },
+    });
+    expect(reminderHtml).toContain('ذكرني');
+    expect(reminderHtml).not.toContain('أعلمني عند توفره');
   });
 
   it('no reviews: the app\'s empty state; a next page only when the API returned one more', async () => {

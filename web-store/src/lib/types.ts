@@ -42,16 +42,19 @@ export interface ProductOption {
  */
 export interface ProductVariant {
   id: string;
-  /** Resolved for the request language (the store asks for Arabic). */
+  /** Arabic — business content is Arabic-only (2026-11-23). */
   colorName: string;
   colorNameAr: string;
-  colorNameCkb: string | null;
   /** `#RRGGBB` or `null`. */
   colorHex: string | null;
   imageUrl: string;
   stock: number;
   isActive: boolean;
   sortOrder: number;
+  /** This design's own price (096); `null`/absent = inherits the product price. */
+  priceOverride?: number | null;
+  /** The price it sells at (server-computed); absent from an older API. */
+  price?: number | null;
 }
 
 /**
@@ -63,7 +66,6 @@ export interface LineVariant {
   variantId?: string | null;
   variantColorName?: string | null;
   variantColorNameAr?: string | null;
-  variantColorNameCkb?: string | null;
   variantColorHex?: string | null;
   /** What the option is (090): colour, design or size; absent/null = colour. */
   variantKind?: VariantKind | null;
@@ -87,9 +89,20 @@ export interface Product {
   isActive: boolean;
   previousPrice: number | null;
   discountPercent: number | null;
+  /**
+   * A discount campaign in force now (migration 102); `null`/absent = none.
+   * `price` is already after it and `previousPrice` before it — never subtract here.
+   */
+  campaign?: ProductCampaign | null;
   hasDeliveryPromo: boolean;
   deliveryPromoAmount: number;
   restockAt: string | null;
+  /**
+   * When sales open for a scheduled «coming soon» product (100) — sent only
+   * while it is still ahead, together with `price: null`. Absent/`null` = on sale
+   * (or an older API).
+   */
+  availableForSaleAt?: string | null;
   options?: ProductOption[];
   /** Ordered colours; `[]`/absent = no colours (the product's own stock is sold). */
   variants?: ProductVariant[];
@@ -133,6 +146,16 @@ export interface Zone {
   deliveryFee: number;
 }
 
+/** A campaign discount as the API reports it (102) — display only. */
+export interface ProductCampaign {
+  amount: number;
+  originalPrice: number;
+  finalPrice: number;
+  percent: number | null;
+  /** `null` = no end date. */
+  endsAt: string | null;
+}
+
 export interface CartLine extends LineVariant {
   id: string;
   productId: string;
@@ -148,6 +171,11 @@ export interface CartLine extends LineVariant {
   stock: number;
   hasDeliveryPromo: boolean;
   deliveryPromoAmount: number;
+  /** Campaign discount per piece now (102); `unitPrice` is after it. `null`/absent = none. */
+  campaignDiscount?: number | null;
+  originalUnitPrice?: number | null;
+  campaignPercent?: number | null;
+  campaignEndsAt?: string | null;
 }
 
 export interface CartAdjustment {

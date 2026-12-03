@@ -136,11 +136,11 @@ void main() {
   group('صفحة المنتج', () {
     setUpAll(loadProjectFonts);
     for (final language in AppLanguage.values) {
-      testWidgets('[CRITICAL] ${language.code}: زرٌّ معطَّل يقول السبب، لا سعر، والموعد القادم ظاهر', (tester) async {
+      testWidgets('[CRITICAL] ${language.code}: بلا موعد — زرٌّ معطَّل يقول السبب، لا سعر، ولا «ذكرني»', (tester) async {
         useGeoView(tester, kGeoViews.first);
         await pumpFixtureApp(
           tester,
-          home: const ProductDetailScreen(productId: fixtureUnpricedId),
+          home: const ProductDetailScreen(productId: fixtureUnpricedUndatedId),
           language: language,
           textScale: 1.0,
         );
@@ -151,18 +151,58 @@ void main() {
           find.ancestor(of: find.text(label).last, matching: find.byType(AnimePrimaryButton)),
         );
         expect(button.onPressed, isNull);
+        expect(find.byKey(const Key('product_remind_me')), findsNothing);
+        expect(find.text(AppStrings.of(language)('remindMe')), findsNothing);
         expect(find.textContaining('د.ع'), findsNothing);
         expect(find.text(AppStrings.of(language)('outOfStock')), findsNothing);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('[CRITICAL] ${language.code}: موعدٌ قادم — «ذكرني» قابلٌ للضغط، والموعد ظاهر، ولا سعر', (tester) async {
+        useGeoView(tester, kGeoViews.first);
+        await pumpFixtureApp(
+          tester,
+          home: const ProductDetailScreen(productId: fixtureUnpricedId),
+          language: language,
+          textScale: 1.0,
+        );
+        await settleFixture(tester);
+        final strings = AppStrings.of(language);
+        // مكان السعر ما يزال يقول «السعر لم يُعلن بعد»؛ الزرّ وحده صار «ذكرني».
+        expect(find.text(strings('priceNotAnnounced')), findsOneWidget);
+        expect(find.byKey(const Key('product_remind_me')), findsOneWidget);
+        final button = tester.widget<AnimePrimaryButton>(
+          find.ancestor(of: find.text(strings('remindMe')), matching: find.byType(AnimePrimaryButton)),
+        );
+        expect(button.onPressed, isNotNull);
+        expect(find.textContaining('د.ع'), findsNothing);
+        expect(find.text(strings('outOfStock')), findsNothing);
         // الموعد القادم يُعرض رقمياً (STEP 77): 2099-03-01T21:00Z = منتصف ليل
         // ٢ آذار ببغداد ← «2099-03-02» في اللغتين، بلا اسم شهر.
         expect(find.textContaining('2099-03-02'), findsOneWidget);
-        expect(
-          find.textContaining(AppStrings.of(language)('monthMarch')),
-          findsNothing,
-        );
+        expect(find.textContaining(strings('monthMarch')), findsNothing);
         expect(tester.takeException(), isNull);
       });
     }
+
+    test('شرط «ذكرني»: بلا سعر + موعدٌ قادم — المسعَّر أو بلا موعد أو بموعدٍ مضى لا', () {
+      final now = DateTime.utc(2026, 11, 20);
+      Product make({required bool priced, DateTime? at}) => Product(
+        id: 'x',
+        nameAr: 'x',
+        descriptionAr: '',
+        price: priced ? 5000 : 0,
+        priceAnnounced: priced,
+        images: const [],
+        stock: 0,
+        categoryId: 'c',
+        restockAt: at,
+      );
+      expect(make(priced: false, at: DateTime.utc(2026, 12, 1)).remindMeEligibleAt(now), isTrue);
+      expect(make(priced: true, at: DateTime.utc(2026, 12, 1)).remindMeEligibleAt(now), isFalse);
+      expect(make(priced: false).remindMeEligibleAt(now), isFalse);
+      expect(make(priced: false, at: DateTime.utc(2026, 11, 1)).remindMeEligibleAt(now), isFalse);
+    });
   });
 
   group('الطلب يطلبها صراحةً', () {

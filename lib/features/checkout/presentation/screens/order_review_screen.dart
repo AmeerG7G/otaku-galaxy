@@ -12,7 +12,6 @@ import '../../../cart/presentation/widgets/line_color_label.dart';
 import '../../../main_navigation/presentation/screens/main_navigation_screen.dart';
 import '../../../orders/domain/entities/order_data.dart';
 import '../../../orders/domain/usecases/place_order_usecase.dart';
-import '../../../products/domain/entities/product.dart';
 import '../../../settings/presentation/cubit/locale_cubit.dart';
 import '../widgets/order_success_view.dart';
 
@@ -359,7 +358,7 @@ class _OrderReviewScreenState extends State<OrderReviewScreen>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      localizedProductName(data.items[i].product, context.language),
+                      data.items[i].product.nameAr,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodyMedium?.copyWith(

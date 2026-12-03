@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { db } from '../src/database/pool.js';
-import { api, approveAsAdmin, createAdminUser, registerAndLogin, simulateLegacyNullGender } from './helpers.js';
+import { api, approveAsAdmin, createAdminUser, registerAndLogin, simulateLegacyNullGender, registeredUser } from './helpers.js';
 
 /**
  * حقل الجنس — مطلوب عند التسجيل الجديد، محصَّن بالقاعدة، ولا يُخمَّن أبداً.
@@ -107,7 +107,7 @@ describe('التسجيل بالجنس', () => {
       gender: 'female',
     });
     expect(resumed.status).toBe(202);
-    expect(resumed.body.data.user.gender).toBe('female');
+    expect((await registeredUser(phone)).gender).toBe('female');
   });
 });
 
@@ -234,7 +234,7 @@ describe('تمثيل الجنس في الـAPI', () => {
       password,
       gender: 'female',
     }).expect(202);
-    expect(registered.body.data.user.gender).toBe('female');
+    expect((await registeredUser(phone)).gender).toBe('female');
 
     await approveAsAdmin(registered.body.data.request.id as string);
 

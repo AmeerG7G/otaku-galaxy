@@ -5,7 +5,10 @@ import { startAnalyticsScheduler } from './jobs/analyticsJob.js';
 import { startPushOutboxScheduler } from './jobs/pushOutboxJob.js';
 import { trackingService } from './services/trackingService.js';
 import { startRatingReminderScheduler } from './jobs/ratingReminderJob.js';
+import { startProductScheduleScheduler } from './jobs/productScheduleJob.js';
 import { probeUploadsWritable } from './storage/index.js';
+import { loginThrottleRepo } from './repositories/loginThrottleRepo.js';
+import { db } from './database/pool.js';
 import { MEDIA_PURPOSES } from './types/index.js';
 
 const app = createApp();
@@ -39,6 +42,15 @@ const stopRatingReminders = startRatingReminderScheduler();
 const stopPushOutbox = startPushOutboxScheduler();
 // التحليلات التاريخية — ملخّصات يومية/شهرية وإغلاق الأشهر المنقضية (STEP 67).
 const stopAnalytics = startAnalyticsScheduler();
+// عدّاد محاولات الدخول (097): الصفوف المنسيّة تُحذف كل ساعة. الحدّ نفسه لا
+// يعتمد على التنظيف — الصفّ القديم يُعامَل صفراً عند المحاولة التالية.
+const purgeLoginThrottle = setInterval(() => {
+  void loginThrottleRepo.purgeStale(db).catch((error) => console.error('[login-throttle] purge failed', error));
+}, 60 * 60 * 1000);
+purgeLoginThrottle.unref();
+// جدولة ظهور المنتجات وبيعها (100): تسجيل الانتقالات، تنبيه «تعذّر فتح البيع»،
+// وتبليغ المنتظرين — الدورة الأولى فوراً فتلتقط ما فات أثناء التوقّف.
+const stopProductSchedule = startProductScheduleScheduler();
 // مجلّدات الرفع قابلة للكتابة؟ تحذيرٌ في السجلّ وحده، لا يمنع الإقلاع.
 void probeUploadsWritable(MEDIA_PURPOSES).catch((error) => console.error('[uploads] probe failed', error));
 // حقبة التتبّع تتبع الإعداد عند كل إقلاع (D3: مطفأ افتراضياً) — من أي يومٍ بدأ القياس.
@@ -60,6 +72,8 @@ async function shutdown(reason: string, exitCode = 0) {
   stopRatingReminders();
   stopPushOutbox();
   stopAnalytics();
+  clearInterval(purgeLoginThrottle);
+  stopProductSchedule();
   server.close(async () => {
     await closePools();
     process.exit(exitCode);

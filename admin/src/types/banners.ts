@@ -18,15 +18,21 @@ export const PLACEMENT_HINTS: Record<BannerPlacement, string> = {
   promo: 'الشريط الأفقي تحت اللوحة الكبيرة. عدد مفتوح، والترتيب يحدّده «الترتيب».',
 }
 
-/**
- * نصّ البنر بلغتيه (هجرة ٠٦٧) — أربعة حقول مستقلة يكتبها المسؤول بيده، لا
- * ترجمة آلية ولا نسخ بين اللغتين. كلٌّ اختياري: `null` = لا نصّ بهذه اللغة.
- */
+/** نصّ البنر العربي — كلٌّ اختياري: `null` = لا نصّ (الكردي متقاعد، 2026-11-23). */
 export interface BannerContent {
   titleAr: string | null
   subtitleAr: string | null
-  titleCkb: string | null
-  subtitleCkb: string | null
+}
+
+/**
+ * موضع صورة بنر البطل وحجمها (هجرة ١٠١) — نِسَبٌ لا بكسلات:
+ * `x` ∈ [0,1] من جهة النهاية إلى حدّ النصّ، `y` ∈ [0,1] مركز الصورة عمودياً،
+ * `scale` ∈ [0.5,2] مضاعِف الارتفاع الأساسي. `null` = الرسم الافتراضي.
+ */
+export interface BannerArtPlacement {
+  x: number
+  y: number
+  scale: number
 }
 
 export interface AdminBanner extends BannerContent {
@@ -40,6 +46,14 @@ export interface AdminBanner extends BannerContent {
   destinationValue: string | null
   sortOrder: number
   isActive: boolean
+  /**
+   * حال منتج الوجهة (100) — `null`/غائب = الوجهة ليست منتجاً (أو خادمٌ أقدم).
+   * `not_public`/`missing`: البنر لا يُعرض للزبائن حتى يظهر المنتج؛
+   * `coming_soon`: يُعرض للتطبيق الأحدث والموقع فقط.
+   */
+  destinationProductStatus?: 'missing' | 'not_public' | 'coming_soon' | 'visible' | null
+  /** غيابها (خادمٌ أقدم من ١٠١) كـ`null`: الرسم الافتراضي. */
+  artPlacement?: BannerArtPlacement | null
 }
 
 export interface AdminBannerListResponse {
@@ -66,4 +80,6 @@ export interface BannerUpdatePayload extends Partial<BannerContent> {
   sortOrder?: number
   /** الخادم يقبلها في PATCH — كانت الشاشة تفترض خطأً أنه لا يقبلها. */
   isActive?: boolean
+  /** موضعٌ جديد، أو `null` للعودة للافتراضي. الغياب = لا تغيير. */
+  artPlacement?: BannerArtPlacement | null
 }

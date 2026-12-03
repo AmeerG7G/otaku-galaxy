@@ -17,10 +17,8 @@ import { listFranchises } from '../api/communityApi'
 import ProductNewPage from './ProductNewPage'
 
 /**
- * [CRITICAL] «إضافة منتج» يرسل المحتوى بأربعة حقول صريحة (هجرة ٠٦٦).
- *
- * لا `name`/`description`: الخادم يرفضهما صراحةً، والنموذج لا يعرف إلا
- * `nameAr`/`descriptionAr`/`nameCkb`/`descriptionCkb` — كلٌّ من حقله.
+ * [CRITICAL] «إضافة منتج» يرسل المحتوى العربي بحقلين صريحين (066، والكردي
+ * متقاعد منذ 2026-11-23). لا `name`/`description` ولا أي مفتاحٍ كردي.
  */
 function renderPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -40,7 +38,7 @@ function renderPage() {
   )
 }
 
-describe('ProductNewPage — المحتوى بلغتين', () => {
+describe('ProductNewPage — المحتوى العربي', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(listAdminCategories).mockResolvedValue({
@@ -50,13 +48,12 @@ describe('ProductNewPage — المحتوى بلغتين', () => {
     vi.mocked(createProduct).mockResolvedValue({ product: {} as never, message: 'أُضيف المنتج' })
   })
 
-  it('يرسل الحقول الأربعة كلٌّ باسمه — ولا مفتاح `name`/`description`', async () => {
+  it('يرسل الحقلين العربيين — ولا مفتاح `name`/`description` ولا كردي', async () => {
     const user = userEvent.setup()
     renderPage()
     await user.type(await screen.findByLabelText('اسم المنتج بالعربي'), 'حقيبة ناروتو')
     await user.type(screen.getByLabelText('وصف المنتج بالعربي'), 'حقيبة أنمي بتصميم ناروتو')
-    await user.type(screen.getByLabelText('ناوی بەرهەم بە کوردی'), 'جانتای ناروتۆ')
-    await user.type(screen.getByLabelText('وەسفی بەرهەم بە کوردی'), 'جانتایەکی ئەنیمە بە دیزاینی ناروتۆ')
+    expect(screen.queryByLabelText('ناوی بەرهەم بە کوردی')).not.toBeInTheDocument()
     await user.type(screen.getByLabelText('السعر'), '25000')
     await user.type(screen.getByLabelText('المخزون'), '4')
     await user.click(screen.getByRole('button', { name: 'إضافة المنتج' }))
@@ -66,43 +63,24 @@ describe('ProductNewPage — المحتوى بلغتين', () => {
     expect(payload).toMatchObject({
       nameAr: 'حقيبة ناروتو',
       descriptionAr: 'حقيبة أنمي بتصميم ناروتو',
-      nameCkb: 'جانتای ناروتۆ',
-      descriptionCkb: 'جانتایەکی ئەنیمە بە دیزاینی ناروتۆ',
       price: 25000,
       stock: 4,
       categoryId: 'c1',
     })
     expect(payload).not.toHaveProperty('name')
     expect(payload).not.toHaveProperty('description')
+    expect(payload).not.toHaveProperty('nameCkb')
+    expect(payload).not.toHaveProperty('descriptionCkb')
   })
 
   it('لا يُرسَل شيء ما دام حقلٌ عربي فارغاً', async () => {
     const user = userEvent.setup()
     renderPage()
     await user.type(await screen.findByLabelText('اسم المنتج بالعربي'), 'حقيبة')
-    await user.type(screen.getByLabelText('ناوی بەرهەم بە کوردی'), 'جانتا')
     await user.type(screen.getByLabelText('السعر'), '1000')
     await user.type(screen.getByLabelText('المخزون'), '1')
     await user.click(screen.getByRole('button', { name: 'إضافة المنتج' }))
     expect(await screen.findByText('وصف المنتج بالعربية مطلوب')).toBeInTheDocument()
     expect(createProduct).not.toHaveBeenCalled()
-  })
-
-  it('[CRITICAL] كرديةٌ ناقصة لا تمنع الإنشاء — الفارغ يُرسَل `null`', async () => {
-    const user = userEvent.setup()
-    renderPage()
-    await user.type(await screen.findByLabelText('اسم المنتج بالعربي'), 'حقيبة')
-    await user.type(screen.getByLabelText('وصف المنتج بالعربي'), 'وصف')
-    await user.type(screen.getByLabelText('ناوی بەرهەم بە کوردی'), 'جانتا')
-    await user.type(screen.getByLabelText('السعر'), '1000')
-    await user.type(screen.getByLabelText('المخزون'), '1')
-    await user.click(screen.getByRole('button', { name: 'إضافة المنتج' }))
-    await waitFor(() => expect(createProduct).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(createProduct).mock.calls[0]![0]).toMatchObject({
-      nameAr: 'حقيبة',
-      descriptionAr: 'وصف',
-      nameCkb: 'جانتا',
-      descriptionCkb: null,
-    })
   })
 })

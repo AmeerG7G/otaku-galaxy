@@ -6,6 +6,7 @@ import {
   accountRequestRateLimiter,
   authRateLimiter,
   loginRateLimiter,
+  registrationClaimRateLimiter,
 } from '../middleware/error-handler.js';
 
 export const authRoutes = Router();
@@ -27,7 +28,13 @@ const floodGuard = authRateLimiter();
 
 authRoutes.post('/register', floodGuard, accountRequestRateLimiter(), authController.register);
 authRoutes.post('/login', floodGuard, loginRateLimiter(), authController.login);
+// الدخول التلقائي بعد موافقة الإدارة — تذكرةٌ أصدرها `/register` تُستبدل بجلسة
+// مرةً واحدة (`registrationClaimService`). لا يفعّل حساباً: الموافقة قرار اللوحة.
+authRoutes.post('/register/claim', registrationClaimRateLimiter(), authController.claimRegistration);
 authRoutes.post('/forgot-password', floodGuard, accountRequestRateLimiter(), authController.forgotPassword);
+
+// تجديد جلسة الزبون عند نشاطٍ حقيقي — انظر `domain/session.ts`.
+authRoutes.post('/session/renew', authenticate, authController.renewSession);
 
 authRoutes.get('/me', authenticate, authController.me);
 authRoutes.patch('/me', authenticate, authController.updateProfile);

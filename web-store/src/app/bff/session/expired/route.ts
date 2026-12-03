@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { ApiError, apiFetch } from '@/lib/api';
+import { apiFetch, endsSession } from '@/lib/api';
 import { siteOrigin } from '@/lib/config';
 import { safeReturnTo } from '@/lib/security';
 import { clearSession, readSession } from '@/lib/server-session';
@@ -38,6 +38,6 @@ async function apiRejects(token: string): Promise<boolean> {
     await apiFetch('/auth/me', { token });
     return false;
   } catch (error) {
-    return error instanceof ApiError && (error.status === 401 || error.code === 'ACCOUNT_SUSPENDED');
+    return endsSession(error);
   }
 }

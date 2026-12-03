@@ -30,6 +30,19 @@ export const adminEvents = {
     });
   },
 
+  /** حلّ موعد البيع ولم يُفتح (100) — يصل من يملك قسم المنتجات. */
+  productScheduleBlocked(
+    tx: pg.PoolClient,
+    product: { id: string; name: string },
+    reasons: readonly string[],
+  ) {
+    return pushOutboxRepo.enqueueAdminEvent(tx, {
+      event: 'product_schedule',
+      ...ADMIN_EVENT_TEXTS.productScheduleBlocked(product.name, reasons),
+      data: { url: `/products/${product.id}/edit`, productId: product.id },
+    });
+  },
+
   restockRequest(tx: pg.PoolClient, product: { id: string; name: string }) {
     return pushOutboxRepo.enqueueAdminEvent(tx, {
       event: 'restock_request',

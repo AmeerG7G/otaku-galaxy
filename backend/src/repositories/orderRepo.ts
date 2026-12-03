@@ -9,23 +9,20 @@ export interface OrderItemSnapshot {
    * وللوحة التحكم.
    */
   productName: string;
-  /** لقطة الاسم بالعربية صراحةً (= `productName`) — 066. */
-  productNameAr: string;
   /**
-   * لقطة الاسم بالكردية وقت الطلب؛ `null` = لم تكن للمنتج كردية حينها، أو
-   * طلبٌ أقدم من 066 (لا تُختلق لقطةٌ لتاريخٍ مضى). التطبيق يختار بلغة واجهته.
+   * لقطة الاسم بالعربية صراحةً (= `productName`) — 066. لقطة الكردية القديمة
+   * (`product_name_ckb`) باقيةٌ في القاعدة ولا تُقرأ ولا تُكتب (2026-11-23).
    */
-  productNameCkb: string | null;
+  productNameAr: string;
   /** صورة المنتج وقت الطلب — ولبندٍ بلون صورةُ اللون (087). */
   imageUrl: string | null;
   /**
-   * لقطة اللون وقت الطلب (087) — `null` كلها لبندٍ بلا لون. الاسم العربي في
-   * `variantColorName` كاسم المنتج، و`variantColorNameAr`/`Ckb` صريحان.
+   * لقطة اللون/التصميم وقت الطلب (087) — `null` كلها لبندٍ بلا خيار. الاسم
+   * العربي في `variantColorName` كاسم المنتج.
    */
   variantId: string | null;
   variantColorName: string | null;
   variantColorNameAr?: string | null;
-  variantColorNameCkb: string | null;
   variantColorHex: string | null;
   /** ما يمثّله الخيار لحظة الطلب (090); NULL في القاعدة = لون (سطرٌ أقدم). */
   variantKind?: 'color' | 'design' | 'size' | null;
@@ -36,6 +33,14 @@ export interface OrderItemSnapshot {
    * أقدم. `lineTotal` هو ما دفعه الزبون — قد يقلّ عن `price × quantity` بالعرض.
    */
   pairPrice: number | null;
+  /**
+   * لقطة حملة الخصم ساعة الطلب (102) — `null` كلها لبندٍ بلا حملة أو طلبٍ أقدم.
+   * `price` بعد الخصم، والسعر قبله = `price + campaignDiscount` (= `list_price`
+   * بقيد القاعدة). انتهاء الحملة أو تعديلها لاحقاً لا يمسّ هذا الطلب.
+   */
+  campaignId?: string | null;
+  campaignName?: string | null;
+  campaignDiscount?: number | null;
   quantity: number;
   lineTotal: number;
 }
@@ -140,18 +145,25 @@ const ORDER_WITH_CUSTOMER = `
               'productId', oi.product_id,
               'productName', oi.product_name,
               'productNameAr', oi.product_name,
-              'productNameCkb', oi.product_name_ckb,
+
               'imageUrl', oi.image_url,
               'variantId', oi.variant_id,
               'variantColorName', oi.variant_color_name,
               'variantColorNameAr', oi.variant_color_name,
-              'variantColorNameCkb', oi.variant_color_name_ckb,
+
               'variantColorHex', oi.variant_color_hex,
               'variantKind', CASE WHEN oi.variant_id IS NULL THEN NULL
                                   ELSE COALESCE(oi.variant_kind, 'color') END,
               'optionValue', oi.option_value,
               'price', oi.price,
               'pairPrice', oi.pair_price,
+              -- خصم الحملة للقطعة ساعة الطلب (102) والسعر قبله؛ NULL بلا حملة.
+              'campaignDiscount', oi.campaign_discount,
+              -- معرّف الحملة واسمها للوحة وحدها — mapOrder يحذفهما للزبون.
+              'campaignId', oi.campaign_id,
+              'campaignName', oi.campaign_name,
+              'originalPrice', CASE WHEN oi.campaign_discount IS NULL THEN NULL
+                                    ELSE oi.price + oi.campaign_discount END,
               'quantity', oi.quantity,
               'lineTotal', oi.line_total
             ) ORDER BY oi.id)
@@ -228,7 +240,10 @@ function mapOrder(row: Record<string, unknown>): OrderWithItems {
     total: Number(row.total),
     customer: (row.customer as OrderWithItems['customer']) ?? null,
     createdAt: new Date(row.created_at as string),
-    items: (row.items as OrderItemSnapshot[]) ?? [],
+    // اسم الحملة ومعرّفها (102) لوثائق الإدارة — لا يُعرضان للزبون.
+    items: ((row.items as OrderItemSnapshot[]) ?? []).map(
+      ({ campaignId: _campaignId, campaignName: _campaignName, ...item }) => item,
+    ),
     zoneName: (row.zone_name as string | null) ?? null,
     deliveryNote: (row.delivery_note as string | null) ?? null,
     rejectionReason: (row.rejection_reason as string | null) ?? null,
@@ -265,8 +280,10 @@ function mapAdminOrder(
   return {
     ...order,
     deliveryDiscountExcess: Number(row.delivery_discount_excess ?? 0),
-    items: order.items.map((item) => ({
+    items: order.items.map((item, index) => ({
       ...item,
+      campaignId: ((row.items as OrderItemSnapshot[] | null)?.[index]?.campaignId) ?? null,
+      campaignName: ((row.items as OrderItemSnapshot[] | null)?.[index]?.campaignName) ?? null,
       currentStock: item.variantId
         ? (stockByVariant.get(item.variantId) ?? null)
         : item.productId
@@ -417,16 +434,15 @@ export const orderRepo = {
     for (const item of input.items) {
       await db.query(
         `INSERT INTO order_items (
-           order_id, product_id, product_name, product_name_ckb, image_url, option_value,
+           order_id, product_id, product_name, image_url, option_value,
            price, quantity, line_total, pair_price,
-           variant_id, variant_color_name, variant_color_name_ckb, variant_color_hex,
-           variant_kind
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+           variant_id, variant_color_name, variant_color_hex,
+           variant_kind, campaign_id, campaign_name, campaign_discount
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
         [
           order.id,
           item.productId,
           item.productNameAr,
-          item.productNameCkb,
           item.imageUrl,
           item.optionValue,
           item.price,
@@ -435,9 +451,11 @@ export const orderRepo = {
           item.pairPrice,
           item.variantId,
           item.variantColorName,
-          item.variantColorNameCkb,
           item.variantColorHex,
           item.variantId ? (item.variantKind ?? 'color') : null,
+          item.campaignId ?? null,
+          item.campaignName ?? null,
+          item.campaignDiscount ?? null,
         ],
       );
     }

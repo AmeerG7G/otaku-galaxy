@@ -20,12 +20,13 @@ export const wantsUnpriced = (req: Request) => req.get(CATALOG_UNPRICED_HEADER) 
 
 export const catalogController = {
   home: (async (req, res) => {
-    const data = await catalogService.getHome(resolveLocale(req), { includeUnpriced: wantsUnpriced(req) });
+    // المحتوى التجاري عربيٌّ وحده (2026-11-23): لا لغة تُحسم للرئيسية.
+    const data = await catalogService.getHome({ includeUnpriced: wantsUnpriced(req) });
     return ok(res, data);
   }) as RequestHandler,
 
   categories: (async (req, res) => {
-    const data = await catalogService.listCategories(resolveLocale(req));
+    const data = await catalogService.listCategories();
     return ok(res, { items: data });
   }) as RequestHandler,
 
@@ -48,13 +49,13 @@ export const catalogController = {
       isSelected: input.selected,
       sort: input.sort,
       includeUnpriced: wantsUnpriced(req),
-    }, resolveLocale(req));
+    });
     return ok(res, data);
   }) as RequestHandler,
 
   search: (async (req, res) => {
     const input = parse(searchSchema, { q: req.query.q, page: req.query.page, limit: req.query.limit });
-    const data = await catalogService.search(input.q, input.page, input.limit, resolveLocale(req), wantsUnpriced(req));
+    const data = await catalogService.search(input.q, input.page, input.limit, wantsUnpriced(req));
     // [D3] بحثٌ نهائي يعلنه التطبيق صراحةً (إرسال/اختيار/استعلامٌ أوّلي — لا إعادة
     // تغيير اللغة). مطفأ افتراضياً؛ تجميعيّ بلا هوية.
     if (input.page === 1 && req.get('X-OG-Track') === 'search') {
@@ -65,7 +66,7 @@ export const catalogController = {
 
   product: (async (req, res) => {
     const { id } = parse(productIdParamSchema, req.params);
-    const data = await catalogService.productDetail(id, resolveLocale(req), wantsUnpriced(req));
+    const data = await catalogService.productDetail(id, wantsUnpriced(req));
     // [D3] فتح صفحة المنتج — يعلنه شاشة التفاصيل وحدها (لا كل جلبٍ للمنتج).
     if (req.get('X-OG-Track') === 'view') trackingService.productView(id, req.auth?.id ?? null);
     // حالة الزبون صاحب الجلسة على هذا المنتج (STEP 76 B1): المفضلة واشتراكات

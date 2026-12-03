@@ -14,7 +14,6 @@ import '../../../birthday/presentation/birthday_prompt.dart';
 import '../../../points/presentation/cubit/points_cubit.dart';
 import '../../../../core/errors/app_exception.dart';
 import '../../../../core/utils/formatters.dart';
-import '../../../products/domain/entities/product.dart';
 import '../../domain/entities/order.dart';
 import '../../domain/repositories/order_repository.dart';
 import '../../domain/usecases/fetch_order_details_usecase.dart';
@@ -601,7 +600,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> with LocaleRefetc
                         children: [
                           Text(
                             // لقطة الطلب باللغتين — تُعرض بلغة الواجهة الآن.
-                            localizedProductName(item.product, context.language),
+                            item.product.nameAr,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: Theme.of(context).textTheme.bodyMedium
@@ -625,13 +624,30 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> with LocaleRefetc
                         ],
                       ),
                     ),
-                    // السعر
-                    Text(
-                      formatPrice(item.lineTotal),
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: AppDimens.weightBold,
-                        color: Theme.of(context).colorScheme.primary,
-                      ),
+                    // السعر — ولبندٍ بحملة خصم (102) سعره قبلها مشطوباً:
+                    // لقطة الطلب، لا حال الحملة اليوم.
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          formatPrice(item.lineTotal),
+                          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            fontWeight: AppDimens.weightBold,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                        ),
+                        if (item.product.hasCampaign &&
+                            item.product.previousPrice != null)
+                          Text(
+                            formatPrice(item.product.previousPrice! * item.quantity),
+                            key: const Key('order_line_original_price'),
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              decoration: TextDecoration.lineThrough,
+                              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
                     ),
                   ],
                 ),

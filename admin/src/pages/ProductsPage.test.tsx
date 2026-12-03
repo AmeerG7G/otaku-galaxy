@@ -11,7 +11,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 vi.mock('../api/productsApi', () => ({
   listProducts: vi.fn(),
-  deleteProduct: vi.fn(),
+  deleteProduct: vi.fn(),  // الجدولة (100): تنبيهات وإجراءات نشر — لا شيء في هذه السويت.
+  listProductScheduleAlerts: vi.fn(async () => []),
+  productPublication: vi.fn(),
 }))
 vi.mock('../api/categoriesApi', () => ({
   listAdminCategories: vi.fn(async () => ({ items: [] })),
@@ -36,9 +38,6 @@ function product(overrides: Partial<Product> = {}): Product {
     description: '',
     nameAr: 'دفتر ناروتو',
     descriptionAr: '',
-    nameCkb: 'دەفتەری ناروتۆ',
-    descriptionCkb: 'وەسف',
-    kurdishMissing: false,
     price: 5000,
     stock: 7,
     restockAt: null,
@@ -269,42 +268,18 @@ describe('تزامن حقل البحث مع الرابط', () => {
   })
 })
 
-/**
- * [CRITICAL] القائمة تعرض الاسمين صريحين وتعلن نقص الكردية.
- *
- * منتجٌ قديم بلا كردية لا يُخفى نقصه خلف الاسم العربي: شارة «الكردية ناقصة»،
- * وترشيحٌ على الخادم يجمع الناقص كله ليُكمَل.
- */
-describe('المنتجات — المحتوى بلغتين في القائمة', () => {
+/** [CRITICAL] القائمة تعرض الاسم العربي وحده — لا اسم كردي ولا شارة «الكردية ناقصة» ولا ترشيح لها. */
+describe('المنتجات — المحتوى العربي في القائمة', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
 
-  it('الاسم العربي والكردي يظهران معاً، والناقص يحمل شارته', async () => {
-    vi.mocked(listProducts).mockResolvedValue(
-      listOf([
-        product({ id: 'p1', nameAr: 'دفتر ناروتو', nameCkb: 'دەفتەری ناروتۆ' }),
-        product({ id: 'p2', name: 'قلم قديم', nameAr: 'قلم قديم', nameCkb: null, descriptionCkb: null, kurdishMissing: true }),
-      ]),
-    )
+  it('الاسم العربي يظهر، ولا شيء كردي في القائمة ولا أدواتها', async () => {
+    vi.mocked(listProducts).mockResolvedValue(listOf([product({ id: 'p1', nameAr: 'دفتر ناروتو' })]))
     renderPage()
     expect(await screen.findByText('دفتر ناروتو')).toBeInTheDocument()
-    expect(screen.getByText('دەفتەری ناروتۆ')).toBeInTheDocument()
-    expect(screen.getByText('قلم قديم')).toBeInTheDocument()
-    expect(screen.getAllByText('الكردية ناقصة')).toHaveLength(1)
-  })
-
-  it('«الكردية ناقصة فقط» يرشّح على الخادم ويعيد إلى الصفحة الأولى', async () => {
-    vi.mocked(listProducts).mockResolvedValue(listOf([product()]))
-    renderPage('/products?page=3')
-    await screen.findByText('دفتر ناروتو')
-    await userEvent.click(screen.getByRole('checkbox', { name: 'الكردية ناقصة فقط' }))
-    await waitFor(() =>
-      expect(vi.mocked(listProducts).mock.calls.at(-1)![0]).toMatchObject({
-        missingKurdish: 'true',
-        page: 1,
-      }),
-    )
-    expect(urlSearch()).toContain('missingKurdish=true')
+    expect(screen.queryByText('الكردية ناقصة')).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: 'الكردية ناقصة فقط' })).not.toBeInTheDocument()
+    expect(vi.mocked(listProducts).mock.calls.at(-1)![0]).not.toHaveProperty('missingKurdish')
   })
 })

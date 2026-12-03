@@ -40,8 +40,6 @@ import { ApiError } from '../api/client'
 import type { AdminCategory, AdminCategoryListResponse, AdminSubcategory } from '../types/categories'
 import { DragHandle, SortableRow, SortableRows } from '../components/SortableRows'
 import EmptyState from '../components/EmptyState'
-import KurdishNameField from '../components/KurdishNameField'
-import { kurdishOrNull, kurdishPatch } from '../utils/kurdish'
 
 type EditorMode = 'create' | 'edit' | 'subcategory' | null
 
@@ -63,21 +61,18 @@ interface SubcategoryEditor {
  * الحقل `imageUrl` باقٍ في عقد الـAPI والقاعدة (اختياري) ولا يُرسَل من هنا،
  * فما خُزّن سابقاً يبقى كما هو ولا يُمسح بتعديلٍ عرضي.
  */
+/** اسم القسم عربيٌّ وحده — المحتوى الكردي متقاعد (2026-11-23). */
 interface CategoryFormValues {
   name: string
-  /** اختياري (2026-10-26) — الفارغ يُعرض للزبون الكردي بالعربية. */
-  nameCkb?: string | null
 }
 
 interface SubcategoryFormValues {
   categoryId: string
   name: string
-  nameCkb?: string | null
 }
 
 interface SubcategoryEditorFormValues {
   name: string
-  nameCkb?: string | null
   isActive: boolean
 }
 
@@ -99,10 +94,7 @@ export default function CategoriesPage() {
 
   const createMutation = useMutation({
     mutationFn: (values: CategoryFormValues) =>
-      createCategory({
-        name: values.name,
-        nameCkb: kurdishOrNull(values.nameCkb),
-      }),
+      createCategory({ name: values.name }),
     onSuccess: (result) => {
       message.success(result.message)
       setEditor(null)
@@ -114,11 +106,8 @@ export default function CategoriesPage() {
   })
 
   const updateMutation = useMutation({
-    mutationFn: (input: { id: string; values: CategoryFormValues; savedCkb: string | null }) =>
-      updateCategory(input.id, {
-        name: input.values.name,
-        ...kurdishPatch('nameCkb', input.values.nameCkb, input.savedCkb),
-      }),
+    mutationFn: (input: { id: string; values: CategoryFormValues }) =>
+      updateCategory(input.id, { name: input.values.name }),
     onSuccess: (result) => {
       message.success(result.message)
       setEditor(null)
@@ -140,10 +129,9 @@ export default function CategoriesPage() {
   })
 
   const updateSubcategoryMutation = useMutation({
-    mutationFn: (input: { id: string; values: SubcategoryEditorFormValues; savedCkb: string | null }) =>
+    mutationFn: (input: { id: string; values: SubcategoryEditorFormValues }) =>
       updateSubcategory(input.id, {
         name: input.values.name,
-        ...kurdishPatch('nameCkb', input.values.nameCkb, input.savedCkb),
         isActive: input.values.isActive,
       }),
     onSuccess: (result) => {
@@ -161,7 +149,6 @@ export default function CategoriesPage() {
       createSubcategory({
         categoryId: values.categoryId,
         name: values.name,
-        nameCkb: kurdishOrNull(values.nameCkb),
       }),
     onSuccess: (result) => {
       message.success(result.message)
@@ -593,14 +580,12 @@ export default function CategoriesPage() {
           <CategoryEditorForm
             initialValues={{
               name: editor.category.name,
-              nameCkb: editor.category.nameCkb ?? '',
             }}
             submitting={updateMutation.isPending}
             onSubmit={(values) =>
               updateMutation.mutate({
                 id: editor.category!.id,
                 values,
-                savedCkb: editor.category!.nameCkb ?? null,
               })
             }
             onCancel={() => setEditor(null)}
@@ -636,7 +621,6 @@ export default function CategoriesPage() {
           <SubcategoryEditorForm
             initialValues={{
               name: subcategoryEditor.subcategory.name,
-              nameCkb: subcategoryEditor.subcategory.nameCkb ?? '',
               isActive: subcategoryEditor.subcategory.isActive,
             }}
             submitting={updateSubcategoryMutation.isPending}
@@ -644,7 +628,6 @@ export default function CategoriesPage() {
               updateSubcategoryMutation.mutate({
                 id: subcategoryEditor.subcategory.id,
                 values,
-                savedCkb: subcategoryEditor.subcategory.nameCkb ?? null,
               })
             }
             onCancel={() => setSubcategoryEditor(null)}
@@ -687,7 +670,6 @@ function CategoryEditorForm({
       >
         <Input />
       </Form.Item>
-      <KurdishNameField label="اسم القسم" min={2} max={60} />
       <Space>
         <Button type="primary" htmlType="submit" loading={submitting}>
           حفظ
@@ -735,7 +717,6 @@ function SubcategoryForm({
       >
         <Input />
       </Form.Item>
-      <KurdishNameField label="اسم القسم الفرعي" min={2} max={60} />
       <Space>
         <Button type="primary" htmlType="submit" loading={submitting}>
           إضافة
@@ -780,7 +761,6 @@ function SubcategoryEditorForm({
       >
         <Input />
       </Form.Item>
-      <KurdishNameField label="اسم القسم الفرعي" min={2} max={60} />
       <Form.Item name="isActive" label="ظاهر للعملاء" valuePropName="checked">
         <Switch />
       </Form.Item>

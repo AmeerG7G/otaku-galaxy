@@ -78,6 +78,8 @@ export interface AuthUser {
    * المسؤول فلا يستقبل بعد انتهائها (هجرة ٠٨٢). `null` لتوكنٍ بلا `exp`.
    */
   sessionExpiresAt?: Date | null;
+  /** لحظة إصدار التوكن (`iat`) — يحدّ بها تجديد الجلسة تكراره. */
+  sessionIssuedAt?: Date | null;
   /**
    * `token_version` الذي صادق الطلب — يعيد التسجيل فحصه تحت قفل الصف فلا يُحفظ
    * جهازٌ لجلسةٍ أُبطلت بين المصادقة والمعاملة.
@@ -178,6 +180,13 @@ export type ProductRow = {
   delivery_promo_amount: string | number;
   /** موعد التوفر القادم الذي يحدده المسؤول — معلومة إرشادية لا تغيّر المخزون. */
   restock_at: Date | string | null;
+  /** لحظة الظهور للعامة (100)؛ `null` = يظهر متى كان فعّالاً. */
+  publish_at?: Date | string | null;
+  /** لحظة فتح البيع (100)؛ `null` = يُباع متى ظهر. */
+  available_for_sale_at?: Date | string | null;
+  /** محسوبان في القاعدة بساعتها (`PRODUCT_RELATION_COLUMNS`) — مصدر وقتٍ واحد. */
+  publish_open?: boolean;
+  sale_open?: boolean;
   created_at: Date | string;
   updated_at: Date | string;
 };
@@ -211,6 +220,12 @@ export type BannerRow = {
   destination_value: string | null;
   sort_order: number;
   is_active: boolean;
+  /** محسوب لمسارات اللوحة وحدها (100) — انظر `storefrontRepo`. */
+  destination_product_status?: 'missing' | 'not_public' | 'coming_soon' | 'visible' | null;
+  /** موضع صورة البطل وحجمها (101) — الثلاثة `NULL` معاً = الرسم الافتراضي. */
+  art_x: number | null;
+  art_y: number | null;
+  art_scale: number | null;
   created_at: Date;
   updated_at: Date;
 };
@@ -312,8 +327,6 @@ export interface ReviewDto {
   productName: string;
   /** لقطة الاسم بالعربية صراحةً (= `productName`). */
   productNameAr: string;
-  /** لقطة الاسم بالكردية؛ `null` = بلا كردية وقت الطلب. التطبيق يختار بلغة واجهته. */
-  productNameCkb: string | null;
   orderId: string;
   rating: number;
   comment: string;

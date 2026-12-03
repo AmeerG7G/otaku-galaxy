@@ -754,6 +754,57 @@ textarea {
   color: var(--on-surface-variant);
 }
 
+/* Infinite listing: the area under the grid keeps one height whatever it shows
+   (the «more» link, the spinner, the retry), so appending never jumps the page. */
+.listing-more {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-block-size: 6rem;
+  margin-block: var(--space-5);
+}
+
+.listing-more__status {
+  margin: 0;
+  text-align: center;
+}
+
+.listing-more__status:empty {
+  display: none;
+}
+
+.listing-prev {
+  display: flex;
+  justify-content: center;
+  margin-block: 0 var(--space-4);
+}
+
+.listing-more__control[aria-disabled='true'] {
+  cursor: progress;
+}
+
+.listing-more__spinner {
+  inline-size: 1.1rem;
+  block-size: 1.1rem;
+  border-radius: 50%;
+  border: 3px solid var(--outline);
+  border-block-start-color: var(--brand-fill);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .listing-more__spinner {
+    animation: listing-spin 0.9s linear infinite;
+  }
+}
+
+@keyframes listing-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
 /* ── Product page ── */
 
 .product-layout {

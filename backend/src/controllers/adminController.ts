@@ -32,6 +32,7 @@ import {
   adminGovernorateIdSchema,
   adminGovernorateSchema,
   adminProductCreateSchema,
+  adminProductPublicationSchema,
   adminProductIdSchema,
   adminProductsQuerySchema,
   adminProductUpdateSchema,
@@ -72,6 +73,10 @@ async function withProductConstraints<T>(run: () => Promise<T>): Promise<T> {
         'سعر القطعتين يجب ألا يقل عن سعر القطعة وأن يكون أقل من ضعفه — ولا عرض لمنتجٍ لم يُعلن سعره',
         'INVALID_PAIR_PRICE',
       );
+    }
+    // الجدولة (100): القيد في القاعدة شبكة أمانٍ تحت فحص الخادم (`assertScheduleOrder`).
+    if (code === '23514' && constraint === 'products_sale_not_before_publish') {
+      throw Errors.badRequest('موعد البيع لا يسبق موعد الظهور', 'SALE_BEFORE_PUBLISH');
     }
     if (code === '23514') {
       throw Errors.badRequest('قيمة غير صالحة لأحد حقول المنتج', 'INVALID_PRODUCT_FIELD');
@@ -126,6 +131,20 @@ export const adminController = {
     const input = parse(adminRestockScheduleSchema, req.body ?? {});
     const product = await withProductConstraints(() => adminService.updateProduct(id, input));
     return ok(res, product, 'حُفظ موعد التوفر');
+  }) as RequestHandler,
+
+  /** نشر الآن / إخفاء / فتح البيع الآن (100). */
+  productPublication: (async (req, res) => {
+    const id = parse(adminProductIdSchema, req.params).id;
+    const { action } = parse(adminProductPublicationSchema, req.body ?? {});
+    const product = await adminService.productPublication(id, action);
+    const message = { publish_now: 'نُشر المنتج', hide: 'أُخفي المنتج', start_sale: 'فُتح بيع المنتج' }[action];
+    return ok(res, product, message);
+  }) as RequestHandler,
+
+  /** تنبيهات الجدولة القائمة (100). */
+  productScheduleAlerts: (async (_req, res) => {
+    return ok(res, await adminService.productScheduleAlerts());
   }) as RequestHandler,
 
   deleteProduct: (async (req, res) => {

@@ -92,6 +92,9 @@ class _GuestStorage implements AuthLocalStorage {
   Future<void> updateUser(String userJson) async {}
   @override
   Future<void> logout() async {}
+
+  @override
+  Future<void> replaceToken(String token) => saveSession(token, getUserJson() ?? '');
 }
 
 class _Levels implements PointsRepository {

@@ -28,7 +28,6 @@ class _NoFavorites implements FavoritesRepository {
 Product _product(int i, {bool promo = false}) => Product(
   id: 'p$i',
   nameAr: 'منتج $i',
-  nameCkb: 'بەرهەمی $i',
   price: 5000,
   images: const [],
   stock: 9,

@@ -31,11 +31,11 @@ import type { AdminCategory } from '../types/categories'
  * تلتقط، والأسهم تنقل، والمسافة تُفلت.
  */
 function sub(id: string, name: string) {
-  return { id, name, nameCkb: null, sortOrder: 0, isActive: true }
+  return { id, name, sortOrder: 0, isActive: true }
 }
 
 function cat(id: string, name: string, subcategories = [sub(`${id}-a`, `${name} أ`), sub(`${id}-b`, `${name} ب`)]): AdminCategory {
-  return { id, name, nameCkb: null, imageUrl: null, sortOrder: 0, isActive: true, subcategories }
+  return { id, name, imageUrl: null, sortOrder: 0, isActive: true, subcategories }
 }
 
 const ITEMS = [cat('c1', 'ملابس'), cat('c2', 'قرطاسية'), cat('c3', 'حقائب')]

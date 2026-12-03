@@ -18,7 +18,13 @@ export interface SoldOutColor {
   hex: string | null;
 }
 
-function useAlertToggle(productId: string, variantId: string | null, initial: boolean) {
+const TEXTS = {
+  restock: { subscribed: 'سنُعلمك فور توفّره 🔔', cancelled: 'أُلغي التنبيه' },
+  // «ذكرني» (2026-11-20) — same wording as the app (`reminderSet`, `reminderCancelled`).
+  reminder: { subscribed: 'سنذكّرك حين يصبح المنتج متاحاً 🔔', cancelled: 'أُلغي التذكير' },
+} as const;
+
+function useAlertToggle(productId: string, variantId: string | null, initial: boolean, kind: keyof typeof TEXTS = 'restock') {
   const [on, setOn] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
@@ -35,7 +41,12 @@ function useAlertToggle(productId: string, variantId: string | null, initial: bo
       return;
     }
     setOn(!on);
-    setMessage({ kind: 'ok', text: on ? 'أُلغي التنبيه' : 'سنُعلمك فور توفّره 🔔' });
+    // Subscribed from another device since this page loaded: the API says so (`alreadySubscribed`).
+    const already = !on && (result.data as { alreadySubscribed?: boolean } | undefined)?.alreadySubscribed === true;
+    setMessage({
+      kind: 'ok',
+      text: on ? TEXTS[kind].cancelled : already ? 'أنت على قائمة الانتظار مسبقاً' : TEXTS[kind].subscribed,
+    });
   }
   return { on, busy, message, toggle };
 }
@@ -59,6 +70,33 @@ export function ProductRestockButton({ productId, initial }: { productId: string
       </button>
       <AlertMessage message={alert.message} />
     </div>
+  );
+}
+
+/**
+ * «ذكرني» — a product announced before its price, with an expected date still ahead.
+ * The API stores it as a reminder and notifies only when the product becomes
+ * purchasable (announced price, stock, active). Always cancellable.
+ */
+export function ProductReminderButton({ productId, initial }: { productId: string; initial: boolean }) {
+  const hydrated = useHydrated();
+  const alert = useAlertToggle(productId, null, initial, 'reminder');
+  return (
+    <div className="stack restock">
+      <button type="button" className="btn btn-block" aria-pressed={alert.on} disabled={alert.busy || !hydrated} onClick={alert.toggle}>
+        {alert.on ? 'سنذكّرك — إلغاء التذكير' : 'ذكرني'}
+      </button>
+      <AlertMessage message={alert.message} />
+    </div>
+  );
+}
+
+export function ReminderLoginPrompt({ productId }: { productId: string }) {
+  return (
+    <p className="hint">
+      لنذكّرك حين يصبح المنتج متاحاً نحتاج حسابك في مجرة الأوتاكو.{' '}
+      <Link href={`/login?returnTo=${encodeURIComponent(`/p/${productId}`)}`}>تسجيل الدخول</Link>
+    </p>
   );
 }
 

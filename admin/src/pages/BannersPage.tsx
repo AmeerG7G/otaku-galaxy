@@ -16,9 +16,9 @@ import {
   Switch,
   Table,
   Tag,
-  Typography,
 } from 'antd'
 import {
+  DragOutlined,
   EditOutlined,
   PlusOutlined,
   ReloadOutlined,
@@ -34,6 +34,7 @@ import { listProducts } from '../api/productsApi'
 import { ApiError } from '../api/client'
 import type {
   AdminBanner,
+  BannerArtPlacement,
   BannerContent,
   BannerDestinationType,
   BannerPlacement,
@@ -42,12 +43,20 @@ import { PLACEMENT_HINTS, PLACEMENT_LABELS } from '../types/banners'
 import type { AdminCategory } from '../types/categories'
 import type { Product } from '../types/products'
 import EmptyState from '../components/EmptyState'
+import HeroArtEditor from '../components/HeroArtEditor'
 import ImageUploadField from '../components/ImageUploadField'
 import { MediaThumb } from '../components/ui/MediaThumb'
 import { PageHeader } from '../components/ui/PageHeader'
 import { ProductLink } from '../components/ui/ProductLink'
 import { ConfirmDangerButton } from '../components/ui/ConfirmDangerButton'
 import { SectionHeader } from '../components/ui/SectionHeader'
+
+/** حال منتج الوجهة كما يعيده الخادم (100) — لماذا لا يرى الزبون البنر. */
+const DESTINATION_PRODUCT_NOTE: Record<'missing' | 'not_public' | 'coming_soon', string> = {
+  not_public: 'المنتج غير ظاهر — البنر مخفي عن الزبائن حتى يُنشر',
+  missing: 'المنتج غير موجود — البنر مخفي عن الزبائن',
+  coming_soon: 'المنتج «قريباً» — لا يظهر في التطبيقات القديمة',
+}
 
 const DESTINATION_LABELS: Record<BannerDestinationType, string> = {
   product: 'منتج',
@@ -60,20 +69,15 @@ const DESTINATION_LABELS: Record<BannerDestinationType, string> = {
 interface BannerFormValues {
   imageUrl: string
   placement: BannerPlacement
-  /**
-   * نصّ البنر بلغتيه (هجرة ٠٦٧) — أربعة حقول مستقلة يكتبها المسؤول بيده، لا
-   * ترجمة آلية ولا نسخ بين اللغتين. كلٌّ اختياري كما كان النصّ قبل الفصل.
-   */
+  /** نصّ البنر العربي — اختياري (المحتوى الكردي متقاعد، 2026-11-23). */
   titleAr?: string
   subtitleAr?: string
-  titleCkb?: string
-  subtitleCkb?: string
   destinationType: BannerDestinationType
   destinationValue?: string
   sortOrder?: number
 }
 
-const CONTENT_FIELDS = ['titleAr', 'subtitleAr', 'titleCkb', 'subtitleCkb'] as const
+const CONTENT_FIELDS = ['titleAr', 'subtitleAr'] as const
 
 /** نصٌّ مقصوص أو `null` — الفراغ «لا نصّ بهذه اللغة»، كما يحفظه الخادم. */
 function cleanText(value: string | null | undefined): string | null {
@@ -85,15 +89,12 @@ function contentOf(values: Partial<Record<keyof BannerContent, string | null>>):
   return {
     titleAr: cleanText(values.titleAr),
     subtitleAr: cleanText(values.subtitleAr),
-    titleCkb: cleanText(values.titleCkb),
-    subtitleCkb: cleanText(values.subtitleCkb),
   }
 }
 
 /**
- * [CRITICAL] التعديل يرسل من النصوص الأربعة ما تغيّر وحده. الحقل الغائب لا
- * يُمسّ على الخادم، فحفظ العربية لا يعيد كتابة الكردية ولا العكس — ولو عدّلها
- * مسؤولٌ آخر بين فتح النموذج وحفظه.
+ * [CRITICAL] التعديل يرسل من النصّين ما تغيّر وحده. الحقل الغائب لا يُمسّ على
+ * الخادم — ولو عدّله مسؤولٌ آخر بين فتح النموذج وحفظه.
  */
 function changedContent(
   values: BannerFormValues,
@@ -108,28 +109,19 @@ function changedContent(
   return changed
 }
 
-/** حدود كل حقل نصّ — حدود النموذج قبل الفصل، لكل لغة. */
-function textRules(kind: 'title' | 'subtitle', language: string) {
+/** حدود كل حقل نصّ. */
+function textRules(kind: 'title' | 'subtitle') {
   return kind === 'title'
-    ? [{ max: 100, message: `العنوان ب${language} يجب ألا يتجاوز 100 حرف` }]
-    : [{ max: 160, message: `السطر الثاني ب${language} يجب ألا يتجاوز 160 حرفاً` }]
-}
-
-/** لغةٌ ناقصة: للحقل نصٌّ باللغة الأخرى ولا نصّ له بهذه. */
-function missingLanguage(banner: AdminBanner): string | null {
-  if ((banner.titleAr && !banner.titleCkb) || (banner.subtitleAr && !banner.subtitleCkb)) {
-    return 'الكردية ناقصة'
-  }
-  if ((banner.titleCkb && !banner.titleAr) || (banner.subtitleCkb && !banner.subtitleAr)) {
-    return 'العربية ناقصة'
-  }
-  return null
+    ? [{ max: 100, message: 'العنوان يجب ألا يتجاوز 100 حرف' }]
+    : [{ max: 160, message: 'السطر الثاني يجب ألا يتجاوز 160 حرفاً' }]
 }
 
 export default function BannersPage() {
   const { message } = App.useApp()
   const queryClient = useQueryClient()
   const [editor, setEditor] = useState<{ banner?: AdminBanner } | null>(null)
+  /** بنر البطل المفتوح في محرّر موضع الصورة. */
+  const [artEditor, setArtEditor] = useState<AdminBanner | null>(null)
 
   const bannersQuery = useQuery({
     queryKey: ['banners'],
@@ -205,6 +197,21 @@ export default function BannersPage() {
     },
   })
 
+  // موضع صورة البطل وحده — PATCH لا يحمل غير `artPlacement`، فلا يمسّ نصّ
+  // البنر ولا وجهته ولا ترتيبه (هجرة ١٠١).
+  const artMutation = useMutation({
+    mutationFn: (input: { id: string; artPlacement: BannerArtPlacement | null }) =>
+      updateBanner(input.id, { artPlacement: input.artPlacement }),
+    onSuccess: (result) => {
+      message.success(result.message)
+      setArtEditor(null)
+      invalidateBanners()
+    },
+    onError: (error) => {
+      message.error(error instanceof ApiError ? error.message : 'حدث خطأ غير متوقع')
+    },
+  })
+
   const deleteMutation = useMutation({
     mutationFn: deleteBanner,
     onSuccess: (messageText) => {
@@ -233,20 +240,7 @@ export default function BannersPage() {
     {
       title: 'العنوان',
       key: 'title',
-      render: (_: unknown, banner: AdminBanner) => {
-        const missing = missingLanguage(banner)
-        return (
-          <Space direction="vertical" size={2}>
-            <span lang="ar">{banner.titleAr ?? '—'}</span>
-            {banner.titleCkb && (
-              <Typography.Text type="secondary" lang="ckb">
-                {banner.titleCkb}
-              </Typography.Text>
-            )}
-            {missing && <Tag color="orange">{missing}</Tag>}
-          </Space>
-        )
-      },
+      render: (_: unknown, banner: AdminBanner) => <span lang="ar">{banner.titleAr ?? '—'}</span>,
     },
     {
       // الموضع أول ما يحتاج المسؤول معرفته: بنر في «الشريط الترويجي» لا
@@ -268,10 +262,21 @@ export default function BannersPage() {
           DESTINATION_LABELS.none
         ) : banner.destinationType === 'product' && banner.destinationValue ? (
           // وجهةٌ منتج ⇒ رابطٌ إلى صفحته (STEP 64 §3)، باسمه إن عُرف.
-          <ProductLink
-            productId={banner.destinationValue}
-            name={productNames.get(banner.destinationValue) ?? `${DESTINATION_LABELS.product} (${banner.destinationValue})`}
-          />
+          <Space direction="vertical" size={2}>
+            <ProductLink
+              productId={banner.destinationValue}
+              name={productNames.get(banner.destinationValue) ?? `${DESTINATION_LABELS.product} (${banner.destinationValue})`}
+            />
+            {/* المنتج لا يظهر للزبائن ⇒ البنر لا يُعرض حتى يظهر (100). البنر نفسه باقٍ. */}
+            {banner.destinationProductStatus && banner.destinationProductStatus !== 'visible' && (
+              <Tag
+                color={banner.destinationProductStatus === 'coming_soon' ? 'gold' : 'red'}
+                data-testid={`banner-destination-${banner.destinationProductStatus}`}
+              >
+                {DESTINATION_PRODUCT_NOTE[banner.destinationProductStatus]}
+              </Tag>
+            )}
+          </Space>
         ) : (
           `${DESTINATION_LABELS[banner.destinationType]} (${banner.destinationValue ?? '—'})`
         ),
@@ -306,12 +311,19 @@ export default function BannersPage() {
     {
       title: 'الإجراءات',
       key: 'actions',
-      width: 170,
+      width: 300,
       render: (_: unknown, banner: AdminBanner) => (
-        <Space size={4}>
+        <Space size={4} wrap>
           <Button icon={<EditOutlined />} onClick={() => setEditor({ banner })}>
             تعديل
           </Button>
+          {/* الموضع والحجم يخصّان صورة اللوحة الكبيرة وحدها — التطبيق لا
+              يطبّقهما على الشريط الترويجي. */}
+          {banner.placement === 'hero' && (
+            <Button icon={<DragOutlined />} onClick={() => setArtEditor(banner)}>
+              موضع الصورة
+            </Button>
+          )}
           <ConfirmDangerButton
             title="حذف البنر؟"
             description="سيُحذف البنر نهائياً من قاعدة البيانات ولا يمكن التراجع."
@@ -372,7 +384,7 @@ export default function BannersPage() {
             columns={columns}
             dataSource={bannersQuery.data?.items ?? []}
             loading={bannersQuery.isPending || bannersQuery.isFetching}
-            scroll={{ x: 900 }}
+            scroll={{ x: 1030 }}
             locale={{
               emptyText: (
                 <EmptyState
@@ -416,11 +428,8 @@ export default function BannersPage() {
           <BannerForm
             initialValues={{
               imageUrl: editor.banner.imageUrl,
-              // كل لغةٍ في حقليها كما حفظها الخادم — لا احتياط يملأ لغةً من أخرى.
               titleAr: editor.banner.titleAr ?? undefined,
               subtitleAr: editor.banner.subtitleAr ?? undefined,
-              titleCkb: editor.banner.titleCkb ?? undefined,
-              subtitleCkb: editor.banner.subtitleCkb ?? undefined,
               placement: editor.banner.placement,
               destinationType: editor.banner.destinationType,
               destinationValue: editor.banner.destinationValue ?? undefined,
@@ -440,6 +449,25 @@ export default function BannersPage() {
             destinationDataLoading={
               productsQuery.isPending || categoriesQuery.isPending
             }
+          />
+        )}
+      </Modal>
+
+      <Modal
+        open={artEditor !== null}
+        title="موضع صورة اللوحة الكبيرة وحجمها"
+        onCancel={() => setArtEditor(null)}
+        destroyOnHidden
+        footer={null}
+        width={880}
+      >
+        {artEditor && (
+          <HeroArtEditor
+            key={artEditor.id}
+            banner={artEditor}
+            saving={artMutation.isPending}
+            onSave={(artPlacement) => artMutation.mutate({ id: artEditor.id, artPlacement })}
+            onCancel={() => setArtEditor(null)}
           />
         )}
       </Modal>
@@ -532,38 +560,19 @@ function BannerForm({
       <SectionHeader title="محتوى البنر" />
       <Card
         size="small"
-        title="العربية"
         data-testid="banner-content-ar"
-        style={{ marginBottom: 12 }}
+        style={{ marginBottom: 24 }}
       >
-        <Form.Item name="titleAr" label="العنوان بالعربية" rules={textRules('title', 'العربية')}>
+        <Form.Item name="titleAr" label="العنوان" rules={textRules('title')}>
           <Input lang="ar" dir="rtl" placeholder="موسم جديد من عالم الأنمي" />
         </Form.Item>
         <Form.Item
           name="subtitleAr"
-          label="السطر الثاني بالعربية"
-          rules={textRules('subtitle', 'العربية')}
+          label="السطر الثاني"
+          rules={textRules('subtitle')}
           style={{ marginBottom: 0 }}
         >
           <Input lang="ar" dir="rtl" placeholder="تشكيلة جديدة" />
-        </Form.Item>
-      </Card>
-      <Card
-        size="small"
-        title="الكردية"
-        data-testid="banner-content-ckb"
-        style={{ marginBottom: 24 }}
-      >
-        <Form.Item name="titleCkb" label="العنوان بالكردية" rules={textRules('title', 'الكردية')}>
-          <Input lang="ckb" dir="rtl" />
-        </Form.Item>
-        <Form.Item
-          name="subtitleCkb"
-          label="السطر الثاني بالكردية"
-          rules={textRules('subtitle', 'الكردية')}
-          style={{ marginBottom: 0 }}
-        >
-          <Input lang="ckb" dir="rtl" />
         </Form.Item>
       </Card>
       <Form.Item

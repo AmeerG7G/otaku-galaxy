@@ -10,7 +10,9 @@ vi.setConfig({ testTimeout: 40_000 })
 vi.mock('../api/productsApi', () => ({
   createProduct: vi.fn(),
   getProductForEdit: vi.fn(),
-  updateProduct: vi.fn(),
+  updateProduct: vi.fn(),  // الجدولة (100): تنبيهات وإجراءات نشر — لا شيء في هذه السويت.
+  listProductScheduleAlerts: vi.fn(async () => []),
+  productPublication: vi.fn(),
 }))
 vi.mock('../api/categoriesApi', () => ({ listAdminCategories: vi.fn() }))
 vi.mock('../api/communityApi', () => ({ listFranchises: vi.fn() }))
@@ -58,6 +60,17 @@ const rows = () => screen.getAllByTestId('variant-row')
 const row = (index: number) => within(rows()[index]!)
 const fileInputOf = (index: number) =>
   rows()[index]!.querySelector('input[type="file"]') as HTMLInputElement
+/** حقول البطاقة بأسمائها: «اسم اللون 1»، «مخزون التصميم 2»… مهما كان النوع. */
+const nameOf = (index: number) => row(index).getByLabelText(new RegExp(`^اسم \\S+ ${index + 1}$`))
+const stockOf = (index: number) => row(index).getByLabelText(new RegExp(`^مخزون \\S+ ${index + 1}$`))
+/** الصورة المعروضة في البطاقة — لا حقلَ رابطٍ يُقرأ (الرفع من الجهاز هو الطريقة الوحيدة). */
+const imageOf = (index: number) => rows()[index]!.querySelector('img')?.getAttribute('src') ?? ''
+const addManually = () => screen.getByTestId('variants-add-manual')
+async function removeRow(user: ReturnType<typeof userEvent.setup>, index: number) {
+  await user.click(row(index).getByRole('button', { name: /^حذف \S+ \d+$/ }))
+  await user.click(await screen.findByRole('button', { name: 'حذف' }))
+}
+const moveForward = (index: number) => row(index).getByRole('button', { name: /^نقل \S+ \d+ للأمام$/ })
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -75,15 +88,26 @@ async function put(user: ReturnType<typeof userEvent.setup>, input: HTMLElement,
   await user.paste(text)
 }
 
+/** صورة البطاقة تأتي من الرفع فقط: يرفع ملفاً يعيد الخادمُ له المرجع المعطى. */
+async function uploadInto(user: ReturnType<typeof userEvent.setup>, index: number, ref: string) {
+  vi.mocked(uploadImage).mockResolvedValueOnce(ref)
+  await user.upload(fileInputOf(index), pick())
+  await waitFor(() => expect(imageOf(index)).toContain(ref))
+}
+
 async function fillColor(
   user: ReturnType<typeof userEvent.setup>,
   index: number,
   { name, hex, image, stock }: { name: string; hex?: string; image?: string; stock: string },
 ) {
-  await put(user, row(index).getByLabelText('اسم اللون بالعربي'), name)
+  const nameInput = nameOf(index)
+  await user.clear(nameInput)
+  await put(user, nameInput, name)
   if (hex) await put(user, row(index).getByLabelText(`رمز اللون ${index + 1}`), hex)
-  if (image) await put(user, row(index).getByLabelText(`رابط صورة اللون ${index + 1}`), image)
-  await put(user, row(index).getByLabelText('مخزون اللون'), stock)
+  if (image) await uploadInto(user, index, image)
+  const stockInput = stockOf(index)
+  await user.clear(stockInput)
+  await put(user, stockInput, stock)
 }
 
 describe('ProductNewPage — إنشاء منتجٍ بألوان', () => {
@@ -95,24 +119,28 @@ describe('ProductNewPage — إنشاء منتجٍ بألوان', () => {
     await put(user, screen.getByLabelText('السعر'), '15000')
   }
 
+  /** الإنشاء يبدأ «تصميماً» (2026-11-23) — اختبارات الألوان تختار «لون». */
+  async function chooseKind(user: ReturnType<typeof userEvent.setup>, title: 'لون' | 'تصميم' | 'مقاس') {
+    await user.click(screen.getByLabelText('ماذا تمثّل هذه الخيارات للزبون؟'))
+    await user.click(await screen.findByTitle(title))
+  }
+
   it('[CRITICAL] يرسل الألوان بترتيبها ولا يرسل `stock` — والمخزون الكلّي مجموع الألوان', async () => {
     vi.mocked(uploadImage).mockResolvedValue('/uploads/product/2026/10/blue.png')
     const user = userEvent.setup()
     renderNew()
     await fillBasics(user)
-    await user.click(screen.getByRole('button', { name: /إضافة لون/ }))
-    await user.click(screen.getByRole('button', { name: /إضافة لون/ }))
+    await chooseKind(user, 'لون')
+    await user.click(addManually())
+    await user.click(addManually())
     expect(rows()).toHaveLength(2)
     // حقل مخزون المنتج يختفي ويظهر المجموع للقراءة.
     expect(screen.queryByLabelText('المخزون')).not.toBeVisible()
 
     await fillColor(user, 0, { name: 'أحمر', hex: '#ff0000', image: '/uploads/product/2026/10/red.png', stock: '3' })
     await fillColor(user, 1, { name: 'أزرق', stock: '4' })
-    await put(user, row(1).getByLabelText('اسم اللون بالكردية (اختياري)'), 'شین')
     await user.upload(fileInputOf(1), pick())
-    await waitFor(() =>
-      expect(row(1).getByLabelText('رابط صورة اللون 2')).toHaveValue('/uploads/product/2026/10/blue.png'),
-    )
+    await waitFor(() => expect(imageOf(1)).toContain('/uploads/product/2026/10/blue.png'))
     expect(uploadImage).toHaveBeenCalledWith(expect.any(File), 'product')
     expect(screen.getByLabelText('المخزون الكلّي')).toHaveValue('7')
 
@@ -121,24 +149,24 @@ describe('ProductNewPage — إنشاء منتجٍ بألوان', () => {
     const payload = vi.mocked(createProduct).mock.calls[0]![0]
     expect(payload).not.toHaveProperty('stock')
     expect(payload.variants).toEqual([
-      { colorName: 'أحمر', colorNameCkb: null, colorHex: '#FF0000', imageUrl: '/uploads/product/2026/10/red.png', stock: 3, isActive: true },
-      { colorName: 'أزرق', colorNameCkb: 'شین', colorHex: null, imageUrl: '/uploads/product/2026/10/blue.png', stock: 4, isActive: true },
+      { colorName: 'أحمر', colorHex: '#FF0000', imageUrl: '/uploads/product/2026/10/red.png', stock: 3, isActive: true },
+      { colorName: 'أزرق', colorHex: null, imageUrl: '/uploads/product/2026/10/blue.png', stock: 4, isActive: true },
     ])
   })
 
-  it('نوع الخيارات (090): الافتراضي لون، و«تصميم» يُرسَل ويسمّي البطاقة', async () => {
+  it('نوع الخيارات (090): الإنشاء يبدأ «تصميماً» ويسمّي البطاقة، و«لون» يغيّرها', async () => {
     const user = userEvent.setup()
     renderNew()
     await fillBasics(user)
-    expect(within(screen.getByTestId('variants-card')).getByText('الألوان')).toBeTruthy()
-
-    await user.click(screen.getByLabelText('ماذا تمثّل هذه الخيارات للزبون؟'))
-    await user.click(await screen.findByTitle('تصميم'))
+    expect(within(screen.getByTestId('variants-card')).getByText('التصميمات')).toBeTruthy()
+    await chooseKind(user, 'لون')
+    await waitFor(() => expect(within(screen.getByTestId('variants-card')).getByText('الألوان')).toBeTruthy())
+    await chooseKind(user, 'تصميم')
     await waitFor(() =>
       expect(within(screen.getByTestId('variants-card')).getByText('التصميمات')).toBeTruthy(),
     )
 
-    await user.click(screen.getByRole('button', { name: /إضافة لون/ }))
+    await user.click(addManually())
     await fillColor(user, 0, { name: 'سوكونا', image: '/uploads/product/2026/10/sukuna.png', stock: '2' })
     await user.click(screen.getByRole('button', { name: 'إضافة المنتج' }))
     await waitFor(() => expect(createProduct).toHaveBeenCalledTimes(1))
@@ -153,7 +181,7 @@ describe('ProductNewPage — إنشاء منتجٍ بألوان', () => {
     await user.click(screen.getByRole('button', { name: 'إضافة المنتج' }))
     await waitFor(() => expect(createProduct).toHaveBeenCalledTimes(1))
     const payload = vi.mocked(createProduct).mock.calls[0]![0]
-    expect(payload).toMatchObject({ stock: 5, variantKind: 'color' })
+    expect(payload).toMatchObject({ stock: 5, variantKind: 'design' })
     expect(payload).not.toHaveProperty('variants')
   })
 
@@ -161,29 +189,33 @@ describe('ProductNewPage — إنشاء منتجٍ بألوان', () => {
     const user = userEvent.setup()
     renderNew()
     await fillBasics(user)
-    await user.click(screen.getByRole('button', { name: /إضافة لون/ }))
-    await user.click(screen.getByRole('button', { name: /إضافة لون/ }))
+    await chooseKind(user, 'لون')
+    await user.click(addManually())
+    await user.click(addManually())
     await fillColor(user, 0, { name: 'أحمر', hex: 'red', image: '/uploads/product/a.png', stock: '1' })
     await fillColor(user, 1, { name: ' أحمر ', stock: '1' })
     await user.click(screen.getByRole('button', { name: 'إضافة المنتج' }))
 
     const visible = (text: string) =>
       screen.queryAllByText(text).filter((el) => !el.closest('.ant-form-show-help-item-leave'))
-    await waitFor(() => expect(visible('اسم اللون مكرّر في هذا المنتج').length).toBeGreaterThan(0))
+    await waitFor(() => expect(visible('اسمٌ مكرّر في هذا المنتج').length).toBeGreaterThan(0))
     expect(visible('رمز اللون بالصيغة ‎#RRGGBB‎ (مثال: ‎#FF0000‎)').length).toBeGreaterThan(0)
     expect(visible('صورة اللون مطلوبة').length).toBeGreaterThan(0)
     expect(createProduct).not.toHaveBeenCalled()
   })
 
-  it('اسم اللون مطلوب', async () => {
+  it('اسم التصميم مطلوب', async () => {
     const user = userEvent.setup()
     renderNew()
     await fillBasics(user)
-    await user.click(screen.getByRole('button', { name: /إضافة لون/ }))
-    await put(user, row(0).getByLabelText(`رابط صورة اللون 1`), '/uploads/product/a.png')
-    await user.type(row(0).getByLabelText('مخزون اللون'), '1')
+    await user.click(addManually())
+    // الرفع من الجهاز هو الطريقة الوحيدة لصورة البطاقة: لا حقلَ رابطٍ يدوي.
+    expect(row(0).queryByLabelText(/^رابط صورة/)).toBeNull()
+    expect(row(0).queryByPlaceholderText(/رابط/)).toBeNull()
+    await uploadInto(user, 0, '/uploads/product/a.png')
+    await user.type(stockOf(0), '1')
     await user.click(screen.getByRole('button', { name: 'إضافة المنتج' }))
-    expect((await screen.findAllByText('اسم اللون مطلوب')).length).toBeGreaterThan(0)
+    expect((await screen.findAllByText('اسم التصميم مطلوب')).length).toBeGreaterThan(0)
     expect(createProduct).not.toHaveBeenCalled()
   })
 
@@ -194,19 +226,17 @@ describe('ProductNewPage — إنشاء منتجٍ بألوان', () => {
     const user = userEvent.setup()
     renderNew()
     await fillBasics(user)
-    await user.click(screen.getByRole('button', { name: /إضافة لون/ }))
+    await user.click(addManually())
     await fillColor(user, 0, { name: 'أحمر', image: '/uploads/product/a.png', stock: '1' })
     await user.click(screen.getByRole('button', { name: 'إضافة المنتج' }))
     const alert = await screen.findByTestId('product-submit-error')
-    expect(alert).toHaveTextContent('اسم لونٍ مكرّر')
+    expect(alert).toHaveTextContent('اسمٌ مكرّر')
   })
 })
 
 const variantDraft: ProductFormDraft = {
   nameAr: 'تيشيرت',
   descriptionAr: 'قطن',
-  nameCkb: '',
-  descriptionCkb: '',
   price: 15000,
   pairPrice: null,
   stock: 7,
@@ -215,8 +245,8 @@ const variantDraft: ProductFormDraft = {
   images: [],
   options: [],
   variants: [
-    { id: 'v-red', colorName: 'أحمر', colorNameCkb: 'سوور', colorHex: '#FF0000', imageUrl: '/uploads/product/red.png', stock: 3, isActive: true },
-    { id: 'v-blue', colorName: 'أزرق', colorNameCkb: null, colorHex: null, imageUrl: '/uploads/product/blue.png', stock: 4, isActive: true },
+    { id: 'v-red', colorName: 'أحمر', colorHex: '#FF0000', imageUrl: '/uploads/product/red.png', stock: 3, isActive: true, priceOverride: null },
+    { id: 'v-blue', colorName: 'أزرق', colorHex: null, imageUrl: '/uploads/product/blue.png', stock: 4, isActive: true, priceOverride: null },
   ],
   isActive: true,
   isOffer: false,
@@ -244,10 +274,9 @@ describe('ProductEditPage — تعديل الألوان', () => {
     renderEdit()
     await screen.findByRole('button', { name: 'حفظ التعديلات' })
     expect(rows()).toHaveLength(2)
-    expect(row(0).getByText('المخزون الحالي: 3')).toBeInTheDocument()
-    expect(row(1).getByText('المخزون الحالي: 4')).toBeInTheDocument()
-    expect(row(0).getByLabelText('اسم اللون بالعربي')).toHaveValue('أحمر')
-    expect(row(0).getByLabelText('اسم اللون بالكردية (اختياري)')).toHaveValue('سوور')
+    expect(row(0).getByText('الكمية (الحالي 3)')).toBeInTheDocument()
+    expect(row(1).getByText('الكمية (الحالي 4)')).toBeInTheDocument()
+    expect(nameOf(0)).toHaveValue('أحمر')
     expect(screen.getByLabelText('المخزون الكلّي')).toHaveValue('7')
   })
 
@@ -286,7 +315,7 @@ describe('ProductEditPage — تعديل الألوان', () => {
     renderEdit()
     await screen.findByRole('button', { name: 'حفظ التعديلات' })
     const preview = () => within(screen.getByTestId('gallery-preview'))
-    await user.click(row(1).getByRole('button', { name: 'نقل اللون للأعلى' }))
+    await user.click(moveForward(1))
     expect(preview().getAllByTestId('gallery-preview-item').map((item) => item.textContent)).toEqual(['1اللون: أزرق', '2اللون: أحمر'])
     await user.click(row(1).getByRole('switch'))
     expect(preview().getAllByTestId('gallery-preview-item').map((item) => item.textContent)).toEqual(['1اللون: أزرق'])
@@ -310,7 +339,7 @@ describe('ProductEditPage — تعديل الألوان', () => {
     const user = userEvent.setup()
     renderEdit()
     await screen.findByRole('button', { name: 'حفظ التعديلات' })
-    const blueStock = row(1).getByLabelText('مخزون اللون')
+    const blueStock = stockOf(1)
     await user.clear(blueStock)
     await user.type(blueStock, '9')
     expect(screen.getByLabelText('المخزون الكلّي')).toHaveValue('12')
@@ -319,8 +348,8 @@ describe('ProductEditPage — تعديل الألوان', () => {
     await waitFor(() => expect(updateProduct).toHaveBeenCalledTimes(1))
     expect(lastPayload()).not.toHaveProperty('stock')
     expect(lastPayload().variants).toEqual([
-      { id: 'v-red', colorName: 'أحمر', colorNameCkb: 'سوور', colorHex: '#FF0000', imageUrl: '/uploads/product/red.png', stock: 3, expectedStock: 3, isActive: true },
-      { id: 'v-blue', colorName: 'أزرق', colorNameCkb: null, colorHex: null, imageUrl: '/uploads/product/blue.png', stock: 9, expectedStock: 4, isActive: true },
+      { id: 'v-red', colorName: 'أحمر', colorHex: '#FF0000', imageUrl: '/uploads/product/red.png', stock: 3, expectedStock: 3, isActive: true, price: null },
+      { id: 'v-blue', colorName: 'أزرق', colorHex: null, imageUrl: '/uploads/product/blue.png', stock: 9, expectedStock: 4, isActive: true, price: null },
     ])
   })
 
@@ -328,17 +357,17 @@ describe('ProductEditPage — تعديل الألوان', () => {
     const user = userEvent.setup()
     renderEdit()
     await screen.findByRole('button', { name: 'حفظ التعديلات' })
-    await user.click(row(1).getByRole('button', { name: 'نقل اللون للأعلى' }))
-    expect(row(0).getByLabelText('اسم اللون بالعربي')).toHaveValue('أزرق')
-    await user.click(row(1).getByRole('button', { name: 'حذف اللون' }))
-    await user.click(screen.getByRole('button', { name: /إضافة لون/ }))
+    await user.click(moveForward(1))
+    expect(nameOf(0)).toHaveValue('أزرق')
+    await removeRow(user, 1)
+    await user.click(addManually())
     await fillColor(user, 1, { name: 'أخضر', image: '/uploads/product/green.png', stock: '2' })
     await save(user)
 
     await waitFor(() => expect(updateProduct).toHaveBeenCalledTimes(1))
     expect(lastPayload().variants).toEqual([
       expect.objectContaining({ id: 'v-blue', colorName: 'أزرق', expectedStock: 4 }),
-      { colorName: 'أخضر', colorNameCkb: null, colorHex: null, imageUrl: '/uploads/product/green.png', stock: 2, isActive: true },
+      { colorName: 'أخضر', colorHex: null, imageUrl: '/uploads/product/green.png', stock: 2, isActive: true, price: null },
     ])
   })
 
@@ -355,17 +384,15 @@ describe('ProductEditPage — تعديل الألوان', () => {
     await user.upload(fileInputOf(1), pick('blue.png'))
     await user.upload(fileInputOf(0), pick('red.png'))
     expect(pending).toHaveLength(2)
-    await user.click(row(1).getByRole('button', { name: 'نقل اللون للأعلى' }))
+    await user.click(moveForward(1))
     // ينتهي الأحمر قبل الأزرق.
     await act(async () => pending[1]!('/uploads/product/red-new.png'))
     await act(async () => pending[0]!('/uploads/product/blue-new.png'))
 
-    await waitFor(() =>
-      expect(row(0).getByLabelText('رابط صورة اللون 1')).toHaveValue('/uploads/product/blue-new.png'),
-    )
-    expect(row(0).getByLabelText('اسم اللون بالعربي')).toHaveValue('أزرق')
-    expect(row(1).getByLabelText('اسم اللون بالعربي')).toHaveValue('أحمر')
-    expect(row(1).getByLabelText('رابط صورة اللون 2')).toHaveValue('/uploads/product/red-new.png')
+    await waitFor(() => expect(imageOf(0)).toContain('/uploads/product/blue-new.png'))
+    expect(nameOf(0)).toHaveValue('أزرق')
+    expect(nameOf(1)).toHaveValue('أحمر')
+    expect(imageOf(1)).toContain('/uploads/product/red-new.png')
 
     await save(user)
     await waitFor(() => expect(updateProduct).toHaveBeenCalledTimes(1))
@@ -382,10 +409,10 @@ describe('ProductEditPage — تعديل الألوان', () => {
     renderEdit()
     await screen.findByRole('button', { name: 'حفظ التعديلات' })
     await user.upload(fileInputOf(0), pick())
-    await user.click(row(0).getByRole('button', { name: 'حذف اللون' }))
+    await removeRow(user, 0)
     await act(async () => finish('/uploads/product/orphan.png'))
     expect(rows()).toHaveLength(1)
-    expect(row(0).getByLabelText('رابط صورة اللون 1')).toHaveValue('/uploads/product/blue.png')
+    expect(imageOf(0)).toContain('/uploads/product/blue.png')
   })
 
   it('[CRITICAL] STOCK_CHANGED: شرحٌ ثابت، والمخزون الحالي للّون في الحقل والأساس', async () => {
@@ -404,21 +431,21 @@ describe('ProductEditPage — تعديل الألوان', () => {
       },
       optionsLoaded: true,
     })
-    const redName = row(0).getByLabelText('اسم اللون بالعربي')
+    const redName = nameOf(0)
     await user.clear(redName)
     await put(user, redName, 'أحمر غامق')
     await save(user)
 
-    expect(await screen.findByTestId('product-submit-error')).toHaveTextContent('تغيّر مخزون لونٍ أو أكثر')
-    await waitFor(() => expect(row(0).getByLabelText('مخزون اللون')).toHaveValue('1'))
-    expect(row(0).getByText('المخزون الحالي: 1')).toBeInTheDocument()
+    expect(await screen.findByTestId('product-submit-error')).toHaveTextContent('تغيّر مخزون خيارٍ أو أكثر')
+    await waitFor(() => expect(stockOf(0)).toHaveValue('1'))
+    expect(row(0).getByText('الكمية (الحالي 1)')).toBeInTheDocument()
 
     await save(user)
     await waitFor(() => expect(updateProduct).toHaveBeenCalledTimes(2))
     expect(lastPayload().variants![0]).toMatchObject({ id: 'v-red', colorName: 'أحمر غامق', stock: 1, expectedStock: 1 })
   })
 
-  it('السقف ٢٠ لوناً: زرّ الإضافة يتعطّل', async () => {
+  it('السقف ٢٠ لوناً: زرّا الإضافة يتعطّلان والعدّ ظاهر', async () => {
     vi.mocked(getProductForEdit).mockResolvedValue({
       draft: {
         ...structuredClone(variantDraft),
@@ -431,15 +458,18 @@ describe('ProductEditPage — تعديل الألوان', () => {
       optionsLoaded: true,
     })
     renderEdit()
-    expect(await screen.findByRole('button', { name: /إضافة لون \(20\/20\)/ })).toBeDisabled()
+    // استعلامات الدور على عشرين بطاقة بطيئةٌ في jsdom — المعرّفات تكفي هنا.
+    expect(await screen.findByTestId('variants-count')).toHaveTextContent('الألوان: 20/20')
+    expect(screen.getByTestId('variants-add-manual')).toBeDisabled()
+    expect(screen.getByTestId('variants-upload')).toBeDisabled()
   })
 
   it('إزالة كل الألوان: لا يُرسَل `stock`، ويُرسَل `variants: []`', async () => {
     const user = userEvent.setup()
     renderEdit()
     await screen.findByRole('button', { name: 'حفظ التعديلات' })
-    await user.click(row(1).getByRole('button', { name: 'حذف اللون' }))
-    await user.click(row(0).getByRole('button', { name: 'حذف اللون' }))
+    await removeRow(user, 1)
+    await removeRow(user, 0)
     expect(screen.getByLabelText('المخزون')).toBeDisabled()
     await save(user)
     await waitFor(() => expect(updateProduct).toHaveBeenCalledTimes(1))
@@ -457,14 +487,14 @@ describe('ProductEditPage — تعديل الألوان', () => {
     const stock = await screen.findByLabelText('المخزون')
     await user.clear(stock)
     await user.type(stock, '8')
-    await user.click(screen.getByRole('button', { name: /إضافة لون/ }))
+    await user.click(addManually())
     await fillColor(user, 0, { name: 'أسود', image: '/uploads/product/black.png', stock: '2' })
     await save(user)
     await waitFor(() => expect(updateProduct).toHaveBeenCalledTimes(1))
     expect(lastPayload()).not.toHaveProperty('stock')
     expect(lastPayload()).not.toHaveProperty('expectedStock')
     expect(lastPayload().variants).toEqual([
-      { colorName: 'أسود', colorNameCkb: null, colorHex: null, imageUrl: '/uploads/product/black.png', stock: 2, isActive: true },
+      { colorName: 'أسود', colorHex: null, imageUrl: '/uploads/product/black.png', stock: 2, isActive: true, price: null },
     ])
   })
 })

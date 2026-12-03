@@ -426,7 +426,7 @@ class _MyPhotoStatusBanners extends StatelessWidget {
                     WriteReviewRoute(
                       orderId: rejected.orderId,
                       productId: rejected.productId,
-                      productName: rejected.productNames.of(context.language),
+                      productName: rejected.productName,
                     ),
                   ),
                 ),
@@ -667,7 +667,7 @@ class _PhotoTile extends StatelessWidget {
                   ),
                 ),
                 child: Text(
-                  review.productNames.of(context.language),
+                  review.productName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.labelSmall?.copyWith(
@@ -810,7 +810,7 @@ class _CustomerPhotoViewerState extends State<CustomerPhotoViewer> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    current.productNames.of(context.language),
+                    current.productName,
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontFamily: AppFonts.heading,
                       fontFamilyFallback: AppFonts.headingFallback,

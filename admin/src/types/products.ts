@@ -1,3 +1,5 @@
+import type { ProductLifecycle, SaleBlocker } from '../utils/productSchedule'
+
 /** ما تمثّله خيارات المنتج (090، STEP 77) — يسمّي محدّد الخيار للزبون. */
 export type VariantKind = 'color' | 'design' | 'size'
 
@@ -5,10 +7,6 @@ export interface ProductOption {
   id: string
   name: string
   values: string[]
-  /** الترجمة الكردية كما حُفظت — في مسار الإدارة (`GET /admin/products/:id`) وحده. */
-  nameCkb?: string | null
-  /** `[]` = لا ترجمة؛ وإلا قيمةٌ كردية لكل قيمةٍ عربية بالترتيب نفسه. */
-  valuesCkb?: string[]
 }
 
 /**
@@ -22,14 +20,18 @@ export interface ProductVariant {
   /** محسوم بلغة الطلب — اللوحة تقرأ `colorNameAr` صراحةً. */
   colorName: string
   colorNameAr: string
-  /** `null` = لا ترجمة كردية. */
-  colorNameCkb: string | null
   /** `#RRGGBB` أو `null`. */
   colorHex: string | null
   imageUrl: string
   stock: number
   isActive: boolean
   sortOrder: number
+  /**
+   * السعر الخاص (096) — `null` = يرث سعر المنتج. خادمٌ أقدم لا يرسله (يرث).
+   */
+  priceOverride?: number | null
+  /** السعر الفعلي الذي يُباع به (الخاص وإلا سعر المنتج) — حكم الخادم. */
+  price?: number | null
 }
 
 /**
@@ -42,12 +44,13 @@ export interface ProductVariant {
 export interface ProductVariantInput {
   id?: string
   colorName: string
-  colorNameCkb?: string | null
   colorHex?: string | null
   imageUrl: string
   stock: number
   expectedStock?: number
   isActive?: boolean
+  /** سعرٌ خاص (096): رقمٌ، أو `null` = يرث سعر المنتج. */
+  price?: number | null
 }
 
 export interface Product {
@@ -55,23 +58,18 @@ export interface Product {
   /** العربية على مسارات الإدارة — حقلٌ قديم؛ النموذج يقرأ `nameAr` صراحةً. */
   name: string
   description: string
-  /**
-   * محتوى المنتج بلغتين — أربعة حقول مستقلة (هجرة ٠٦٦).
-   *
-   * `nameAr`/`descriptionAr` العربية، و`nameCkb`/`descriptionCkb` الكردية
-   * (سوراني، الرمز `ckb`). الكردية `null` = **ناقصة** (منتج أقدم من الإلزام)،
-   * لا نصٌّ فارغ ولا عربيٌّ منسوخ.
-   */
+  /** محتوى المنتج — عربيٌّ وحده (المحتوى الكردي متقاعد منذ 2026-11-23). */
   nameAr: string
   descriptionAr: string
-  nameCkb: string | null
-  descriptionCkb: string | null
-  /** هل ينقص المنتجَ اسمٌ أو وصفٌ كردي؟ — حكم الخادم. */
-  kurdishMissing: boolean
   /** `null` = «السعر يُعلن لاحقاً» (084): يُعرض في المتجر ولا يُشترى. */
   price: number | null
   /** سعر قطعتين من المنتج نفسه (085)؛ `null` = لا عرض. */
   pairPrice: number | null
+  /**
+   * حملة الخصم السارية الآن (102)؛ `null`/غائب = لا حملة. `price` أعلاه هو
+   * السعر الأساسي الذي يُحرَّر؛ `finalPrice` ما يدفعه الزبون الآن.
+   */
+  campaign?: ProductCampaignOffer | null
   /** ما تمثّله خيارات المنتج (090)؛ غيابه (خادمٌ أقدم) = لون. */
   variantKind?: VariantKind
   stock: number
@@ -100,6 +98,14 @@ export interface Product {
   /** قيمة خصم التوصيل عن كل قطعة — القيمة المعتمدة في حساب الطلب. */
   deliveryPromoAmount: number
   franchiseIds: string[]
+  /** موعد الظهور (100) — ISO؛ `null` = يظهر متى كان نشطاً. خادمٌ أقدم لا يرسله. */
+  publishAt?: string | null
+  /** موعد فتح البيع (100) — ISO؛ `null` = يُباع متى ظهر. */
+  availableForSaleAt?: string | null
+  /** المرحلة كما يحسمها الخادم الآن (100). */
+  lifecycle?: ProductLifecycle
+  /** ما يمنع البيع متى فُتحت نافذته (100). */
+  saleBlockers?: SaleBlocker[]
   createdAt: string
   updatedAt: string
 }
@@ -128,30 +134,17 @@ export interface ListProductsParams {
    */
   offer?: 'true' | 'false'
   selected?: 'true' | 'false'
-  /** `'true'` ← المنتجات التي ينقصها اسمٌ أو وصفٌ كردي وحدها. */
-  missingKurdish?: 'true'
 }
 
 export interface ProductOptionInput {
   name: string
   values: string[]
-  /**
-   * [CRITICAL] النموذج يرسل الحقلين دائماً: `null`/`[]` = لا ترجمة (إفراغٌ
-   * مقصود). الغائب يعني «لم يُرسَل» فيُبقي الخادم الترجمة المحفوظة.
-   */
-  nameCkb?: string | null
-  valuesCkb?: string[]
 }
 
 export interface ProductCreatePayload {
-  /**
-   * العربية إلزامية عند الإنشاء. الكردية اختيارية (2026-10-26): `null` أو
-   * الغائب = «لا ترجمة»، والزبون الكردي يرى العربية.
-   */
+  /** المحتوى عربيٌّ وحده — إلزامي عند الإنشاء. */
   nameAr: string
   descriptionAr: string
-  nameCkb?: string | null
-  descriptionCkb?: string | null
   /** `null` = «السعر يُعلن لاحقاً» (084). */
   price: number | null
   /** سعر قطعتين (085) — بين سعر القطعة وضعفه؛ الخادم يفرضه (`INVALID_PAIR_PRICE`). */
@@ -170,7 +163,7 @@ export interface ProductCreatePayload {
   restockAt?: string | null
   images?: string[]
   options?: ProductOptionInput[]
-  /** حتى ٢٠ لوناً؛ الغائب = `[]`. */
+  /** حتى ٢٠ لوناً/تصميماً؛ الغائب = `[]`. */
   variants?: ProductVariantInput[]
   isOffer?: boolean
   isSelected?: boolean
@@ -178,17 +171,16 @@ export interface ProductCreatePayload {
   hasDeliveryPromo?: boolean
   deliveryPromoAmount?: number
   franchiseIds?: string[]
+  /** الجدولة (100): `false` = مسودّة مخفية؛ المواعيد ISO أو `null` (فوراً). */
+  isActive?: boolean
+  publishAt?: string | null
+  availableForSaleAt?: string | null
 }
 
 export interface ProductUpdatePayload {
-  /**
-   * كل حقلٍ لغويٍّ مستقل: الغائب لا يُمسّ على الخادم. العربية الحاضرة نصٌّ
-   * غير فارغ؛ الكردية `null` تمسح الترجمة (اختيارية منذ 2026-10-26).
-   */
+  /** الغائب لا يُمسّ على الخادم؛ الحاضر نصٌّ غير فارغ. */
   nameAr?: string
   descriptionAr?: string
-  nameCkb?: string | null
-  descriptionCkb?: string | null
   /** `null` يعيد المنتج «يُعلن لاحقاً» (084). */
   price?: number | null
   /** `null` يزيل عرض القطعتين (085). */
@@ -227,29 +219,19 @@ export interface ProductUpdatePayload {
   hasDeliveryPromo?: boolean
   deliveryPromoAmount?: number
   franchiseIds?: string[]
+  /** الجدولة (100): كلٌّ مستقلّ؛ `null` يمسح (فوراً)، والغائب لا يُمسّ. */
+  publishAt?: string | null
+  availableForSaleAt?: string | null
 }
 
 export interface PublicProduct {
   id: string
-  /**
-   * محسومان بلغة الطلب — **لا** يُقرآن في النموذج: لغة الطلب هنا ليست مضمونة
-   * العربية، فقراءتهما كانت ستضع الكردية في حقل العربية.
-   */
+  /** عربيان دائماً — مساويان لـ`nameAr`/`descriptionAr`. */
   name: string
   description: string
-  /**
-   * محتوى المنتج بلغتين — أربعة حقول مستقلة (هجرة ٠٦٦).
-   *
-   * `nameAr`/`descriptionAr` العربية، و`nameCkb`/`descriptionCkb` الكردية
-   * (سوراني، الرمز `ckb`). الكردية `null` = **ناقصة** (منتج أقدم من الإلزام)،
-   * لا نصٌّ فارغ ولا عربيٌّ منسوخ.
-   */
+  /** محتوى المنتج — عربيٌّ وحده (المحتوى الكردي متقاعد منذ 2026-11-23). */
   nameAr: string
   descriptionAr: string
-  nameCkb: string | null
-  descriptionCkb: string | null
-  /** هل ينقص المنتجَ اسمٌ أو وصفٌ كردي؟ — حكم الخادم. */
-  kurdishMissing: boolean
   /** `null` = «السعر يُعلن لاحقاً» (084): يُعرض في المتجر ولا يُشترى. */
   price: number | null
   /** سعر قطعتين من المنتج نفسه (085)؛ `null` = لا عرض. */
@@ -282,12 +264,6 @@ export interface PublicProduct {
 export interface ProductFormDraft {
   nameAr: string
   descriptionAr: string
-  /**
-   * `''` = لا ترجمة كردية (اختيارية) — الحقل يظهر فارغاً. حين يُفرَّغ حقلٌ كان
-   * مكتوباً يُرسَل `null` فيُمسح على الخادم؛ وما بقي فارغاً لا يُرسَل.
-   */
-  nameCkb: string
-  descriptionCkb: string
   price: number | null
   pairPrice: number | null
   /** ما تمثّله الخيارات (090)؛ خادمٌ أقدم = لون. */
@@ -315,17 +291,32 @@ export interface ProductFormDraft {
   hasDeliveryPromo: boolean
   deliveryPromoAmount: number
   franchiseIds: string[]
+  /** الجدولة (100). */
+  publishAt?: string | null
+  availableForSaleAt?: string | null
+  lifecycle?: ProductLifecycle
+  saleBlockers?: SaleBlocker[]
 }
 
-/** لونٌ في النموذج بعد القصّ — ما يخرج من `ProductForm` (`id` غائب = لونٌ جديد). */
+/** لونٌ/تصميمٌ في النموذج بعد القصّ — ما يخرج من `ProductForm` (`id` غائب = جديد). */
 export interface ProductVariantDraft {
   id?: string
   colorName: string
-  /** `null` = لا ترجمة. */
-  colorNameCkb: string | null
   /** `#RRGGBB` بأحرف كبيرة أو `null`. */
   colorHex: string | null
   imageUrl: string
   stock: number
   isActive: boolean
+  /** السعر الخاص (096) — `null` = يرث سعر المنتج. */
+  priceOverride: number | null
+}
+
+/** خصم حملةٍ سارٍ على منتج (102) — من الخادم، لا يُحسب في اللوحة. */
+export interface ProductCampaignOffer {
+  id: string
+  amount: number
+  originalPrice: number
+  finalPrice: number
+  percent: number | null
+  endsAt: string | null
 }

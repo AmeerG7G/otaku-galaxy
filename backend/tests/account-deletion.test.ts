@@ -80,6 +80,10 @@ describe('[CRITICAL] حذف الحساب — كل مفتاح أجنبي إلى u
     'admin_audit_log.actor_id',
     'product_cost_entries.entered_by',
     'users.admin_created_by',
+    // حملات الخصم (102): من أنشأ الحملة ومن عدّلها ومن فعل في سجلّها — مسؤولون.
+    'discount_campaigns.created_by',
+    'discount_campaigns.updated_by',
+    'discount_campaign_events.actor_id',
   ]);
   /** مُعالَجة صراحةً في `erasePersonalRows`/`deletePersonalMedia` لا بالقائمة العامة. */
   const SPECIAL = new Set(['account_requests.user_id', 'media_files.uploaded_by']);

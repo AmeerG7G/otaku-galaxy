@@ -357,7 +357,7 @@ describe('admin push — events, fan-out, and separation from customers', () => 
     expect((await db.query('SELECT is_active FROM admin_push_devices WHERE token = $1', [superDevice])).rows[0]).toEqual({ is_active: true });
 
     const prefs = await api.get('/api/admin/notification-prefs').set(bearer(sub.token)).expect(200);
-    expect(prefs.body.data.prefs).toEqual({ new_order: true, account_request: true, restock_request: true });
+    expect(prefs.body.data.prefs).toEqual({ new_order: true, account_request: true, restock_request: true, product_schedule: true });
     await api.patch('/api/admin/notification-prefs').set(bearer(sub.token)).send({ key: 'new_order', enabled: false }).expect(200);
 
     const { orderId } = await placeOrder();

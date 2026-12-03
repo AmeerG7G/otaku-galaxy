@@ -50,7 +50,8 @@ void main() {
   /// «هل يعيد الخادم ما أعطيتَه» بدل «هل يعيد الرقم نفسه بصيغته المعتمدة»
   /// — والأول ينكسر مع كل تطبيع صحيح.
   final canonicalPhone = '+964${phone.substring(1)}';
-  const password = 'Test@12345';
+  // STEP 84: the blocklist rejects «Test@12345»; any non-guessable 12+ char value passes.
+  const password = 'Qw7-rLm2-vXk9';
 
   setUpAll(() async {
     final up = await _backendUp();

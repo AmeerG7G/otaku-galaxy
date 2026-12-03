@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Pagination, ProductListing, parsePage } from '@/components/Catalog';
+import { ProductFeed, parsePage } from '@/components/Catalog';
 import { searchProducts } from '@/lib/catalog';
 
 export const dynamic = 'force-dynamic';
@@ -27,8 +27,7 @@ export default async function SearchPage({ searchParams }: Props) {
     <>
       <h1>نتائج البحث عن «{q}»</h1>
       <p className="muted">{results.total} منتج</p>
-      <ProductListing result={results} emptyText="لا توجد نتائج مطابقة — جرّب كلمة أخرى." />
-      <Pagination page={page} hasMore={results.hasMore} basePath="/search" extra={{ q }} />
+      <ProductFeed result={results} emptyText="لا توجد نتائج مطابقة — جرّب كلمة أخرى." source={{ kind: 'search', q }} basePath="/search" extra={{ q }} />
     </>
   );
 }
