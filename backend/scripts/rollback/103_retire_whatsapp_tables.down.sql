@@ -1,10 +1,10 @@
--- يعكس 102_retire_whatsapp_tables.sql في سجلّ الهجرات وحده.
+-- يعكس 103_retire_whatsapp_tables.sql في سجلّ الهجرات وحده.
 --
--- 102 تُسقط جداول واتساب **الفارغة** فقط، أو لا تفعل شيئاً حيث لا جداول.
+-- 103 تُسقط جداول واتساب **الفارغة** فقط، أو لا تفعل شيئاً حيث لا جداول.
 -- خطّ الإصدار هذا لا يحمل ميزة واتساب ولا تعريفات جداولها، فلا يُعاد إنشاؤها
 -- هنا: لا شيفرة في هذا الخطّ تقرؤها، ولم تكن فيها بيانات تُستعاد. من أراد
 -- إعادة شيفرة واتساب (خطّ dev قبل `chore/remove-whatsapp`) يطبّق معها
 -- `093`–`095` من ذلك الخطّ، وهي تُنشئ الجداول فارغة كما كانت.
 BEGIN;
-DELETE FROM schema_migrations WHERE name = '102_retire_whatsapp_tables.sql';
+DELETE FROM schema_migrations WHERE name = '103_retire_whatsapp_tables.sql';
 COMMIT;

@@ -1,9 +1,10 @@
--- 102_retire_whatsapp_tables.sql
+-- 103_retire_whatsapp_tables.sql
 -- سحب ميزة التحقق التلقائي عبر واتساب (قرار المالك 2026-11-20) من المخطّط.
 --
 -- منقولةٌ من `096_retire_whatsapp_tables.sql` على `chore/remove-whatsapp` (خطّ
 -- dev) إلى خطّ الإصدار غير الواتساب، برقمٍ جديد: 096 هنا هو
 -- `096_product_variant_price.sql`، وهوية الهجرة اسمُ ملفّها.
+-- و102 محجوزٌ لـ`102_discount_campaigns.sql` على `feat/discount-campaigns`.
 --
 -- خطّ الإصدار لا يحمل 093–095، فالجداول الثلاثة لا توجد إلا في قاعدةٍ طبّقتها
 -- يوم نُشرت الميزة على Staging (b387d88). لذلك:
@@ -29,7 +30,7 @@ BEGIN
   END LOOP;
   IF remaining > 0 THEN
     RAISE EXCEPTION
-      '102: % row(s) remain in WhatsApp tables — refusing to drop. Decide their fate explicitly first.',
+      '103: % row(s) remain in WhatsApp tables — refusing to drop. Decide their fate explicitly first.',
       remaining;
   END IF;
 END

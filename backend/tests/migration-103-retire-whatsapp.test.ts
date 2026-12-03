@@ -5,11 +5,11 @@ import { config } from '../src/config/index.js';
 import { db } from '../src/database/pool.js';
 
 /**
- * 102 — سحب جداول واتساب من المخطّط بلا حذف بيانات بصمت.
+^ * 103 — سحب جداول واتساب من المخطّط بلا حذف بيانات بصمت.
  *
  * خطّ الإصدار لا يحمل 093–095، فالجداول لا توجد إلا في قاعدةٍ طبّقتها (Staging
  * يوم نُشرت الميزة). الحالات الثلاث:
- *  - السلسلة الجديدة (Production/قاعدة جديدة): 102 تُطبَّق بلا أثر.
+ *  - السلسلة الجديدة (Production/قاعدة جديدة): 103 تُطبَّق بلا أثر.
  *  - Staging والجداول فارغة: تُسقط.
  *  - Staging وفيها صفّ: ترفض الهجرة كلها — لا إسقاط ولا تسجيل.
  *
@@ -17,8 +17,8 @@ import { db } from '../src/database/pool.js';
  * (الصادر والأحداث يشيران إلى الجلسات، والجلسات إلى `users`) — نسخةٌ بنيوية
  * مختصرة الأعمدة تكفي لاختبار الإسقاط وترتيبه.
  */
-const SCHEMA = 'retire_whatsapp_102';
-const NAME = '102_retire_whatsapp_tables.sql';
+const SCHEMA = 'retire_whatsapp_103';
+const NAME = '103_retire_whatsapp_tables.sql';
 const TABLES = ['whatsapp_signup_sessions', 'whatsapp_webhook_events', 'whatsapp_outbox'];
 
 function scopedUrl() {
@@ -45,7 +45,7 @@ async function recorded(): Promise<number> {
   return Number(rows[0]!.n);
 }
 
-/** قاعدة Staging كما هي: السلسلة مطبَّقة حتى قبل 102، ثم جداول 093–095. */
+/** قاعدة Staging كما هي: السلسلة مطبَّقة حتى قبل 103، ثم جداول 093–095. */
 async function stagingLikeSchema() {
   await runMigrations(scopedUrl());
   await db.query(`DELETE FROM ${SCHEMA}.schema_migrations WHERE name = $1`, [NAME]);
@@ -78,7 +78,7 @@ async function stagingLikeSchema() {
   }
 }
 
-describe('102 — سحب جداول واتساب', () => {
+describe('103 — سحب جداول واتساب', () => {
   beforeEach(async () => {
     await db.query(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE`);
     await db.query(`CREATE SCHEMA ${SCHEMA}`);
@@ -88,7 +88,7 @@ describe('102 — سحب جداول واتساب', () => {
     await db.query(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE`);
   });
 
-  it('[CRITICAL] السلسلة الجديدة: 102 تُطبَّق ولا جدول واتساب', async () => {
+  it('[CRITICAL] السلسلة الجديدة: 103 تُطبَّق ولا جدول واتساب', async () => {
     const applied = await runMigrations(scopedUrl());
     expect(applied).toContain(NAME);
     expect(applied.some((name) => /^09[3-5]_/.test(name))).toBe(false);
@@ -113,7 +113,7 @@ describe('102 — سحب جداول واتساب', () => {
       `INSERT INTO ${SCHEMA}.whatsapp_webhook_events (provider, event_id) VALUES ('meta', 'evt-1')`,
     );
 
-    await expect(runMigrations(scopedUrl())).rejects.toThrow(/102/);
+    await expect(runMigrations(scopedUrl())).rejects.toThrow(/103/);
     for (const table of TABLES) expect(await tableExists(table)).toBe(true);
     expect(await recorded()).toBe(0);
 
