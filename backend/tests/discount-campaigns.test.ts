@@ -642,4 +642,87 @@ describe('[CRITICAL] حملات الخصم من اللوحة إلى الطلب',
     ]);
     await action(created.id, 'end').expect(200);
   });
+
+  it('[CRITICAL] التصميم بسعرٍ خاص (096) لا يناله الخصم؛ الوارث يناله — في العربة واللقطة (قرار المالك 2026-12-03)', async () => {
+    const id = await product('تصاميم', 10000);
+    const design = async (name: string, price: number | null) =>
+      (
+        await db.query<{ id: string }>(
+          `INSERT INTO product_variants (product_id, color_name, image_url, stock, price)
+           VALUES ($1, $2, '/uploads/x.png', 10, $3) RETURNING id`,
+          [id, name, price],
+        )
+      ).rows[0]!.id;
+    const inheriting = await design('وارث', null);
+    const ownPriced = await design('خاص', 15000);
+    const created = await campaign({ productIds: [id] });
+
+    const detail = await shown(id);
+    expect(detail).toMatchObject({ price: 9000, campaign: { amount: 1000 } });
+    const variants = (detail as unknown as { variants: Array<{ id: string; price: number }> }).variants;
+    expect(variants.find((v) => v.id === inheriting)!.price).toBe(9000);
+    expect(variants.find((v) => v.id === ownPriced)!.price).toBe(15000);
+
+    const auth = await buyer();
+    await api.post('/api/cart').set(auth).send({ productId: id, variantId: inheriting, quantity: 1 }).expect(200);
+    await api.post('/api/cart').set(auth).send({ productId: id, variantId: ownPriced, quantity: 1 }).expect(200);
+    const cart = await api.get('/api/cart').set(auth).expect(200);
+    const line = (v: string) =>
+      (cart.body.data.items as Array<Record<string, unknown>>).find((i) => i.variantId === v)!;
+    expect(line(inheriting)).toMatchObject({ unitPrice: 9000, campaignDiscount: 1000, originalUnitPrice: 10000 });
+    expect(line(ownPriced)).toMatchObject({ unitPrice: 15000, campaignDiscount: null, originalUnitPrice: null });
+
+    const order = await placeOrder(auth).expect(201);
+    const { rows } = await db.query<{ variant_id: string; price: string; campaign_discount: string | null; campaign_id: string | null }>(
+      'SELECT variant_id, price, campaign_discount, campaign_id FROM order_items WHERE order_id = $1',
+      [order.body.data.id],
+    );
+    const snap = (v: string) => rows.find((r) => r.variant_id === v)!;
+    expect(snap(inheriting)).toMatchObject({ price: '9000.00', campaign_discount: '1000.00', campaign_id: created.id });
+    expect(snap(ownPriced)).toMatchObject({ price: '15000.00', campaign_discount: null, campaign_id: null });
+    expect(order.body.data.productsTotal).toBe(24000);
+    await action(created.id, 'end').expect(200);
+  });
+
+  it('منتجٌ كل تصاميمه بأسعارٍ خاصة: لا شارة حملة ولا خصم', async () => {
+    const id = await product('كلها خاصة', 10000);
+    await db.query(
+      `INSERT INTO product_variants (product_id, color_name, image_url, stock, price)
+       VALUES ($1, 'أ', '/uploads/x.png', 5, 12000), ($1, 'ب', '/uploads/x.png', 5, 13000)`,
+      [id],
+    );
+    const created = await campaign({ productIds: [id] });
+    const detail = await shown(id);
+    expect(detail).toMatchObject({ campaign: null, previousPrice: null });
+    await action(created.id, 'end').expect(200);
+  });
+
+  it('«قريباً» (100): لا سعر ولا خصم حملة يُكشف قبل فتح البيع، ثم يظهر عند فتحه', async () => {
+    const id = await product('قريباً', 10000);
+    await db.query(`UPDATE products SET available_for_sale_at = now() + interval '2 days' WHERE id = $1`, [id]);
+    const created = await campaign({ productIds: [id] });
+    // التطبيق المثبَّت لا يرى منتجاً بلا سعر (084)؛ الموقع يطلبه صراحةً.
+    await api.get(`/api/catalog/products/${id}`).expect(404);
+    const soon = await api.get(`/api/catalog/products/${id}`).set({ 'X-OG-Unpriced': '1' }).expect(200);
+    expect(soon.body.data).toMatchObject({ price: null, previousPrice: null, discountPercent: null, campaign: null });
+    await db.query(`UPDATE products SET available_for_sale_at = now() - interval '1 minute' WHERE id = $1`, [id]);
+    expect(await shown(id)).toMatchObject({ price: 9000, campaign: { amount: 1000 } });
+    await action(created.id, 'end').expect(200);
+  });
+
+  it('الخصمان الآخران يُحسبان بعد الحملة: الميلاد/المزيّة على مجموع المنتجات المخفَّض، وترويج التوصيل كما هو', async () => {
+    const id = await product('ترويج', 10000);
+    await db.query('UPDATE products SET has_delivery_promo = TRUE, delivery_promo_amount = 1500 WHERE id = $1', [id]);
+    const created = await campaign({ productIds: [id] });
+    const auth = await buyer();
+    await api.post('/api/cart').set(auth).send({ productId: id, quantity: 2 }).expect(200);
+    const quote = await api.get('/api/orders/checkout-quote').query({ governorateId }).set(auth).expect(200);
+    expect(quote.body.data.productsTotal).toBe(18000);
+    // ترويج التوصيل: ١٥٠٠ × ٢ مسقوفاً برسوم المحافظة (٤٠٠٠) — لا يتأثّر بالحملة.
+    expect(quote.body.data.deliveryDiscount).toBe(3000);
+    const order = await placeOrder(auth).expect(201);
+    expect(order.body.data).toMatchObject({ productsTotal: 18000, deliveryDiscount: 3000 });
+    expect(order.body.data.total).toBe(18000 + 4000 - 3000 - Number(order.body.data.discount));
+    await action(created.id, 'end').expect(200);
+  });
 });
