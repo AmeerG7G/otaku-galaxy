@@ -65,15 +65,17 @@ describe('auth flow', () => {
     expect(me.body.data.user.role).toBe('customer');
   });
 
-  it('rejects duplicate phone registration', async () => {
+  it('a duplicate registration of an approved phone changes nothing and does not reveal the account', async () => {
     const { phone } = await registerAndLogin();
     const res = await api.post('/api/auth/register').send({
       username: 'آخر',
       phone,
-      password: 'quiet-river-731',
+      password: 'other-river-731',
       gender: 'male',
     });
-    expect(res.status).toBe(409);
+    // Same 202 as a new request (registration-enumeration.test.ts); nothing is written.
+    expect(res.status).toBe(202);
+    await api.post('/api/auth/login').send({ phone, password: 'other-river-731' }).expect(401);
   });
 
   it('blocks unauthenticated customer routes', async () => {

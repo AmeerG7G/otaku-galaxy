@@ -58,8 +58,6 @@ const _bilingualHero = model.Banner(
   imageUrl: _img,
   titleAr: 'موسم جديد من\nعالم الأنمي',
   subtitleAr: 'تشكيلة جديدة',
-  titleCkb: 'وەرزێکی نوێ لە\nجیهانی ئەنیمە',
-  subtitleCkb: 'کۆکراوەیەکی نوێ',
   placement: 'hero',
 );
 
@@ -255,8 +253,9 @@ void main() {
               banner: const model.Banner(
                 id: 'hero',
                 imageUrl: _img,
-                titleAr: 'اكتشف، اجمع، واستمتع!',
-                titleCkb: 'بدۆزەرەوە، کۆبکەرەوە و چێژ وەربگرە!',
+                // عنوانٌ يلتفّ عند ×١٫١٥ فتطول البطاقة — كان الكردي الأطول يفعل
+                // ذلك قبل أن يصير المحتوى عربياً في كل واجهة (2026-11-23).
+                titleAr: 'اكتشف عالم الأنمي، اجمع مقتنياتك واستمتع بكل جديد!',
                 placement: 'hero',
               ),
               textScale: scale,

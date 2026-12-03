@@ -103,7 +103,7 @@ describe('STEP 76 — web store parity backend', () => {
         categoryId: catalog.categoryId,
         images: [IMG('main')],
         variants: [
-          { colorName: 'أحمر', colorNameCkb: 'سوور', colorHex: '#ff0000', imageUrl: IMG('red'), stock: stock.red },
+          { colorName: 'أحمر', colorHex: '#ff0000', imageUrl: IMG('red'), stock: stock.red },
           { colorName: 'أزرق', imageUrl: IMG('blue'), stock: stock.blue },
         ],
       });
@@ -230,7 +230,7 @@ describe('STEP 76 — web store parity backend', () => {
 
       const colours = await api.get('/api/restock-subscriptions/mine/variants').set(bearer(a.token)).expect(200);
       expect(colours.body.data.items).toEqual([
-        expect.objectContaining({ productId: product.id, variantId: red.id, colorNameAr: 'أحمر', colorNameCkb: 'سوور', inStock: false }),
+        expect.objectContaining({ productId: product.id, variantId: red.id, colorNameAr: 'أحمر', inStock: false }),
       ]);
       // The installed app's list stays product-level only.
       const legacy = await api.get('/api/restock-subscriptions/mine').set(bearer(a.token)).expect(200);
@@ -295,7 +295,7 @@ describe('STEP 76 — web store parity backend', () => {
       expect(await backInStock(blueFan.userId, product.id)).toHaveLength(1);
     });
 
-    it('a Kurdish subscriber reads the Kurdish colour name', async () => {
+    it('a Kurdish subscriber reads the Kurdish template with the Arabic colour name (content is Arabic-only since 2026-11-23)', async () => {
       const { product, red, blue } = await colouredProduct({ red: 0, blue: 1 });
       const ckb = await registerAndLogin();
       await api.patch('/api/auth/me').set(bearer(ckb.token)).send({ preferredLanguage: 'ckb' }).expect(200);
@@ -304,7 +304,7 @@ describe('STEP 76 — web store parity backend', () => {
         { id: red.id, colorName: 'أحمر', imageUrl: IMG('red'), stock: 2 },
         { id: blue.id, colorName: 'أزرق', imageUrl: IMG('blue'), stock: 1 },
       ]).expect(200);
-      expect(await backInStock(ckb.userId, product.id)).toEqual([expect.stringContaining('— سوور')]);
+      expect(await backInStock(ckb.userId, product.id)).toEqual([expect.stringContaining('— أحمر')]);
     });
 
     it('an unpriced product defers the colour alert until its price is announced', async () => {

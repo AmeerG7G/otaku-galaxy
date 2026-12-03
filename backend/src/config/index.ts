@@ -282,7 +282,7 @@ export const config = {
   migrationDatabaseUrl: process.env.MIGRATION_DATABASE_URL ?? '',
 
   jwtSecret,
-  jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? '7d',
+  // مدّة الجلسة قاعدةُ عمل في `domain/session.ts` — `JWT_EXPIRES_IN` لم يعد يُقرأ.
   bcryptRounds: Number(process.env.BCRYPT_ROUNDS ?? 10),
 
 
@@ -360,6 +360,15 @@ export const config = {
     dailyBytesPerCustomer: Number(
       process.env.UPLOADS_DAILY_BYTES_PER_CUSTOMER ?? 50 * 1024 * 1024,
     ),
+  },
+
+  /**
+   * جدولة ظهور المنتج وبيعه (100). الظهور والبيع يُحسمان وقت الاستعلام؛ الدورة
+   * تسجّل الانتقالات وتنبّه وتبلّغ — فالفاصل يحدّد تأخّر التنبيه لا تأخّر البيع.
+   */
+  productSchedule: {
+    intervalMs: Number(process.env.PRODUCT_SCHEDULE_INTERVAL_MS ?? 30 * 1000),
+    batchSize: Number(process.env.PRODUCT_SCHEDULE_BATCH ?? 100),
   },
 
   orders: {

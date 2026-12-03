@@ -329,7 +329,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                           ),
                         const SizedBox(height: 8),
                         Text(
-                          localizedProductName(product, context.language),
+                          product.nameAr,
                           style: theme.textTheme.headlineSmall?.copyWith(
                             fontFamily: AppFonts.heading,
                             fontFamilyFallback: AppFonts.headingFallback,
@@ -373,25 +373,38 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                 ],
               ),
 
-              // السعر — السابق والنسبة يظهران فقط ببيانات خصم حقيقية.
+              // السعر — السابق والنسبة يظهران فقط ببيانات خصم حقيقية. تصميمٌ
+              // مختارٌ بسعرٍ خاص (096) يُعرض سعره هو، بلا سعرٍ مشطوب ولا عرض
+              // قطعتين: لا يشمله أيٌّ منهما. الحساب كله على الخادم.
               const SizedBox(height: 14),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Text(
-                    formatProductPrice(context, product),
-                    textDirection:
-                        product.priceAnnounced ? TextDirection.ltr : null,
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      fontFamily: AppFonts.heading,
-                      fontFamilyFallback: AppFonts.headingFallback,
-                      fontWeight: AppDimens.weightBlack,
-                      fontSize: 25,
-                      height: 1.2,
-                      color: AppColors.secondary,
+                  // مرنٌ لا ثابت: نصّ «يُطرح للبيع {date}» (100) بالكردية أعرض من
+                  // السطر عند ٣٦٠ فيلتفّ بدل أن يفيض. السعر القصير لا يتغيّر.
+                  Flexible(
+                    child: Text(
+                      switch (_selectedVariantOf(product)) {
+                        final variant?
+                            when product.priceAnnounced && variant.hasOwnPrice =>
+                          formatPrice(context, variant.unitPriceOr(product.price)),
+                        _ => formatProductPrice(context, product),
+                      },
+                      key: const Key('product_price'),
+                      textDirection:
+                          product.priceAnnounced ? TextDirection.ltr : null,
+                      style: theme.textTheme.headlineMedium?.copyWith(
+                        fontFamily: AppFonts.heading,
+                        fontFamilyFallback: AppFonts.headingFallback,
+                        fontWeight: AppDimens.weightBlack,
+                        fontSize: 25,
+                        height: 1.2,
+                        color: AppColors.secondary,
+                      ),
                     ),
                   ),
-                  if (product.hasDiscount) ...[
+                  if (product.hasDiscount &&
+                      !(_selectedVariantOf(product)?.hasOwnPrice ?? false)) ...[
                     const SizedBox(width: 11),
                     Text(
                       product.previousPrice!.toStringAsFixed(0),
@@ -427,9 +440,27 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                 ],
               ),
 
+              // حملة خصم (102) بموعد انتهاء: متى ينتهي هذا السعر — بتوقيت المتجر.
+              // الموعد من الخادم؛ حملةٌ بلا انتهاء لا تَعِد بموعد.
+              if (product.hasCampaign && product.campaignEndsAt != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  context.strings.p('offerEndsOn', {
+                    'date': formatStoreOfferEnd(product.campaignEndsAt!),
+                  }),
+                  key: const Key('product_offer_ends'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: 12,
+                    fontWeight: AppDimens.weightBold,
+                    color: theme.colorScheme.error,
+                  ),
+                ),
+              ],
+
               // [STEP 70] عرض القطعتين (085): المبلغ نفسه الذي تحسبه العربة على
               // الخادم لقطعتين من هذا المنتج — عرضٌ فقط، والحساب على الخادم.
-              if (product.pairPrice != null) ...[
+              if (product.pairPrice != null &&
+                  !(_selectedVariantOf(product)?.hasOwnPrice ?? false)) ...[
                 const SizedBox(height: 10),
                 Align(
                   alignment: AlignmentDirectional.centerStart,
@@ -556,10 +587,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
               const SizedBox(height: 9),
               Builder(
                 builder: (context) {
-                  final description = localizedProductDescription(
-                    product,
-                    context.language,
-                  );
+                  final description = product.descriptionAr;
                   return Text(
                     description.trim().isEmpty
                         ? context.strings('noDescriptionYet')
@@ -572,13 +600,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                   );
                 },
               ),
-              // [CRITICAL] كرديةٌ ناقصة (منتج قديم) تُعلَن لا تُخفى: العربي
-              // يُعرض لأنه المتاح، لا لأنه «الكردية».
-              if (product.names.isFallbackIn(context.language) ||
-                  product.descriptions.isFallbackIn(context.language)) ...[
-                const SizedBox(height: 10),
-                const _KurdishMissingNote(),
-              ],
 
               // الألوان (STEP 74) — الفعّالة وحدها؛ غير الفعّال مخفيّ.
               if (product.activeVariants.isNotEmpty) ...[
@@ -593,7 +614,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                       const SizedBox(width: 8),
                       Flexible(
                         child: Text(
-                          variant.nameIn(context.language),
+                          variant.name,
                           key: const Key('product_selected_color_name'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -805,9 +826,27 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
               // مكانه إجراءٌ حقيقي — ينتظر ويُعلَم عند العودة.
               // «السعر يُعلن لاحقاً» (084): زرٌّ معطَّل يقول السبب — لا إضافة
               // (الخادم يرفضها أيضاً) ولا «أخبرني عند توفره».
-              if (!product.priceAnnounced)
+              // «قريباً» المجدول (100): الموعد مكان السعر أعلاه، والزرّ هنا
+              // «أعلمني عند توفره» — فتحُ البيع يبلّغ المشتركين (الخادم).
+              if (!product.priceAnnounced && product.saleStartsAt != null)
+                RestockNotifyButton(
+                  key: const Key('product_notify_on_sale'),
+                  productId: product.id,
+                  ignoreRestockDate: true,
+                )
+              // «ذكرني» (2026-11-20): بلا سعرٍ وبموعدٍ قادم — تذكيرٌ حين يصير
+              // قابلاً للشراء (سعر + مخزون + فعّال). بلا موعد أو بموعدٍ مضى يبقى
+              // الزرّ المعطَّل كما كان.
+              else if (!product.priceAnnounced && product.remindMeEligible)
+                RestockNotifyButton(
+                  key: const Key('product_remind_me'),
+                  productId: product.id,
+                  reminder: true,
+                )
+              else if (!product.priceAnnounced)
                 AnimePrimaryButton(
-                  label: context.strings('priceNotAnnounced'),
+                  key: const Key('product_not_on_sale'),
+                  label: notOnSaleLabel(context, product),
                   onPressed: null,
                   height: AppDimens.buttonHeightXl,
                 )
@@ -906,7 +945,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
   /// يُشارَك الاسم وحده بدل أن يتأخّر الزرّ.
   Future<void> _shareProduct(Product product) async {
     final strings = context.strings;
-    final name = localizedProductName(product, context.language);
+    final name = product.nameAr;
     final settings = sl<StoreSettingsRepository>();
     var storeUrl = settings.links.shareUrl;
     if (storeUrl.isEmpty) {
@@ -967,38 +1006,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
     'VARIANT_UNAVAILABLE',
     'VARIANT_OUT_OF_STOCK',
   };
-}
-
-/// إعلان أن المنتج معروضٌ بالعربية لأن كرديته ناقصة (منتج أقدم من إلزام
-/// الحقول الأربعة، هجرة ٠٦٦). يظهر في الواجهة الكردية وحدها.
-class _KurdishMissingNote extends StatelessWidget {
-  const _KurdishMissingNote();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(
-          Icons.translate_rounded,
-          size: 15,
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Text(
-            context.strings('productKurdishMissingNote'),
-            style: theme.textTheme.bodySmall?.copyWith(
-              fontSize: 12,
-              height: 1.6,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 /// زرّ عائم فوق فتحة صورة المنتج — ٤٠×٤٠ بنصف قطر ١٤ وظلّ خفيف.

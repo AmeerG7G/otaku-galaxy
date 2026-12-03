@@ -3,7 +3,7 @@
 import Link from '@/components/Link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { formatIqd, pairOfferLabel } from '@/lib/format';
+import { campaignEndsLabel, formatIqd, pairOfferLabel } from '@/lib/format';
 import type { CartLine } from '@/lib/types';
 import { lineColorName, variantKindText } from '@/lib/variants';
 import { bff } from './client-api';
@@ -63,7 +63,22 @@ export function CartView({ lines }: { lines: CartLine[] }) {
                   </div>
                 ) : null}
                 {line.optionValue ? <div className="hint">{line.optionValue}</div> : null}
-                <div className="price">{formatIqd(line.unitPrice)}</div>
+                <div className="price">
+                  {formatIqd(line.unitPrice)}
+                  {line.campaignDiscount && line.originalUnitPrice ? (
+                    // Campaign (102): the server's price before it, struck through.
+                    <>
+                      {' '}
+                      <span className="price-previous" data-campaign-original>
+                        {formatIqd(line.originalUnitPrice)}
+                      </span>
+                      {line.campaignPercent ? <span className="pill pill-promo">خصم {line.campaignPercent}٪</span> : null}
+                    </>
+                  ) : null}
+                </div>
+                {campaignEndsLabel(line.campaignDiscount ? line.campaignEndsAt : null) ? (
+                  <div className="hint">{campaignEndsLabel(line.campaignEndsAt)}</div>
+                ) : null}
                 {pairOfferLabel(line.pairPrice) ? <div className="hint">{pairOfferLabel(line.pairPrice)}</div> : null}
                 {line.quantity > 1 || line.lineTotal !== line.unitPrice * line.quantity ? (
                   // The server's line total — after the two-piece offer across

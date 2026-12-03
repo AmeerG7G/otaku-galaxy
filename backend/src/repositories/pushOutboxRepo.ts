@@ -27,6 +27,8 @@ export const ADMIN_PUSH_EVENTS = {
   new_order: 'orders',
   account_request: 'account_requests',
   restock_request: 'restock',
+  /** تعذّر فتح بيع منتجٍ مجدول (100). */
+  product_schedule: 'products',
 } as const satisfies Record<string, AdminSection>;
 
 export type AdminPushEvent = keyof typeof ADMIN_PUSH_EVENTS;

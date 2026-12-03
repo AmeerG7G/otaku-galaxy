@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { db } from '../src/database/pool.js';
-import { api, createAdminUser, purgeTestUsers, registerAndLogin } from './helpers.js';
+import { api, createAdminUser, purgeTestUsers, registerAndLogin, registeredUser } from './helpers.js';
 
 /**
  * طلبات الحساب التي تحسمها الإدارة — الدورة الكاملة والحالات العدائية.
@@ -28,7 +28,9 @@ let adminToken: string;
 async function submitRegistration(overrides: Partial<{ username: string; phone: string; password: string; gender: 'male' | 'female' }> = {}) {
   const body = { username: 'طالب حساب', phone: freshPhone(), password: 'first-pass-1', gender: 'male' as const, ...overrides };
   const res = await api.post('/api/auth/register').send(body).expect(202);
-  return { ...body, requestId: res.body.data.request.id as string, userId: res.body.data.user.id as string, canonicalPhone: res.body.data.user.phone as string };
+  // الردّ إيصالٌ وحده (لا `user` — STEP 88)؛ الحساب المعلَّق من القاعدة.
+  const account = await registeredUser(body.phone);
+  return { ...body, requestId: res.body.data.request.id as string, userId: account.id, canonicalPhone: account.phone };
 }
 
 const admin = () => ({ Authorization: `Bearer ${adminToken}` });

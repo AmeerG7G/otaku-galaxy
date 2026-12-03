@@ -344,8 +344,7 @@ void main() {
       expect(product.variants, hasLength(3));
       expect(product.activeVariants.map((v) => v.id), ['red', 'blue']);
       final red = product.activeVariants.first;
-      expect(red.names.ar, 'أحمر');
-      expect(red.names.ckb, 'سوور');
+      expect(red.name, 'أحمر');
       expect(red.colorHex, '#E53935');
       expect(red.imageUrl, _redImage);
       expect(red.stock, 2);
@@ -355,13 +354,26 @@ void main() {
       expect(product.copyWith(inFavorites: true).variants, hasLength(3));
     });
 
-    test('الكردية الناقصة تسقط إلى العربية — كاسم المنتج', () {
+    test('اسم اللون عربيٌّ دائماً — الكردية الخاملة في الردّ لا تُقرأ (2026-11-23)', () {
       final blue = _variantProduct().activeVariants.last;
-      expect(blue.names.ckb, isNull);
-      expect(blue.nameIn(AppLanguage.kurdish), 'أزرق');
+      expect(blue.name, 'أزرق');
       final red = _variantProduct().activeVariants.first;
-      expect(red.nameIn(AppLanguage.kurdish), 'سوور');
-      expect(red.nameIn(AppLanguage.arabic), 'أحمر');
+      expect(red.name, 'أحمر', reason: 'colorNameCkb في الردّ لا يصل الشاشة');
+    });
+
+    test('سعر التصميم الخاص (096) يُقرأ، والغائب يرث', () {
+      final product = Product.fromJson(_productJson(variants: [
+        {..._variantJson(id: 'a', ar: '1', image: _redImage, stock: 2, active: true, sort: 0), 'price': 20000, 'priceOverride': null},
+        {..._variantJson(id: 'b', ar: '2', image: _redImage, stock: 2, active: true, sort: 1), 'price': 25000, 'priceOverride': 25000},
+        _variantJson(id: 'c', ar: '3', image: _redImage, stock: 2, active: true, sort: 2),
+      ], stock: 6));
+      final [a, b, c] = product.activeVariants;
+      expect(a.hasOwnPrice, isFalse);
+      expect(a.unitPriceOr(product.price), 20000);
+      expect(b.hasOwnPrice, isTrue);
+      expect(b.unitPriceOr(product.price), 25000);
+      expect(c.hasOwnPrice, isFalse, reason: 'خادمٌ أقدم بلا الحقل: يرث');
+      expect(c.unitPriceOr(product.price), product.price);
     });
 
     test('كل الألوان غير فعّالة ⇒ المنتج غير متوفر', () {
@@ -374,15 +386,12 @@ void main() {
   });
 
   group('لون السطر (سلة / تعديل مزامنة / طلب)', () {
-    test('سطر السلة: الاسم من Ar/Ckb بلغة الواجهة، و`null` لسطرٍ بلا لون', () {
+    test('سطر السلة: الاسم العربي في كل واجهة، و`null` لسطرٍ بلا لون', () {
       final color = LineColor.fromLineJson(_colouredLineJson())!;
       expect(color.variantId, 'red');
-      expect(color.nameIn(AppLanguage.arabic), 'أحمر');
-      expect(color.nameIn(AppLanguage.kurdish), 'سوور');
+      expect(color.name, 'أحمر');
       expect(color.colorHex, '#E53935');
       expect(LineColor.fromLineJson({'variantId': null, 'variantColorName': null}), isNull);
-      final noCkb = LineColor.fromLineJson({..._colouredLineJson(), 'variantColorNameCkb': null})!;
-      expect(noCkb.nameIn(AppLanguage.kurdish), 'أحمر');
     });
 
     test('تعديل المزامنة يحمل لونه', () {
@@ -397,7 +406,7 @@ void main() {
         'variantColorNameCkb': null,
         'variantColorHex': null,
       });
-      expect(adjustment.color?.nameIn(AppLanguage.kurdish), 'أحمر');
+      expect(adjustment.color?.name, 'أحمر');
     });
 
     test('عنصر الطلب: لقطة اللون وصورته', () {
@@ -427,7 +436,7 @@ void main() {
           },
         ],
       });
-      expect(order.items.first.color?.nameIn(AppLanguage.kurdish), 'سوور');
+      expect(order.items.first.color?.name, 'أحمر', reason: 'لقطة الكردية القديمة لا تُعرض');
       expect(order.items.first.product.images, [_redImage]);
       expect(order.items.last.color, isNull);
     });
@@ -561,11 +570,12 @@ void main() {
       _drainImageErrors(tester);
     });
 
-    testWidgets('الكردية: اسم اللون الكردي، والناقص بالعربية', (tester) async {
+    testWidgets('الكردية: العنوان والزرّ كرديان، واسم اللون عربي (محتوى تجاري)', (tester) async {
       await _pumpDetail(tester, _variantProduct(), language: AppLanguage.kurdish);
       _drainImageErrors(tester);
       expect(find.text(AppStrings.kurdish('productColor')), findsOneWidget);
-      expect(find.descendant(of: _colour('red'), matching: find.text('سوور')), findsOneWidget);
+      expect(find.descendant(of: _colour('red'), matching: find.text('أحمر')), findsOneWidget);
+      expect(find.text('سوور'), findsNothing);
       expect(find.descendant(of: _colour('blue'), matching: find.text('أزرق')), findsOneWidget);
       expect(_addButton(tester).label, AppStrings.kurdish('chooseColorFirst'));
     });
@@ -587,13 +597,13 @@ void main() {
   // ═══ ٣ · السلة والمراجعة والطلب ═══
 
   final colouredLine = CartItem(
-    product: Product(id: 'p1', nameAr: 'هودي ناروتو', nameCkb: 'هودی ناروتۆ', price: 25000, images: const [], stock: 2),
+    product: Product(id: 'p1', nameAr: 'هودي ناروتو', price: 25000, images: const [], stock: 2),
     quantity: 1,
     lineId: 'l1',
     color: LineColor.fromLineJson(_colouredLineJson()),
   );
   final blueLine = CartItem(
-    product: Product(id: 'p1', nameAr: 'هودي ناروتو', nameCkb: 'هودی ناروتۆ', price: 25000, images: const [], stock: 3),
+    product: Product(id: 'p1', nameAr: 'هودي ناروتو', price: 25000, images: const [], stock: 3),
     quantity: 1,
     lineId: 'l2',
     color: LineColor.fromLineJson({
@@ -628,7 +638,7 @@ void main() {
         );
         await tester.pump();
         final strings = AppStrings.of(language);
-        final red = language == AppLanguage.kurdish ? 'سوور' : 'أحمر';
+        const red = 'أحمر'; // عربيٌّ في الواجهتين (2026-11-23)
         expect(find.text(strings.p('colorValue', {'color': red})), findsOneWidget);
         expect(find.text(strings.p('colorValue', {'color': 'أزرق'})), findsOneWidget);
         expect(find.byKey(const Key('line_color_label')), findsNWidgets(2));
@@ -701,7 +711,8 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
-      expect(find.text(AppStrings.kurdish.p('colorValue', {'color': 'سوور'})), findsOneWidget);
+      // التسمية كردية، واسم اللون من اللقطة عربي — الكردية القديمة لا تُعرض.
+      expect(find.text(AppStrings.kurdish.p('colorValue', {'color': 'أحمر'})), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });
@@ -739,7 +750,7 @@ void main() {
           _app(language: language, home: Scaffold(body: LineColorLabel(color: color))),
         );
         final strings = AppStrings.of(language);
-        final red = language == AppLanguage.kurdish ? 'سوور' : 'أحمر';
+        const red = 'أحمر'; // عربيٌّ في الواجهتين (2026-11-23)
         expect(find.text(strings.p('sizeValue', {'color': red})), findsOneWidget);
         expect(tester.takeException(), isNull);
       });

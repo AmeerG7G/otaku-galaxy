@@ -27,4 +27,16 @@ export const ADMIN_EVENT_TEXTS = {
     title: 'طلب توفّر جديد',
     body: productName,
   }),
+  /** حلّ موعد بيع منتجٍ مجدول (100) ولم يُفتح البيع: الأسباب بنصّها. */
+  productScheduleBlocked: (productName: string, reasons: readonly string[]) => ({
+    title: 'تعذّر فتح بيع منتج مجدول ⚠️',
+    body: `${productName} — ${reasons.map((r) => SALE_BLOCKER_TEXTS[r] ?? r).join('، ')}`,
+  }),
 } as const;
+
+/** أسباب تعذّر فتح البيع (100) — اللوحة تعرض النصوص نفسها. */
+export const SALE_BLOCKER_TEXTS: Record<string, string> = {
+  NO_PRICE: 'لا سعر للمنتج',
+  NO_STOCK: 'لا مخزون',
+  NO_ACTIVE_DESIGN: 'لا تصميم فعّال',
+};

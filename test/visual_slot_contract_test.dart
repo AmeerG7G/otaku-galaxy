@@ -52,9 +52,10 @@ Map<String, String> _libSources() {
 // `homeHero` و`homePromoPrimary` خرجا منها (2026-09-28): رسم البنر صار
 // مكوّناً واحداً (`_BannerArt`) يأخذ الفتحة مرّة، والبطاقة الترويجية الأولى
 // المضمَّنة — السطر الثاني لـ`homePromoPrimary` — أُزيلت.
-const _twoSitesOneLocation = <String, String>{
-  'homePromoSecondary': 'البطاقات من الثانية فصاعداً: بنرات مُدارة أو بطاقة «خصومات فعّالة»',
-};
+//
+// `homePromoSecondary` خرج منها (2026-12-02): سطره الثاني كان بطاقة «خصومات
+// فعّالة» المركّبة من أسعار الكتالوج، وأُزيلت (البنرات يديرها المسؤول وحده).
+const _twoSitesOneLocation = <String, String>{};
 
 /// من يستهلك فتحات التجزئة — كل مفتاحٍ ملفُه هو.
 //

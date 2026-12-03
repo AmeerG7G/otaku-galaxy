@@ -44,7 +44,7 @@ export function CheckoutForm({
   idempotencyKey,
 }: {
   governorates: Governorate[];
-  expectedPrices: Array<{ productId: string; unitPrice: number }>;
+  expectedPrices: Array<{ productId: string; variantId: string | null; unitPrice: number }>;
   /** productId → display name, for the reviewed lines (the quote carries ids only). */
   productNames: Record<string, string>;
   /** variantId → Arabic colour name, so an issue on one colour names it («المنتج — اللون»). */

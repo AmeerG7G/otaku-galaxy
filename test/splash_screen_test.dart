@@ -17,6 +17,7 @@ import 'package:otaku_galaxy/core/di/injection_container.dart';
 import 'package:otaku_galaxy/core/router/app_router.dart';
 import 'package:otaku_galaxy/features/auth/data/datasources/auth_local_storage.dart';
 import 'package:otaku_galaxy/features/auth/domain/entities/auth_session.dart';
+import 'package:otaku_galaxy/features/auth/domain/entities/session_renewal.dart';
 import 'package:otaku_galaxy/features/auth/domain/entities/account_request.dart';
 import 'package:otaku_galaxy/features/auth/domain/entities/user.dart';
 import 'package:otaku_galaxy/features/auth/domain/repositories/auth_repository.dart';
@@ -711,6 +712,9 @@ class _GuestStorage implements AuthLocalStorage {
   Future<void> updateUser(String userJson) async {}
   @override
   Future<void> logout() async {}
+
+  @override
+  Future<void> replaceToken(String token) => saveSession(token, getUserJson() ?? '');
 }
 
 class _StubAuthRepository implements AuthRepository {
@@ -741,6 +745,10 @@ class _StubAuthRepository implements AuthRepository {
     String? gender,
     String? preferredLanguage,
   }) async => _user;
+  @override
+  Future<SessionRenewal> renewSession() async =>
+      const SessionRenewal(renewed: false);
+
   @override
   Future<AuthSession> changePassword({
     required String currentPassword,

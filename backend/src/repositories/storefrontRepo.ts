@@ -1,6 +1,49 @@
 import type pg from 'pg';
 import type { BannerRow, GovernorateRow } from '../types/index.js';
 import { textOrNull } from '../utils/locale.js';
+import { pricedOnly, publiclyVisible, saleOpen } from './catalogRepo.js';
+
+/**
+ * منتج وجهة البنر (`destination_value`) — نصٌّ حرّ في القاعدة (لا مفتاح أجنبي)،
+ * فيُحوَّل إلى UUID بأمان: نصٌّ ليس معرّفاً لا يُلقي خطأ ولا يطابق منتجاً.
+ */
+const DESTINATION_PRODUCT_ID = (b: string) =>
+  `(CASE WHEN ${b}.destination_value ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+         THEN ${b}.destination_value::uuid END)`;
+
+/** بنرٌ وجهته منتجٌ محدَّد (لا «منتج» بلا قيمة — لا يقود إلى شيء أصلاً). */
+const POINTS_TO_PRODUCT = (b: string) =>
+  `(${b}.destination_type = 'product' AND NULLIF(btrim(${b}.destination_value), '') IS NOT NULL)`;
+
+/**
+ * [CRITICAL] (100) بنرٌ يقود إلى منتجٍ لا يراه هذا العميل لا يُعرض له — بقاعدة
+ * المنتج نفسها لا بقاعدةٍ موازية: يُعرض البنر متى كانت صفحة المنتج ستُفتح لهذا
+ * العميل (`publiclyVisible` + `pricedOnly` بترويسة `X-OG-Unpriced`). مخفيٌّ أو
+ * مجدولٌ لم يحلّ موعده أو غير موجود ⇒ لا بنر؛ «قريباً» ظاهرٌ لمن يفهمه. البنر
+ * وبياناته لا تُمسّ، ويعود من تلقائه حين يظهر المنتج.
+ */
+const DESTINATION_REACHABLE = (b: string, includeUnpriced: boolean) =>
+  `(NOT ${POINTS_TO_PRODUCT(b)} OR EXISTS (
+     SELECT 1 FROM products dp
+      WHERE dp.id = ${DESTINATION_PRODUCT_ID(b)}
+        AND ${publiclyVisible('dp')} AND ${pricedOnly('dp', includeUnpriced)}))`;
+
+/**
+ * حال منتج الوجهة للّوحة (100): `null` = الوجهة ليست منتجاً؛ `missing` = لا
+ * منتج بهذا المعرّف؛ `not_public` = مخفي أو مجدول لم يظهر (البنر لا يُعرض)؛
+ * `coming_soon` = ظاهرٌ بلا شراء (يُعرض للعملاء الأحدث فقط)؛ `visible` = يُباع.
+ */
+const ADMIN_SELECT = `
+  SELECT b.*,
+         CASE WHEN NOT ${POINTS_TO_PRODUCT('b')} THEN NULL
+              WHEN dp.id IS NULL THEN 'missing'
+              WHEN NOT ${publiclyVisible('dp')} THEN 'not_public'
+              WHEN NOT ${saleOpen('dp')} OR dp.price IS NULL THEN 'coming_soon'
+              ELSE 'visible' END AS destination_product_status
+    FROM banners b
+    LEFT JOIN products dp ON dp.id = ${DESTINATION_PRODUCT_ID('b')}`;
+
+export type DestinationProductStatus = 'missing' | 'not_public' | 'coming_soon' | 'visible';
 
 /**
  * التمثيل المعتمد للبنر — **مصدر الحقيقة الوحيد** لشكل استجابة البنر.
@@ -18,38 +61,55 @@ export function toBannerDto(row: BannerRow) {
     id: row.id,
     imageUrl: row.image_url,
     /**
-     * الزوج القديم — لعميلٍ لا يعرف الحقول الصريحة أدناه. هنا هو العمودان
-     * العربيان كما هما (لوحة التحكم عربية)؛ وفي الكتالوج يحسمه
-     * `localizeBanner` بلغة الطلب.
+     * [I18N] نصّ البنر عربيٌّ في كل واجهة (2026-11-23، تقاعد المحتوى الكردي).
+     * `title`/`subtitle` الزوج القديم و`titleAr`/`subtitleAr` الصريحان —
+     * كلاهما العمودان العربيان (`null`/`''` = لا نصّ). `title_ckb`/`subtitle_ckb`
+     * باقيان في القاعدة ولا يُقرآن.
      */
-    title: row.title,
+    title: textOrNull(row.title),
     subtitle: row.subtitle ?? '',
-    /**
-     * [CRITICAL] نصّ البنر بلغتيه صريحاً (067) — `null` = لا نصّ بهذه اللغة.
-     * لوحة التحكم تملأ منها حقول كل لغة، والتطبيق يختار منها بلغة واجهته
-     * **الآن**، فتبديل اللغة يبدّل النصّ بلا جلبٍ ثانٍ.
-     */
     titleAr: textOrNull(row.title),
     subtitleAr: textOrNull(row.subtitle),
-    titleCkb: textOrNull(row.title_ckb),
-    subtitleCkb: textOrNull(row.subtitle_ckb),
     /** أين يظهر في الرئيسية: `hero` اللوحة الكبيرة، `promo` الشريط تحتها. */
     placement: row.placement ?? 'promo',
     destinationType: row.destination_type,
     destinationValue: row.destination_value,
     sortOrder: row.sort_order,
     isActive: row.is_active,
+    // للّوحة وحدها (100): حال منتج الوجهة — لا يخرج في الرئيسية العامة.
+    ...(row.destination_product_status !== undefined
+      ? { destinationProductStatus: row.destination_product_status }
+      : {}),
+    /**
+     * موضع صورة بنر البطل وحجمها كما ضبطهما المسؤول (101) — `null` = لم
+     * يُضبط شيء، فيرسم التطبيق الموضع الافتراضي كما كان قبل المحرّر.
+     */
+    artPlacement: toArtPlacement(row),
   };
+}
+
+/** موضع صورة البنر: نِسَبٌ لا بكسلات — انظر هجرة 101 لمعنى كل قيمة. */
+export type BannerArtPlacement = { x: number; y: number; scale: number };
+
+function toArtPlacement(row: BannerRow): BannerArtPlacement | null {
+  if (row.art_x == null || row.art_y == null || row.art_scale == null) return null;
+  return { x: Number(row.art_x), y: Number(row.art_y), scale: Number(row.art_scale) };
 }
 
 export type BannerDto = ReturnType<typeof toBannerDto>;
 
 export const bannerRepo = {
-  async listActive(db: pg.Pool | pg.PoolClient, placement?: 'hero' | 'promo') {
+  async listActive(
+    db: pg.Pool | pg.PoolClient,
+    placement?: 'hero' | 'promo',
+    /** ترويسة `X-OG-Unpriced` (084) — بنر منتجٍ «قريباً» لمن يفهمه وحده. */
+    { includeUnpriced = false }: { includeUnpriced?: boolean } = {},
+  ) {
     const { rows } = await db.query<BannerRow>(
-      `SELECT * FROM banners
-        WHERE is_active = TRUE ${placement ? 'AND placement = $1' : ''}
-        ORDER BY sort_order, created_at DESC`,
+      `SELECT b.* FROM banners b
+        WHERE b.is_active = TRUE ${placement ? 'AND b.placement = $1' : ''}
+          AND ${DESTINATION_REACHABLE('b', includeUnpriced)}
+        ORDER BY b.sort_order, b.created_at DESC`,
       placement ? [placement] : [],
     );
     return rows.map(toBannerDto);
@@ -57,20 +117,24 @@ export const bannerRepo = {
 
   async listAll(db: pg.Pool | pg.PoolClient) {
     const { rows } = await db.query<BannerRow>(
-      'SELECT * FROM banners ORDER BY sort_order, created_at DESC',
+      `${ADMIN_SELECT} ORDER BY b.sort_order, b.created_at DESC`,
     );
     return rows.map(toBannerDto);
+  },
+
+  /** بنرٌ واحد بتمثيل اللوحة (مع حال منتج الوجهة) — بعد الإنشاء والتعديل. */
+  async findAdmin(db: pg.Pool | pg.PoolClient, id: string) {
+    const { rows } = await db.query<BannerRow>(`${ADMIN_SELECT} WHERE b.id = $1`, [id]);
+    return rows[0] ? toBannerDto(rows[0]) : null;
   },
 
   async create(
     db: pg.Pool | pg.PoolClient,
     input: {
       imageUrl: string;
-      /** نصّ البنر بلغتيه — كلٌّ اختياري، والغياب/`null` = لا نصّ بتلك اللغة. */
+      /** نصّ البنر العربي — اختياري، والغياب/`null` = لا نصّ. */
       titleAr?: string | null;
       subtitleAr?: string | null;
-      titleCkb?: string | null;
-      subtitleCkb?: string | null;
       placement?: BannerRow['placement'];
       destinationType: BannerRow['destination_type'];
       destinationValue?: string | null;
@@ -79,16 +143,14 @@ export const bannerRepo = {
   ) {
     const { rows } = await db.query<BannerRow>(
       `INSERT INTO banners
-         (image_url, title, subtitle, title_ckb, subtitle_ckb,
+         (image_url, title, subtitle,
           placement, destination_type, destination_value, sort_order)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
       [
         input.imageUrl,
         input.titleAr ?? null,
         // العمود العربي `NOT NULL DEFAULT ''` منذ 030: الفراغ فيه = «لا سطر».
         input.subtitleAr ?? '',
-        input.titleCkb ?? null,
-        input.subtitleCkb ?? null,
         input.placement ?? 'promo',
         input.destinationType,
         input.destinationValue ?? null,
@@ -105,13 +167,13 @@ export const bannerRepo = {
       imageUrl?: string;
       titleAr?: string | null;
       subtitleAr?: string | null;
-      titleCkb?: string | null;
-      subtitleCkb?: string | null;
       placement?: BannerRow['placement'];
       destinationType?: BannerRow['destination_type'];
       destinationValue?: string | null;
       sortOrder?: number;
       isActive?: boolean;
+      /** غائبٌ = لا تغيير؛ `null` = عودةٌ للموضع الافتراضي؛ قيمةٌ = موضعٌ جديد. */
+      artPlacement?: BannerArtPlacement | null;
     },
   ): Promise<BannerDto | null> {
     const sets: string[] = [];
@@ -120,8 +182,7 @@ export const bannerRepo = {
       values.push(input.imageUrl);
       sets.push(`image_url = $${values.length}`);
     }
-    // [CRITICAL] كل لغةٍ في عمودها وحده: الحقل الغائب لا يُمسّ، فحفظُ العربية
-    // لا يلمس الكردية ولا العكس. `null` صريحة تمسح نصّ تلك اللغة وحدها.
+    // الحقل الغائب لا يُمسّ، و`null` صريحة تمسح النصّ. أعمدة الكردية لا تُكتب.
     if (input.titleAr !== undefined) {
       values.push(input.titleAr);
       sets.push(`title = $${values.length}`);
@@ -130,14 +191,7 @@ export const bannerRepo = {
       values.push(input.subtitleAr ?? '');
       sets.push(`subtitle = $${values.length}`);
     }
-    if (input.titleCkb !== undefined) {
-      values.push(input.titleCkb);
-      sets.push(`title_ckb = $${values.length}`);
-    }
-    if (input.subtitleCkb !== undefined) {
-      values.push(input.subtitleCkb);
-      sets.push(`subtitle_ckb = $${values.length}`);
-    }
+
     if (input.placement !== undefined) {
       values.push(input.placement);
       sets.push(`placement = $${values.length}`);
@@ -157,6 +211,18 @@ export const bannerRepo = {
     if (input.isActive !== undefined) {
       values.push(input.isActive);
       sets.push(`is_active = $${values.length}`);
+    }
+    // القيم الثلاث تُكتب معاً دائماً (قيد 101): لا موضعٌ نصف محفوظ.
+    if (input.artPlacement !== undefined) {
+      const art = input.artPlacement;
+      for (const [column, value] of [
+        ['art_x', art?.x ?? null],
+        ['art_y', art?.y ?? null],
+        ['art_scale', art?.scale ?? null],
+      ] as const) {
+        values.push(value);
+        sets.push(`${column} = $${values.length}`);
+      }
     }
     if (sets.length === 0) {
       const { rows } = await db.query<BannerRow>('SELECT * FROM banners WHERE id = $1', [id]);

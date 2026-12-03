@@ -26,6 +26,18 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Does this API error mean the session itself is over? Only the API's own codes
+ * say so: a token rejected or revoked (401 `UNAUTHORIZED` / `SESSION_REVOKED`), or
+ * a suspended account (403 `ACCOUNT_SUSPENDED`). A 401 without one of those codes
+ * (not from the API, unreadable body) is not a sign-out (2026-11-20).
+ */
+export function endsSession(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return false;
+  if (error.status === 401) return error.code === 'UNAUTHORIZED' || error.code === 'SESSION_REVOKED';
+  return error.status === 403 && error.code === 'ACCOUNT_SUSPENDED';
+}
+
 interface Envelope<T> {
   success: boolean;
   data: T;

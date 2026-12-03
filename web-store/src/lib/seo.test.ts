@@ -125,7 +125,6 @@ describe('Product JSON-LD', () => {
       id,
       colorName: id,
       colorNameAr: id,
-      colorNameCkb: null,
       colorHex: null,
       imageUrl,
       stock: 1,

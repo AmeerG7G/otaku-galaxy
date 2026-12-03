@@ -26,8 +26,6 @@ describe('التقييم للقراءة فقط من جهة الإدارة', () =
       .send({
         nameAr: `منتج تدقيق ${Date.now()}`,
         descriptionAr: 'وصف',
-        nameCkb: 'بەرهەمی پشکنین',
-        descriptionCkb: 'وەسف',
         price: 7000,
         categoryId: catalog.categoryId,
         subcategoryId: catalog.subcategoryId,

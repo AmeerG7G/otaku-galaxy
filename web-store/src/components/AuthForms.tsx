@@ -139,6 +139,12 @@ export function RegisterForm() {
           {done}
         </p>
         <p>بعد موافقة الإدارة تقدر تسجّل دخولك برقمك وكلمة المرور التي اخترتها.</p>
+        {/* The API answers an already-registered number with this same receipt
+            (no enumeration, 2026-11-20) — the same hint as the app. */}
+        <p className="hint">
+          إن كان رقمك مسجّلاً من قبل، فسجّل الدخول بكلمة مرورك أو اطلب إعادة تعيينها من{' '}
+          <Link href="/forgot-password">«نسيت كلمة المرور؟»</Link>.
+        </p>
         <Link className="btn btn-block" href="/login">
           تسجيل الدخول
         </Link>

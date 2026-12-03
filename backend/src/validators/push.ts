@@ -24,6 +24,6 @@ export const unregisterDeviceSchema = z.object({
 export const registerAdminDeviceSchema = registerDeviceSchema;
 
 export const adminNotificationPrefSchema = z.strictObject({
-  key: z.enum(['new_order', 'account_request', 'restock_request'], { error: 'تفضيل غير معروف' }),
+  key: z.enum(['new_order', 'account_request', 'restock_request', 'product_schedule'], { error: 'تفضيل غير معروف' }),
   enabled: z.boolean(),
 });

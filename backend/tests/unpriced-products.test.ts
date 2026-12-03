@@ -44,8 +44,6 @@ describe('[CRITICAL] منتجٌ بلا سعر بعد: يُعرض لمن يطلب
       .send({
         nameAr: `${TAG} ${name}`,
         descriptionAr: 'وصف',
-        nameCkb: `${TAG} ${name}`,
-        descriptionCkb: 'وەسف',
         price: null,
         categoryId: catalog.categoryId,
         stock: 5,
@@ -80,8 +78,6 @@ describe('[CRITICAL] منتجٌ بلا سعر بعد: يُعرض لمن يطلب
     const { price: _omit, ...withoutPrice } = {
       nameAr: `${TAG} بلا حقل`,
       descriptionAr: 'وصف',
-      nameCkb: `${TAG} بلا حقل`,
-      descriptionCkb: 'وەسف',
       price: undefined,
       categoryId: catalog.categoryId,
       stock: 1,

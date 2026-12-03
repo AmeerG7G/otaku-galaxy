@@ -5,8 +5,6 @@ import { renderNotification } from '../domain/notificationTemplates.js';
 import {
   DEFAULT_LOCALE,
   isAppLocale,
-  kurdishOrNull,
-  pickLocalized,
   type AppLocale,
 } from '../utils/locale.js';
 import { config } from '../config/index.js';
@@ -233,23 +231,17 @@ async function releaseStockOnRejection(tx: pg.PoolClient, order: OrderWithItems)
   }
 
   // [CRITICAL] إرجاعٌ يُعيد منتجاً من صفر هو «عودة التوفر» بعينها (§42.5).
-  const { rows: after } = await tx.query<{ id: string; stock: number; name: string; name_ckb: string | null }>(
-    'SELECT id, stock, name, name_ckb FROM products WHERE id = ANY($1::uuid[]) ORDER BY id',
+  const { rows: after } = await tx.query<{ id: string; stock: number; name: string }>(
+    'SELECT id, stock, name FROM products WHERE id = ANY($1::uuid[]) ORDER BY id',
     [productIds],
   );
   for (const product of after) {
     if (previous.get(product.id) === 0 && Number(product.stock) > 0) {
-      await restockService.stockReturned(tx, product.id, {
-        ar: product.name,
-        ckb: kurdishOrNull(product.name_ckb),
-      });
+      await restockService.stockReturned(tx, product.id, { ar: product.name });
     }
     // لونٌ عاد من صفر بهذا الإرجاع — مشتركو اللون نفسه (088)، ولو بقي المنتج متوفراً.
     if (hasVariants.get(product.id)) {
-      await restockService.variantsReturned(tx, product.id, {
-        ar: product.name,
-        ckb: kurdishOrNull(product.name_ckb),
-      });
+      await restockService.variantsReturned(tx, product.id, { ar: product.name });
     }
   }
 }
@@ -324,9 +316,53 @@ async function orderDiscounts(
 /** ما راجعه الزبون لكل منتج — فحصٌ لا مصدر (`validators/orders.ts`). */
 interface ExpectedPrice {
   productId: string;
+  /**
+   * التصميم/اللون الذي يخصّه السعر (096) — لكل تصميمٍ سعره. الغائب (عميلٌ
+   * أقدم يرسل سعراً واحداً للمنتج) يُقارَن بأيّ سطرٍ من المنتج: يكفي أن
+   * يطابق أحدها، فلا يُرفض طلبٌ لأن تصميمين من المنتج نفسه بسعرين.
+   */
+  variantId?: string | null;
   unitPrice: number;
   /** 085؛ الغائب = لا فحص (تطبيقٌ أقدم). */
   pairPrice?: number | null;
+}
+
+/**
+ * سعر السطر كما يُباع الآن (096): التصميم بسعره الخاص بلا عرض قطعتين، وإلا
+ * سعر المنتج وعرضه. `unitPrice` `null` = منتجٌ بلا سعرٍ معلن (084).
+ */
+function linePricing(
+  product: { price: number | null; pairPrice: number | null },
+  variant: ProductVariant | null,
+): { unitPrice: number | null; pairPrice: number | null } {
+  if (product.price === null) return { unitPrice: null, pairPrice: null };
+  if (variant && variant.priceOverride !== null) {
+    return { unitPrice: variant.priceOverride, pairPrice: null };
+  }
+  return { unitPrice: product.price, pairPrice: product.pairPrice };
+}
+
+/**
+ * حملة الخصم التي خفّضت هذا السطر (102): حملة المنتج، ما لم يكن التصميم بسعرٍ
+ * خاص (096) — ذلك لا يناله الخصم (قرار المالك 2026-12-03)، كما في [linePricing].
+ */
+function campaignOf<C>(
+  product: { campaign: C | null },
+  variant: ProductVariant | null,
+): C | null {
+  if (variant && variant.priceOverride !== null) return null;
+  return product.campaign;
+}
+
+/** هل يخالف ما راجعه الزبون سعرَ هذا السطر؟ */
+function priceDiffers(
+  expected: ExpectedPrice,
+  current: { unitPrice: number | null; pairPrice: number | null },
+): boolean {
+  return (
+    expected.unitPrice !== current.unitPrice ||
+    (expected.pairPrice !== undefined && expected.pairPrice !== current.pairPrice)
+  );
 }
 
 function orderFingerprint(input: {
@@ -338,13 +374,21 @@ function orderFingerprint(input: {
   expectedQuote?: string;
 }): string {
   // سعر القطعتين يدخل البصم حين يُرسَل وحده، فيبقى بصم العميل الأقدم كما كان حرفاً بحرف.
+  // التصميم (096) يدخل البصم حين يُرسَل وحده، كسعر القطعتين.
   const expectedPrices = [...(input.expectedPrices ?? [])]
-    .map((entry) =>
-      entry.pairPrice === undefined
-        ? ([entry.productId, entry.unitPrice] as const)
-        : ([entry.productId, entry.unitPrice, entry.pairPrice] as const),
-    )
-    .sort((a, b) => (a[0] === b[0] ? a[1] - b[1] : a[0] < b[0] ? -1 : 1));
+    .map((entry) => {
+      const base: Array<string | number | null> =
+        entry.pairPrice === undefined
+          ? [entry.productId, entry.unitPrice]
+          : [entry.productId, entry.unitPrice, entry.pairPrice];
+      return entry.variantId === undefined ? base : [...base, `v:${entry.variantId}`];
+    })
+    // ترتيبٌ حتمي: المنتج ثم السعر ثم الصفّ كاملاً (التصميم وسعر القطعتين).
+    .sort((a, b) =>
+      a[0] === b[0]
+        ? (a[1] as number) - (b[1] as number) || JSON.stringify(a).localeCompare(JSON.stringify(b))
+        : (a[0] as string) < (b[0] as string) ? -1 : 1,
+    );
   const canonical = JSON.stringify({
     v: 1,
     governorateId: input.governorateId,
@@ -400,20 +444,17 @@ function resolveLineVariant(
   return variant && variant.isActive ? variant : 'unavailable';
 }
 
-/** اسم السطر في رسائل الرفض بلغة الزبون: «المنتج — اللون» لسطرٍ بلون. */
-function lineDisplayName(
-  line: {
-    productNameAr: string;
-    productNameCkb: string | null;
-    variantColorNameAr: string | null;
-    variantColorNameCkb: string | null;
-  },
-  locale: AppLocale,
-): string {
-  const name = pickLocalized(line.productNameAr, line.productNameCkb, locale);
+/**
+ * اسم السطر في رسائل الرفض: «المنتج — التصميم» لسطرٍ بخيار. الاسمان عربيان في
+ * كل واجهة (المحتوى التجاري عربيٌّ وحده، 2026-11-23)؛ نصّ الرسالة نفسه يُترجم.
+ */
+function lineDisplayName(line: {
+  productNameAr: string;
+  variantColorNameAr: string | null;
+}): string {
   return line.variantColorNameAr === null
-    ? name
-    : `${name} — ${pickLocalized(line.variantColorNameAr, line.variantColorNameCkb, locale)}`;
+    ? line.productNameAr
+    : `${line.productNameAr} — ${line.variantColorNameAr}`;
 }
 
 export const orderService = {
@@ -481,7 +522,9 @@ export const orderService = {
       /** بصمة المعاينة التي راجعها الزبون (`checkoutQuote().fingerprint`) — فحصٌ لا مصدر. */
       expectedQuote?: string;
     },
-    locale: AppLocale,
+    // اللغة لم تعد تسمّي المنتج في رسائل الرفض (المحتوى عربي، 2026-11-23)؛ نصّ
+    // الرسالة يُترجَم في `error-handler`. باقٍ في التوقيع لمستدعيه.
+    _locale: AppLocale,
     idempotency: { key: string; fingerprint: string } | null,
   ): Promise<{ order: OrderWithItems | null; replayed: boolean }> {
     return withTransaction(async (tx) => {
@@ -528,6 +571,7 @@ export const orderService = {
         item: (typeof cartItems)[number];
         product: NonNullable<ReturnType<typeof products.get>>;
         unitPrice: number;
+        pairPrice: number | null;
         variant: ProductVariant | null;
       }> = [];
       // خصم التوصيل: مجموع مبالغ الترويج عن الكميات المطلوبة. يُحتسب على
@@ -541,13 +585,23 @@ export const orderService = {
       await tx.query('SELECT id FROM products WHERE id = ANY($1::uuid[]) ORDER BY id FOR SHARE', [productIds]);
       // قراءةٌ واحدة لكل منتجات العربة لا قراءةٌ لكل سطر.
       const products = await productRepo.findByIds(tx, productIds);
+      // أسعار أسطر كل منتج الآن (096) — لفحص سعرٍ أرسله عميلٌ أقدم بلا تصميم.
+      const currentLinePrices = new Map<string, Array<{ unitPrice: number | null; pairPrice: number | null }>>();
+      for (const line of cartItems) {
+        const lineProduct = products.get(line.productId);
+        if (!lineProduct) continue;
+        const lineVariant = resolveLineVariant(lineProduct, line);
+        const pricing = linePricing(lineProduct, lineVariant === 'unavailable' ? null : lineVariant);
+        currentLinePrices.set(line.productId, [...(currentLinePrices.get(line.productId) ?? []), pricing]);
+      }
       for (const item of cartItems) {
         const product = products.get(item.productId);
         // [CRITICAL] شبكة الأمان (CA-14): سطرٌ عُطِّل منتجه بعد آخر مزامنة يرفض
         // الإرسال كله. كان يُسقط من الطلب بصمت فيخرج طلبٌ غير الذي رآه الزبون.
-        // الاسم في رسائل الرفض بلغة الزبون — سطر العربة يحمل اللغتين.
-        const productName = pickLocalized(item.productNameAr, item.productNameCkb, locale);
-        if (!product || !product.isActive) {
+        const productName = item.productNameAr;
+        // والجدولة (100): منتجٌ أُخفي أو لم يُطرح للبيع بعد يُرفض بالسبب نفسه — مهما
+        // وصل إلى العربة (طلبٌ مصطنع، أو أُعيدت جدولته بعد الإضافة).
+        if (!product || !product.isOnSale) {
           throw Errors.conflict(
             `«${productName}» لم يعد متاحاً — أزله من العربة`,
             'PRODUCT_UNAVAILABLE',
@@ -559,15 +613,17 @@ export const orderService = {
         const variant = resolveLineVariant(product, item);
         if (variant === 'unavailable') {
           throw Errors.conflict(
-            `«${lineDisplayName(item, locale)}» لم يعد متاحاً — أزله من العربة`,
+            `«${lineDisplayName(item)}» لم يعد متاحاً — أزله من العربة`,
             'VARIANT_UNAVAILABLE',
           );
         }
-        const shownName = lineDisplayName(item, locale);
+        const shownName = lineDisplayName(item);
         // [CRITICAL] «قريباً — السعر يُعلن لاحقاً» (084): سعرٌ أُزيل بعد الإضافة
         // إلى العربة. لا يُحسب صفراً ولا يُسقط السطر: الإرسال كله يُرفض قبل
         // حجز أي خصم أو كتابة، كما يُرفض المعطَّل.
-        const unitPrice = product.price;
+        // سعر التصميم (096): الخاص بلا عرض قطعتين، وإلا سعر المنتج وعرضه.
+        const pricing = linePricing(product, variant);
+        const unitPrice = pricing.unitPrice;
         if (unitPrice === null) {
           throw Errors.conflict(
             `سعر «${shownName}» لم يُعلن بعد — أزله من العربة`,
@@ -581,13 +637,18 @@ export const orderService = {
         // الطلب، فالرفض لا يترك أثراً. السعر المتوقَّع فحصٌ لا مصدر.
         // وسعر القطعتين (085) متى أرسله العميل: تعديل العرض يغيّر ما يُدفع ولو
         // بقي سعر الوحدة كما هو.
+        // لكل تصميمٍ سعره (096): السعر المرسَل مع تصميمه يُقارَن بسطره، والمرسَل
+        // بلا تصميم (عميلٌ أقدم) يكفيه أن يطابق سطراً من أسطر المنتج.
         if (
-          input.expectedPrices?.some(
-            (expected) =>
-              expected.productId === product.id &&
-              (expected.unitPrice !== unitPrice ||
-                (expected.pairPrice !== undefined && expected.pairPrice !== product.pairPrice)),
-          )
+          input.expectedPrices?.some((expected) => {
+            if (expected.productId !== product.id) return false;
+            if (expected.variantId !== undefined) {
+              return expected.variantId === item.variantId && priceDiffers(expected, pricing);
+            }
+            return (currentLinePrices.get(product.id) ?? [pricing]).every((current) =>
+              priceDiffers(expected, current),
+            );
+          })
         ) {
           throw Errors.conflict(
             `تغيّر سعر «${shownName}» — راجع سلتك قبل الإرسال`,
@@ -617,39 +678,57 @@ export const orderService = {
         if (product.hasDeliveryPromo && product.deliveryPromoAmount > 0) {
           deliveryPromoTotal += product.deliveryPromoAmount * item.quantity;
         }
-        accepted.push({ item, product, unitPrice, variant });
+        accepted.push({ item, product, unitPrice, pairPrice: pricing.pairPrice, variant });
       }
 
       // [CRITICAL] «قطعتان بسعر» (085): مبلغ كل سطر من الدالة نفسها التي تعاين
       // بها العربة وشاشة الدفع، ومن قراءة المنتج **نفسها** داخل هذه المعاملة.
       // السعران يُجمَّدان في اللقطة، فتعديل العرض لاحقاً لا يمسّ هذا الطلب.
       const lineTotals = pairPricedLineTotals(
-        accepted.map(({ item, product, unitPrice }) => ({
+        accepted.map(({ item, product, unitPrice, pairPrice }) => ({
           id: item.id,
           productId: product.id,
           quantity: item.quantity,
           unitPrice,
-          pairPrice: product.pairPrice,
+          pairPrice,
           createdAt: item.createdAt,
         })),
       );
-      const snapshots: OrderItemSnapshot[] = accepted.map(({ item, product, unitPrice, variant }) => ({
+      // [CRITICAL] لقطة الحملة (102) من قراءة المنتج **نفسها** أعلاه داخل هذه
+      // المعاملة — السعر المقارَن بـ`expectedPrices` والمحفوظ والخصم واحد. الاسم
+      // يُجمَّد هنا: تعديل الحملة أو إنهاؤها لاحقاً لا يمسّ هذا الطلب.
+      const campaignIds = [
+        ...new Set(accepted.flatMap(({ product, variant }) => (campaignOf(product, variant) ? [product.campaign!.id] : []))),
+      ];
+      const campaignNames = new Map<string, string>();
+      if (campaignIds.length > 0) {
+        const { rows } = await tx.query<{ id: string; name: string }>(
+          'SELECT id, name FROM discount_campaigns WHERE id = ANY($1::uuid[])',
+          [campaignIds],
+        );
+        for (const row of rows) campaignNames.set(row.id, row.name);
+      }
+      const snapshots: OrderItemSnapshot[] = accepted.map(({ item, product, unitPrice, pairPrice, variant }) => ({
         productId: product.id,
-        // اللقطة باللغتين تُجمَّد الآن (066): تعديل اسم المنتج لاحقاً لا يغيّر
-        // طلباً قائماً، والزبون يرى طلبه بلغة واجهته.
+        // اللقطة تُجمَّد الآن: تعديل اسم المنتج لاحقاً لا يغيّر طلباً قائماً.
+        // عربيةٌ وحدها (2026-11-23) — لقطات `*_ckb` القديمة باقية في القاعدة.
         productName: product.nameAr,
         productNameAr: product.nameAr,
-        productNameCkb: product.nameCkb,
         // صورة اللون ولقطته (087): ما اختاره الزبون يبقى في طلبه ولو عُدِّل اللون.
         imageUrl: variant?.imageUrl ?? product.images[0] ?? null,
         variantId: variant?.id ?? null,
         variantColorName: variant?.colorNameAr ?? null,
-        variantColorNameCkb: variant?.colorNameCkb ?? null,
         variantColorHex: variant?.colorHex ?? null,
         variantKind: variant ? product.variantKind : null,
         optionValue: item.optionValue,
+        // سعر التصميم وقت الطلب (096) — لقطةٌ لا يغيّرها تعديلٌ لاحق.
         price: unitPrice,
-        pairPrice: product.pairPrice,
+        pairPrice,
+        campaignId: campaignOf(product, variant)?.id ?? null,
+        campaignName: campaignOf(product, variant)
+          ? (campaignNames.get(product.campaign!.id) ?? null)
+          : null,
+        campaignDiscount: campaignOf(product, variant)?.amount ?? null,
         quantity: item.quantity,
         lineTotal: lineTotals.get(item.id)!,
       }));
@@ -800,13 +879,13 @@ export const orderService = {
     for (const line of lines) {
       const product = products.get(line.productId);
       // سطرٌ عُطِّل منتجه سيرفضه الإنشاء كله (`PRODUCT_UNAVAILABLE`)؛ لا يُحسب هنا.
-      if (!product || !product.isActive) {
+      // منتجٌ أُخفي أو لم يُطرح للبيع بعد (100) يرفضه الإنشاء بالسبب نفسه.
+      if (!product || !product.isOnSale) {
         issues.push({ code: 'PRODUCT_UNAVAILABLE', productId: line.productId });
         continue;
       }
       // سعرٌ لم يُعلن (084): الإنشاء يرفضه كله (`PRODUCT_NOT_PRICED`)، ولا يُحسب صفراً.
-      const unitPrice = product.price;
-      if (unitPrice === null) {
+      if (product.price === null) {
         issues.push({ code: 'PRODUCT_NOT_PRICED', productId: line.productId });
         continue;
       }
@@ -815,6 +894,9 @@ export const orderService = {
         issues.push({ code: 'VARIANT_UNAVAILABLE', productId: line.productId, variantId: line.variantId });
         continue;
       }
+      // سعر التصميم (096) بالقاعدة نفسها التي يحفظ بها الإنشاء.
+      const pricing = linePricing(product, variant);
+      const unitPrice = pricing.unitPrice!;
       if (product.hasDeliveryPromo && product.deliveryPromoAmount > 0) {
         deliveryPromoRaw += product.deliveryPromoAmount * line.quantity;
       }
@@ -833,7 +915,7 @@ export const orderService = {
         optionValue: line.optionValue,
         quantity: line.quantity,
         unitPrice,
-        pairPrice: product.pairPrice,
+        pairPrice: pricing.pairPrice,
         createdAt: line.createdAt,
       });
     }

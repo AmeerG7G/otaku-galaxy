@@ -24,7 +24,6 @@ const red: ProductVariant = {
   id: 'red',
   colorName: 'أحمر',
   colorNameAr: 'أحمر',
-  colorNameCkb: null,
   colorHex: '#E53935',
   imageUrl: 'http://api.test/uploads/product/red.png',
   stock: 2,
