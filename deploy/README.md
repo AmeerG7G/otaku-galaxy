@@ -413,6 +413,31 @@ compose و`kill_timeout: 15000` في PM2 أطول من ذلك عمداً.
   يكتبها المالك، ولا يدخل Git). كلها تضمّن `cloudflare-real-ip.conf`.
 - التراجع: نسخة `/etc/nginx` قبل التثبيت، ثم إزالة الروابط من `sites-enabled` و`nginx -t && reload`.
 
+#### قفل مصدر لوحة التحكم (`prod-admin.conf`، `staging-admin.conf`)
+الخطوة 1 من الانتقال المقترح إلى Cloudflare Access (2026-12-03) — **Basic Auth باقٍ كما هو**.
+كتلتا `og-origin-lock` في كل ملف ترفضان (403، قبل Basic Auth) كل طلبٍ على 443 لا يجمع:
+1. اتصالاً من نطاقات Cloudflare: `geo $realip_remote_addr` بالنطاقات نفسها التي في
+   `snippets/cloudflare-real-ip.conf` (IPv4 وIPv6). **لا `allow`/`deny`**: بعد real_ip تفحص
+   عنوان الزائر لا عنوان Cloudflare، فكانت سترفض كل زائرٍ حقيقي يأتي عبر Cloudflare.
+2. ترويسة `X-OG-Edge-Auth` تساوي سرّ البيئة.
+
+`staging-admin.conf` كان على الخادم وحده؛ هو الآن في Git بعينه (sha256 الملف الحيّ
+`c907336b…` بعد حذف كتل القفل — يثبّته `backend/tests/admin-origin-lock.test.ts`).
+
+**السرّ — على الخادم وحده، لا يدخل Git** (`deploy/nginx/og-edge/*.conf` مُتجاهَل):
+- القالب `deploy/nginx/og-edge/admin-edge-secret.conf.example`. الملفان
+  `/etc/nginx/og-edge/prod-admin.conf` و`/etc/nginx/og-edge/staging-admin.conf`، سرٌّ مختلف لكل
+  بيئة، سطرٌ واحد `set $og_edge_secret "<64 hex>";` من `openssl rand -hex 32`؛ root:www-data 640
+  (المجلد 750). لا يُطبع السرّ في سجلّ.
+- **يفشل مغلقاً:** الملف غائب → `nginx -t` يفشل ولا reload (يبقى الإعداد السابق). الملف بلا
+  `set` أو بالعنصر النائب أو بقيمة ليست 64 حرفاً ست عشرياً صغيراً → 403 لكل طلب للوحة.
+- **الترتيب إلزامي:** قاعدة Cloudflare (Transform Rule → Request Header `X-OG-Edge-Auth`، لاسم
+  اللوحة وحده) والملف على الخادم **قبل** تثبيت هذا الإعداد، وإلا صار 403 للمالك أيضاً.
+  هذه الخطوات خارج هذا التغيير وتحتاج موافقة المالك.
+- التحقّق بعد التثبيت: عبر Cloudflare ← 401 Basic كما قبل؛ مباشرةً إلى الخادم
+  (`curl --resolve <host>:443:127.0.0.1`) ← 403 حتى مع كلمة مرور Basic صحيحة.
+- التراجع: إعادة الملف السابق من نسخة `/etc/nginx` ثم `nginx -t && reload` — Basic Auth لم يُمسّ.
+
 ### غير جاهز بعد (يحتاج شيفرة لا خادماً)
 - **مخزن مشترك لحدود المعدّل (Redis)** — شرطُ تشغيل أكثر من نسخة.
 - **تسجيل الطلبات ومراقبة الأخطاء** — لا يوجد اليوم أي منهما.
