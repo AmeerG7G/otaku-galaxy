@@ -5,13 +5,25 @@ import type {
   ProductRow,
   ProductSort,
 } from '../types/index.js';
+import { campaignPercent, type CampaignOffer } from '../domain/campaignPricing.js';
+
+/**
+ * عرض الحملة الفائزة لمنتجٍ الآن (102) — من المحلِّل الوحيد في القاعدة.
+ *
+ * [CRITICAL] نصٌّ ثابت بلا مُدخل. كل قراءةٍ لمنتج تحمله (عبر
+ * [PRODUCT_RELATION_COLUMNS]) فلا تعرض شاشةٌ سعراً غير الذي يُطلب به.
+ */
+export const CAMPAIGN_OFFER_SQL = (prefix: string) => `product_campaign_offer(
+           ${prefix}.id, ${prefix}.category_id, ${prefix}.subcategory_id,
+           ${prefix}.price, ${prefix}.previous_price, ${prefix}.pair_price, now())`;
 
 /**
  * خريطة الترتيب: مفاتيح مغلقة ← جمل ORDER BY ثابتة.
  * لا يُركَّب أي نص من العميل داخل الاستعلام.
  */
-const SALE_PRICE =
-  '(CASE WHEN p.available_for_sale_at IS NULL OR p.available_for_sale_at <= now() THEN p.price END)';
+// السعر **الفعلي** للعامة: بعد خصم الحملة (102)، ومخفيٌّ ما دام «قريباً» (100).
+const SALE_PRICE = `(CASE WHEN p.available_for_sale_at IS NULL OR p.available_for_sale_at <= now()
+   THEN p.price - COALESCE((SELECT o.amount FROM ${CAMPAIGN_OFFER_SQL('p')} o), 0) END)`;
 
 const SORT_CLAUSES: Record<ProductSort, string> = {
   newest: 'p.created_at DESC',
@@ -52,6 +64,17 @@ function toNumber(v: string | number | null | undefined): number | null {
   return v === null || v === undefined ? null : Number(v);
 }
 
+function toCampaignOffer(raw: unknown): CampaignOffer | null {
+  if (raw === null || raw === undefined || typeof raw !== 'object') return null;
+  const offer = raw as { campaignId?: string; amount?: string | number; endsAt?: string | null };
+  if (!offer.campaignId || offer.amount === undefined) return null;
+  return {
+    campaignId: offer.campaignId,
+    amount: Number(offer.amount),
+    endsAt: offer.endsAt ? new Date(offer.endsAt).toISOString() : null,
+  };
+}
+
 /**
  * المُحوِّل المعتمد لصف منتج ← تمثيل الـAPI. **مصدر الحقيقة الوحيد.**
  *
@@ -68,11 +91,30 @@ function toNumber(v: string | number | null | undefined): number | null {
  * ثانية في مكان ثانٍ.
  */
 export function mapProduct(
-  row: ProductRow & { images?: unknown; franchise_ids?: unknown; variants?: unknown },
+  row: ProductRow & {
+    images?: unknown;
+    franchise_ids?: unknown;
+    variants?: unknown;
+    campaign_offer?: unknown;
+  },
 ) {
   // [CRITICAL] `toNumber` لا `Number`: `Number(null)` صفرٌ، أي منتجٌ مجاني.
-  const price = toNumber(row.price);
-  const previousPrice = toNumber(row.previous_price);
+  const basePrice = toNumber(row.price);
+  // [CRITICAL] حملة الخصم (102): `price` هو ما يدفعه الزبون الآن — العربة
+  // والمعاينة والطلب و`expectedPrices` كلها تقرؤه — والسعر قبل الحملة يُعرض
+  // مشطوباً في `previousPrice` كأي عرض، فيراه التطبيق المثبَّت قبل هذا الإصدار
+  // صحيحاً بلا تحديث. المحلِّل لا يختار حملةً لمنتجٍ بسعرٍ سابق يدوي، فلا
+  // يتزاحم الاثنان على الحقل. اللوحة تقرأ السعر الأساسي (`withBasePricing`).
+  // التصاميم بسعرٍ خاص (096) لا ينالها الخصم (قرار المالك 2026-12-03): السعر
+  // المخفَّض يرثه التصميم الوارث وحده (`mapVariants`).
+  // منتجٌ كل تصاميمه الفعّالة بأسعارٍ خاصة لا قطعة فيه تُخفَّض: لا شارة حملة.
+  const designs = Array.isArray(row.variants)
+    ? (row.variants as Array<{ isActive?: boolean; price?: unknown }>).filter((v) => v.isActive === true)
+    : [];
+  const anyInheriting = designs.length === 0 || designs.some((v) => v.price === null || v.price === undefined);
+  const offer = basePrice === null || !anyInheriting ? null : toCampaignOffer(row.campaign_offer);
+  const price = offer && basePrice !== null ? basePrice - offer.amount : basePrice;
+  const previousPrice = offer ? basePrice : toNumber(row.previous_price);
   return {
     id: row.id,
     // [I18N] محتوى المنتج عربيٌّ وحده (2026-11-23، تقاعد المحتوى الكردي): لغة
@@ -105,6 +147,22 @@ export function mapProduct(
     discountPercent:
       price !== null && previousPrice !== null && previousPrice > price
         ? Math.round(((previousPrice - price) / previousPrice) * 100)
+        : null,
+    /**
+     * خصم الحملة الساري الآن (102)؛ `null` = لا حملة. المبلغ مصدر الحقيقة،
+     * والنسبة معلومةٌ لهذا المنتج وحده. لا اسم حملة للزبون — اللقطة في الطلب.
+     * يسري على سعر المنتج والتصاميم الوارثة له؛ التصميم بسعرٍ خاص بلا خصم.
+     */
+    campaign:
+      offer && basePrice !== null
+        ? {
+            id: offer.campaignId,
+            amount: offer.amount,
+            originalPrice: basePrice,
+            finalPrice: basePrice - offer.amount,
+            percent: campaignPercent(offer.amount, basePrice),
+            endsAt: offer.endsAt,
+          }
         : null,
     hasDeliveryPromo: row.has_delivery_promo ?? false,
     // القيمة المعتمدة تجارياً لخصم التوصيل عن كل قطعة.
@@ -217,12 +275,42 @@ export function toPublicProduct(product: MappedProduct) {
     pairPrice: null,
     previousPrice: null,
     discountPercent: null,
+    // «قريباً» (100): لا سعر ولا خصم حملة يُكشف قبل فتح البيع.
+    campaign: null,
     variants: rest.variants.map((v) => ({ ...v, price: null, priceOverride: null })),
     availableForSaleAt: rest.availableForSaleAt,
   };
 }
 
 export type PublicProduct = ReturnType<typeof toPublicProduct>;
+
+/**
+ * المنتج بسعره **الأساسي** — للوحة التحكم: ما يُحرَّر ويُحفظ هو `products.price`
+ * لا سعر الزبون بعد الحملة (102). حفظُ سعر الزبون أساساً كان سيخفّض المنتج مرتين.
+ *
+ * عكسٌ بلا فقد: المحلِّل لا يختار حملةً لمنتجٍ بسعرٍ سابق يدوي، فمنتجٌ عليه حملة
+ * سعرُه السابق الأساسي `null` حتماً؛ والتصاميم الوارثة تعود إلى السعر الأساسي.
+ * `campaign` يبقى ليعرض اللوحة السعر الفعلي.
+ */
+export function withBasePricing<
+  T extends {
+    price: number | null;
+    previousPrice: number | null;
+    discountPercent: number | null;
+    campaign: { originalPrice: number } | null;
+    variants: Array<{ price: number | null; priceOverride: number | null }>;
+  },
+>(product: T): T {
+  if (!product.campaign) return product;
+  const base = product.campaign.originalPrice;
+  return {
+    ...product,
+    price: base,
+    previousPrice: null,
+    discountPercent: null,
+    variants: product.variants.map((v) => ({ ...v, price: effectiveVariantPrice(base, v.priceOverride) })),
+  };
+}
 
 export interface ProductVariant {
   id: string;
@@ -296,7 +384,9 @@ export const PRODUCT_RELATION_COLUMNS = (prefix: string) => `
            '[]'::json
          ) AS variants,
          (${prefix}.publish_at IS NULL OR ${prefix}.publish_at <= now()) AS publish_open,
-         ${saleOpen(prefix)} AS sale_open`;
+         ${saleOpen(prefix)} AS sale_open,
+         (SELECT json_build_object('campaignId', o.campaign_id, 'amount', o.amount, 'endsAt', o.ends_at)
+            FROM ${CAMPAIGN_OFFER_SQL(prefix)} o) AS campaign_offer`;
 
 /** جليب منتجات مع صورها (شكل واحد لجميع قوائم الكتالوج). */
 export const SELECT_WITH_IMAGES = (prefix: string) => `

@@ -182,7 +182,7 @@ export default function ProductsPage() {
       dataIndex: 'price',
       key: 'price',
       render: (value: number | null, product: Product) => (
-        <ProductPriceText price={value} pairPrice={product.pairPrice} />
+        <ProductPriceText price={value} pairPrice={product.pairPrice} campaign={product.campaign} />
       ),
     },
     {

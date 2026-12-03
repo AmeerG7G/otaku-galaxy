@@ -13,7 +13,7 @@ import { VariantSelectionProvider } from '@/components/VariantSelection';
 import { listCategories, listProductReviews, listProducts } from '@/lib/catalog';
 import { siteOrigin } from '@/lib/config';
 import { coverImage } from '@/lib/gallery';
-import { COMING_SOON, displayRestockAt, formatIqd, formatStoreDate, isReminderEligible, notOnSaleLabel, pairOfferLabel } from '@/lib/format';
+import { campaignEndsLabel, COMING_SOON, displayRestockAt, formatIqd, formatStoreDate, isReminderEligible, notOnSaleLabel, pairOfferLabel } from '@/lib/format';
 import { breadcrumbJsonLd, HOME_LABEL, openGraph, productCanonical, productDescription, productJsonLd, type Crumb } from '@/lib/seo';
 import { readSession } from '@/lib/server-session';
 import type { Category, Product } from '@/lib/types';
@@ -134,6 +134,10 @@ export default async function ProductPage({ params, searchParams }: Props) {
               {product.previousPrice ? <span className="price-previous">{formatIqd(product.previousPrice)}</span> : null}
               {product.discountPercent ? <span className="pill pill-promo">خصم {product.discountPercent}٪</span> : null}
             </p>
+            {campaignEndsLabel(product.campaign?.endsAt) ? (
+              // A campaign with an end date (102): when this price stops — Baghdad time.
+              <p className="hint" data-campaign-ends>{campaignEndsLabel(product.campaign?.endsAt)}</p>
+            ) : null}
             {product.pairPrice != null ? (
               <p className="pill pill-promo pill-offer">
                 {pairOfferLabel(product.pairPrice)} بدل {formatIqd(product.price * 2)} — ولو اختلف الخيار

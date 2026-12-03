@@ -65,6 +65,11 @@ export interface Product {
   price: number | null
   /** سعر قطعتين من المنتج نفسه (085)؛ `null` = لا عرض. */
   pairPrice: number | null
+  /**
+   * حملة الخصم السارية الآن (102)؛ `null`/غائب = لا حملة. `price` أعلاه هو
+   * السعر الأساسي الذي يُحرَّر؛ `finalPrice` ما يدفعه الزبون الآن.
+   */
+  campaign?: ProductCampaignOffer | null
   /** ما تمثّله خيارات المنتج (090)؛ غيابه (خادمٌ أقدم) = لون. */
   variantKind?: VariantKind
   stock: number
@@ -304,4 +309,14 @@ export interface ProductVariantDraft {
   isActive: boolean
   /** السعر الخاص (096) — `null` = يرث سعر المنتج. */
   priceOverride: number | null
+}
+
+/** خصم حملةٍ سارٍ على منتج (102) — من الخادم، لا يُحسب في اللوحة. */
+export interface ProductCampaignOffer {
+  id: string
+  amount: number
+  originalPrice: number
+  finalPrice: number
+  percent: number | null
+  endsAt: string | null
 }

@@ -94,6 +94,18 @@ class CartScreen extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
           child: Column(
             children: [
+              // غير متصل: الأسعار آخر ما أكّده الخادم — قد يكون عرضٌ انتهى.
+              if (cart case CartLoaded(pricesUnverified: true)) ...[
+                Text(
+                  context.strings('cartPricesUnverified'),
+                  key: const Key('cart_prices_unverified'),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontWeight: AppDimens.weightBold,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
               for (final item in cart.items) ...[
                 _CartItemCard(item: item),
                 const SizedBox(height: 12),
@@ -415,16 +427,39 @@ class _CartItemCard extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        context.strings.p('priceIqd', {'amount': lineTotal.toStringAsFixed(0)}),
-                        textDirection: TextDirection.ltr,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontFamily: AppFonts.heading,
-                          fontFamilyFallback: AppFonts.headingFallback,
-                          fontWeight: AppDimens.weightExtraBold,
-                          fontSize: 14.5,
-                          color: AppColors.secondary,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            context.strings.p('priceIqd', {'amount': lineTotal.toStringAsFixed(0)}),
+                            textDirection: TextDirection.ltr,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontFamily: AppFonts.heading,
+                              fontFamilyFallback: AppFonts.headingFallback,
+                              fontWeight: AppDimens.weightExtraBold,
+                              fontSize: 14.5,
+                              color: AppColors.secondary,
+                            ),
+                          ),
+                          // حملة خصم (102): المبلغ قبلها مشطوباً — من الخادم
+                          // (`originalUnitPrice`)، ومنتج الحملة بلا عرض قطعتين،
+                          // فالأصلي للسطر = الأصلي × الكمية بلا حسابٍ آخر.
+                          if (item.product.hasCampaign && item.product.hasDiscount)
+                            Text(
+                              context.strings.p('priceIqd', {
+                                'amount': (item.product.previousPrice! * item.quantity)
+                                    .toStringAsFixed(0),
+                              }),
+                              key: const Key('cart_line_original_price'),
+                              textDirection: TextDirection.ltr,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontSize: 11.5,
+                                decoration: TextDecoration.lineThrough,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                     OtakuQuantityStepper(

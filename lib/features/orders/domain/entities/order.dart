@@ -190,6 +190,11 @@ class Order {
         'price': (json['price'] as num?)?.toDouble() ?? 0,
         'images': image != null && image.isNotEmpty ? [image] : const [],
         'stock': (json['quantity'] as num?)?.toInt() ?? 0,
+        // لقطة حملة الخصم ساعة الطلب (102) — السعر قبلها والخصم؛ لا موعد
+        // انتهاء: الطلب أُنشئ والعرض ساري، وانتهاؤه بعدها لا يعني هذا الطلب.
+        'previousPrice': json['originalPrice'],
+        if (json['campaignDiscount'] != null)
+          'campaign': {'amount': json['campaignDiscount']},
       }),
       quantity: json['quantity'] as int? ?? 1,
       selectedOption: json['optionValue'] as String?,

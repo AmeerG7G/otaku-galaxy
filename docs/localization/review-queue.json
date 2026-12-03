@@ -4068,6 +4068,75 @@
   "human_reviewer": "",
   "human_notes": ""
  },
+ "cartSyncOfferEnded": {
+  "ar": "انتهى العرض على أحد المنتجات في سلتك، فعاد إلى سعره الحالي.",
+  "ckb": "داشکاندنی یەکێک لە بەرهەمەکانی سەبەتەکەت کۆتایی هات، بۆیە گەڕایەوە سەر نرخی ئێستای.",
+  "feature": "cart",
+  "context": "cart_auto_sync.dart — showOtakuSnack بعد مزامنة السلة؛ حملة خصم (102) انتهت أو أُوقفت فعاد السطر إلى سعره",
+  "risk": "HIGH",
+  "placeholders": [],
+  "gender": "n/a",
+  "glossary": [
+   "discount"
+  ],
+  "self_review": "SELF_REVIEWED",
+  "native_review": "NEEDS_NATIVE_REVIEW",
+  "notes": "تحذير مالي: السعر ارتفع في السلة لأن العرض انتهى قبل الطلب",
+  "issues": "",
+  "ai_pre_review": "NOT_REVIEWED",
+  "ai_issue": "",
+  "proposed_ckb": "",
+  "ai_explanation": "",
+  "human_decision": "PENDING",
+  "human_reviewer": "",
+  "human_notes": ""
+ },
+ "cartSyncOfferStarted": {
+  "ar": "بدأ عرضٌ على أحد المنتجات في سلتك، فانخفض سعره.",
+  "ckb": "داشکاندن بۆ یەکێک لە بەرهەمەکانی سەبەتەکەت دەستی پێکرد، بۆیە نرخەکەی دابەزی.",
+  "feature": "cart",
+  "context": "cart_auto_sync.dart — showOtakuSnack بعد مزامنة السلة؛ حملة خصم (102) بدأت على سطرٍ في السلة",
+  "risk": "HIGH",
+  "placeholders": [],
+  "gender": "n/a",
+  "glossary": [
+   "discount"
+  ],
+  "self_review": "SELF_REVIEWED",
+  "native_review": "NEEDS_NATIVE_REVIEW",
+  "notes": "تغيّر مالي: السعر انخفض في السلة لبدء عرض",
+  "issues": "",
+  "ai_pre_review": "NOT_REVIEWED",
+  "ai_issue": "",
+  "proposed_ckb": "",
+  "ai_explanation": "",
+  "human_decision": "PENDING",
+  "human_reviewer": "",
+  "human_notes": ""
+ },
+ "cartPricesUnverified": {
+  "ar": "تعذّر تحديث الأسعار — المعروض آخر سعر وصلنا، ويُتحقَّق منه قبل إرسال الطلب.",
+  "ckb": "نوێکردنەوەی نرخەکان سەرکەوتوو نەبوو — ئەوەی دەبینیت دوایین نرخی گەیشتووە، و پێش ناردنی داواکاری پشکنینی بۆ دەکرێت.",
+  "feature": "cart",
+  "context": "cart_screen.dart — سطرٌ أعلى أسطر السلة حين تعذّر آخر تحديثٍ للأسعار (غير متصل)؛ حملة خصم (102) قد تكون انتهت",
+  "risk": "HIGH",
+  "placeholders": [],
+  "gender": "n/a",
+  "glossary": [
+   "discount"
+  ],
+  "self_review": "SELF_REVIEWED",
+  "native_review": "NEEDS_NATIVE_REVIEW",
+  "notes": "تحذير مالي: الأسعار المعروضة غير مؤكَّدة الآن، والخادم يتحقّق عند الإرسال",
+  "issues": "",
+  "ai_pre_review": "NOT_REVIEWED",
+  "ai_issue": "",
+  "proposed_ckb": "",
+  "ai_explanation": "",
+  "human_decision": "PENDING",
+  "human_reviewer": "",
+  "human_notes": ""
+ },
  "stepOneOfTwo": {
   "ar": "الخطوة ١ من ٢",
   "ckb": "هەنگاوی 1 لە 2",
@@ -11200,6 +11269,31 @@
   "self_review": "SELF_REVIEWED",
   "native_review": "NEEDS_NATIVE_REVIEW",
   "notes": "المتغيّر {date} يُنسَّق في `formatShortArabicDate` قبل الاستبدال. «چاوەڕوانی» اسم لا فعل — يطابق الصيغة الاسمية العربية.",
+  "issues": "",
+  "ai_pre_review": "NOT_REVIEWED",
+  "ai_issue": "",
+  "proposed_ckb": "",
+  "ai_explanation": "",
+  "human_decision": "PENDING",
+  "human_reviewer": "",
+  "human_notes": ""
+ },
+ "offerEndsOn": {
+  "ar": "ينتهي العرض: {date}",
+  "ckb": "داشکاندن کۆتایی دێت: {date}",
+  "feature": "product",
+  "context": "product_detail_screen.dart — تحت السعر لمنتجٍ عليه حملة خصم لها موعد انتهاء؛ {date} = YYYY-MM-DD HH:mm بتوقيت بغداد",
+  "risk": "HIGH",
+  "placeholders": [
+   "{date}"
+  ],
+  "gender": "n/a",
+  "glossary": [
+   "discount"
+  ],
+  "self_review": "SELF_REVIEWED",
+  "native_review": "NEEDS_NATIVE_REVIEW",
+  "notes": "وعدٌ بموعد: متى ينتهي السعر المخفَّض",
   "issues": "",
   "ai_pre_review": "NOT_REVIEWED",
   "ai_issue": "",

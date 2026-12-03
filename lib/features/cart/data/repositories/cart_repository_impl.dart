@@ -101,6 +101,12 @@ class CartRepositoryImpl implements CartRepository {
       deliveryPromoAmount:
           (line['deliveryPromoAmount'] as num?)?.toDouble() ?? 0,
       pairPrice: (line['pairPrice'] as num?)?.toDouble(),
+      // حملة الخصم (102): `unitPrice` بعد الخصم، والأصلي والنسبة من الخادم —
+      // لا يُطرح ولا يُقسَم شيءٌ هنا.
+      previousPrice: (line['originalUnitPrice'] as num?)?.toDouble(),
+      discountPercent: (line['campaignPercent'] as num?)?.toInt(),
+      campaignDiscount: (line['campaignDiscount'] as num?)?.toDouble(),
+      campaignEndsAt: DateTime.tryParse(line['campaignEndsAt']?.toString() ?? ''),
     );
     return CartItem(
       product: product,

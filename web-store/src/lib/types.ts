@@ -89,6 +89,11 @@ export interface Product {
   isActive: boolean;
   previousPrice: number | null;
   discountPercent: number | null;
+  /**
+   * A discount campaign in force now (migration 102); `null`/absent = none.
+   * `price` is already after it and `previousPrice` before it — never subtract here.
+   */
+  campaign?: ProductCampaign | null;
   hasDeliveryPromo: boolean;
   deliveryPromoAmount: number;
   restockAt: string | null;
@@ -141,6 +146,16 @@ export interface Zone {
   deliveryFee: number;
 }
 
+/** A campaign discount as the API reports it (102) — display only. */
+export interface ProductCampaign {
+  amount: number;
+  originalPrice: number;
+  finalPrice: number;
+  percent: number | null;
+  /** `null` = no end date. */
+  endsAt: string | null;
+}
+
 export interface CartLine extends LineVariant {
   id: string;
   productId: string;
@@ -156,6 +171,11 @@ export interface CartLine extends LineVariant {
   stock: number;
   hasDeliveryPromo: boolean;
   deliveryPromoAmount: number;
+  /** Campaign discount per piece now (102); `unitPrice` is after it. `null`/absent = none. */
+  campaignDiscount?: number | null;
+  originalUnitPrice?: number | null;
+  campaignPercent?: number | null;
+  campaignEndsAt?: string | null;
 }
 
 export interface CartAdjustment {

@@ -1,7 +1,8 @@
 import type pg from 'pg';
 import type { CartAdjustment, CartSyncLine } from '../domain/cartSync.js';
 import { pairPricedLineTotals } from '../domain/orderPricing.js';
-import { publiclyVisible, saleOpen } from './catalogRepo.js';
+import { CAMPAIGN_OFFER_SQL, publiclyVisible, saleOpen } from './catalogRepo.js';
+import { campaignPercent } from '../domain/campaignPricing.js';
 import type { CartItemRow } from '../types/index.js';
 
 export interface CartLine {
@@ -37,6 +38,15 @@ export interface CartLine {
    */
   pairPrice: number | null;
   /**
+   * خصم الحملة الساري الآن على القطعة (102)؛ `null` = لا حملة. `unitPrice` بعده،
+   * و`originalUnitPrice` قبله. يتغيّر مع الحملة حتى ساعة الطلب، ثم يُجمَّد فيه.
+   */
+  campaignDiscount: number | null;
+  originalUnitPrice: number | null;
+  /** نسبة خصم الحملة على هذا المنتج — معلومةٌ للعرض (`campaignPercent`). */
+  campaignPercent: number | null;
+  campaignEndsAt: string | null;
+  /**
    * مبلغ السطر بعد عرض القطعتين، محسوباً عبر أسطر المنتج كلها في العربة
    * (`pairPricedLineTotals`) — قد يقلّ عن `unitPrice × quantity`. العميل يعرضه
    * كما هو ولا يحسبه.
@@ -66,8 +76,16 @@ const LINE_FROM = `
          ci.quantity, ci.created_at AS "createdAt",
          p.name AS "productName",
          COALESCE(pv.stock, p.stock) AS stock,
-         CASE WHEN p.price IS NULL THEN NULL ELSE COALESCE(pv.price, p.price) END AS "unitPrice",
+         -- [CRITICAL] سعر الزبون الآن: سعر التصميم الخاص (096) كما هو، وإلا سعر
+         -- المنتج ناقص خصم الحملة الفائزة (102) — من المحلِّل نفسه الذي يقرأ به
+         -- الكتالوج والطلب. التصميم بسعرٍ خاص لا يناله الخصم (قرار المالك 2026-12-03).
+         CASE WHEN p.price IS NULL THEN NULL
+              WHEN pv.price IS NOT NULL THEN pv.price
+              ELSE p.price - COALESCE(co.amount, 0) END AS "unitPrice",
          CASE WHEN pv.price IS NULL THEN p.pair_price END AS "pairPrice",
+         CASE WHEN pv.price IS NULL AND co.amount IS NOT NULL THEN p.price END AS "originalUnitPrice",
+         CASE WHEN pv.price IS NULL THEN co.amount END AS "campaignDiscount",
+         CASE WHEN pv.price IS NULL AND co.amount IS NOT NULL THEN co.ends_at END AS "campaignEndsAt",
          p.has_delivery_promo AS "hasDeliveryPromo",
          p.delivery_promo_amount AS "deliveryPromoAmount",
          ci.variant_id AS "variantId", pv.color_name AS "variantColorName",
@@ -79,6 +97,7 @@ const LINE_FROM = `
   FROM cart_items ci
   JOIN products p ON p.id = ci.product_id
   LEFT JOIN product_variants pv ON pv.id = ci.variant_id
+  LEFT JOIN LATERAL ${CAMPAIGN_OFFER_SQL('p')} co ON TRUE
   WHERE ci.cart_id = $1`;
 
 /**
@@ -108,6 +127,15 @@ function mapLine(row: Record<string, unknown>): CartLine {
     // `Number(null)` صفر — والصفر سعرٌ لا «بلا سعر».
     unitPrice: row.unitPrice === null ? null : Number(row.unitPrice),
     pairPrice: row.pairPrice === null ? null : Number(row.pairPrice),
+    campaignDiscount:
+      row.campaignDiscount === null || row.campaignDiscount === undefined ? null : Number(row.campaignDiscount),
+    originalUnitPrice:
+      row.originalUnitPrice === null || row.originalUnitPrice === undefined ? null : Number(row.originalUnitPrice),
+    campaignPercent:
+      row.campaignDiscount === null || row.campaignDiscount === undefined || row.originalUnitPrice === null
+        ? null
+        : campaignPercent(Number(row.campaignDiscount), Number(row.originalUnitPrice)),
+    campaignEndsAt: row.campaignEndsAt ? new Date(row.campaignEndsAt as string).toISOString() : null,
     // مبدئي لسطرٍ وحده؛ `withPairTotals` يضبطه حين تُقرأ أسطر العربة معاً.
     lineTotal: row.unitPrice === null ? null : Number(row.unitPrice) * Number(row.quantity),
     stock: Number(row.stock),

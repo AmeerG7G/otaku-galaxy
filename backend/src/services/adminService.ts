@@ -4,6 +4,7 @@ import {
   categoryRepo,
   productRepo,
   subcategoryRepo,
+  withBasePricing,
   type ProductVariant,
 } from '../repositories/catalogRepo.js';
 import { notificationRepo } from '../repositories/notificationsRepo.js';
@@ -473,7 +474,7 @@ export const adminService = {
       }
       // موعدٌ في الماضي يُسجَّل انتقاله الآن لا في الدورة التالية (100).
       await processProductSchedules(tx, { productId: product.id });
-      return (await productRepo.findById(tx, product.id))!;
+      return withBasePricing((await productRepo.findById(tx, product.id))!);
     });
   },
 
@@ -484,7 +485,8 @@ export const adminService = {
   async getProductForEdit(id: string) {
     const product = await productRepo.findDetailById(db, id, { includeInactive: true });
     if (!product) throw Errors.notFound('المنتج غير موجود');
-    return product;
+    // اللوحة تحرّر السعر الأساسي لا سعر الزبون بعد الحملة (102).
+    return withBasePricing(product);
   },
 
   /**
@@ -506,7 +508,7 @@ export const adminService = {
     // `includeInactive` هو الفارق عن القائمة العامة: المسؤول يدير المنتجات
     // المعطّلة أيضاً — بما فيها المرفوعة كعروض — لا النشطة وحدها.
     const { offer, selected, q, ...rest } = options;
-    return productRepo.list(db, {
+    const page = await productRepo.list(db, {
       ...rest,
       ...(q !== undefined ? { query: q } : {}),
       ...(offer !== undefined ? { isOffer: offer } : {}),
@@ -515,6 +517,8 @@ export const adminService = {
       // «السعر يُعلن قريباً» (084): المسؤول يرى ما أعلنه ليسعّره لاحقاً.
       includeUnpriced: true,
     });
+    // السعر الأساسي في اللوحة؛ `campaign` يبيّن السعر الفعلي (102).
+    return { ...page, items: page.items.map((product) => withBasePricing(product)) };
   },
 
   async updateProduct(
@@ -559,8 +563,10 @@ export const adminService = {
       // أو لا يُرسل إطلاقاً بحسب ترتيب الكتابة. القفل يُسلسلهما.
       await tx.query('SELECT id FROM products WHERE id = $1 FOR UPDATE', [id]);
 
-      const existing = await productRepo.findById(tx, id);
-      if (!existing) throw Errors.notFound('المنتج غير موجود');
+      const found = await productRepo.findById(tx, id);
+      if (!found) throw Errors.notFound('المنتج غير موجود');
+      // السعر الأساسي: لا خصم حملة (102) في مقارنة السعر القديم بالجديد.
+      const existing = withBasePricing(found);
       const previousStock = Number(existing.stock);
       const previousRestockAt = existing.restockAt;
 
@@ -759,7 +765,7 @@ export const adminService = {
       // الجدولة (100): انتقالٌ حلّ بهذا الحفظ يُسجَّل الآن، وتنبيهٌ زال سببه (سعرٌ
       // أُضيف، موعدٌ تغيّر، منتجٌ أُخفي) يُحسم الآن — لا في الدورة التالية.
       await processProductSchedules(tx, { productId: id });
-      return (await productRepo.findById(tx, id))!;
+      return withBasePricing((await productRepo.findById(tx, id))!);
     });
   },
 

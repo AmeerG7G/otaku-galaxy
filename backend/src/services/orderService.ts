@@ -342,6 +342,18 @@ function linePricing(
   return { unitPrice: product.price, pairPrice: product.pairPrice };
 }
 
+/**
+ * حملة الخصم التي خفّضت هذا السطر (102): حملة المنتج، ما لم يكن التصميم بسعرٍ
+ * خاص (096) — ذلك لا يناله الخصم (قرار المالك 2026-12-03)، كما في [linePricing].
+ */
+function campaignOf<C>(
+  product: { campaign: C | null },
+  variant: ProductVariant | null,
+): C | null {
+  if (variant && variant.priceOverride !== null) return null;
+  return product.campaign;
+}
+
 /** هل يخالف ما راجعه الزبون سعرَ هذا السطر؟ */
 function priceDiffers(
   expected: ExpectedPrice,
@@ -682,6 +694,20 @@ export const orderService = {
           createdAt: item.createdAt,
         })),
       );
+      // [CRITICAL] لقطة الحملة (102) من قراءة المنتج **نفسها** أعلاه داخل هذه
+      // المعاملة — السعر المقارَن بـ`expectedPrices` والمحفوظ والخصم واحد. الاسم
+      // يُجمَّد هنا: تعديل الحملة أو إنهاؤها لاحقاً لا يمسّ هذا الطلب.
+      const campaignIds = [
+        ...new Set(accepted.flatMap(({ product, variant }) => (campaignOf(product, variant) ? [product.campaign!.id] : []))),
+      ];
+      const campaignNames = new Map<string, string>();
+      if (campaignIds.length > 0) {
+        const { rows } = await tx.query<{ id: string; name: string }>(
+          'SELECT id, name FROM discount_campaigns WHERE id = ANY($1::uuid[])',
+          [campaignIds],
+        );
+        for (const row of rows) campaignNames.set(row.id, row.name);
+      }
       const snapshots: OrderItemSnapshot[] = accepted.map(({ item, product, unitPrice, pairPrice, variant }) => ({
         productId: product.id,
         // اللقطة تُجمَّد الآن: تعديل اسم المنتج لاحقاً لا يغيّر طلباً قائماً.
@@ -698,6 +724,11 @@ export const orderService = {
         // سعر التصميم وقت الطلب (096) — لقطةٌ لا يغيّرها تعديلٌ لاحق.
         price: unitPrice,
         pairPrice,
+        campaignId: campaignOf(product, variant)?.id ?? null,
+        campaignName: campaignOf(product, variant)
+          ? (campaignNames.get(product.campaign!.id) ?? null)
+          : null,
+        campaignDiscount: campaignOf(product, variant)?.amount ?? null,
         quantity: item.quantity,
         lineTotal: lineTotals.get(item.id)!,
       }));
