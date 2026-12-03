@@ -97,3 +97,5 @@ postgres-data/
 *.g.dart
 *.freezed.dart
 /api/
+# Server-only admin origin-lock secrets (deploy/nginx/og-edge/*.example is the template)
+deploy/nginx/og-edge/*.conf
