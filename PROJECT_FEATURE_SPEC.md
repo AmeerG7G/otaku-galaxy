@@ -13405,3 +13405,68 @@ Ratios, not pixels, relative to the art box (`_BannerArt`: inset r·(1−1/√2)
 
 - Flutter: `Banner.artPlacement` (`BannerArtPlacement.tryParse` — a malformed value falls back to the legacy drawing). `HomeHeroCard` passes it to `_BannerArt`; when set, `BannerArtLayout` (a `SingleChildLayoutDelegate`) positions a `FittedBox`-wrapped image. Promo cards ignore it.
 - Dashboard: «موضع الصورة» on hero rows opens `HeroArtEditor`. The preview mirrors the Flutter geometry (`admin/src/components/heroArtGeometry.ts`, the same formulas as `BannerArtLayout`) at 320 / 375 / 412 / 800 widths. Approximations: card height fixed at 197 (Arabic, normal text scale) and the text column reserved at its maximum (190), so `x = 0` and `x = 1` match the app exactly and values in between are proportional. Save sends `{ artPlacement }` only.
+
+
+---
+
+# STEP 94 — SERVER-SIDE LOGOUT: PER-DEVICE SESSION REVOCATION (2026-12-03)
+
+> Number coordinated with the banner-editor work (STEP 93, migration 105). Owner approved R1 on 2026-12-03 after the session audit; both decisions below are the owner's.
+
+## 94.1 Decisions
+
+- Every sign-in is a **session** with its own id (`sid` in the JWT, a row in `auth_sessions`, migration `104_auth_sessions.sql`). Renewal and the token a password change returns keep the **same** `sid`.
+- `POST /api/auth/logout` revokes **only the session of the token sent**. Other devices of the same account, `users.token_version` and the password are untouched.
+- Durations are unchanged (`domain/session.ts`): customers 90 days sliding with no absolute maximum, admins 7 days fixed (renewal still 403 `SESSION_RENEWAL_CUSTOMERS_ONLY`).
+- The app, the web store and the dashboard call logout **best effort** and always clear the local session (owner decision).
+- A token whose `sid` has **no row** is rejected with `401 SESSION_REVOKED` (fail closed, owner decision). Rows are never deleted while a token for them can still be valid (§94.5).
+- Token-version behaviour is unchanged: password change, admin reset, suspension, deletion and re-registration still revoke every session exactly as before. Login approval, password reset and account deletion flows are unchanged (deletion now also erases the account's `auth_sessions` rows, as the erase-list guard requires for any table with `user_id`).
+
+## 94.2 Request checks (`middleware/auth.ts`)
+
+Order: signature/expiry → `sub`/`sid` shape → account exists → active (`ACCOUNT_SUSPENDED`) → `tv` (`SESSION_REVOKED`) → **session** (`SESSION_REVOKED`). One query: `findAuthState` joins the session row.
+- Token with `sid`: live only if the row exists for this account and `revoked_at IS NULL`.
+- Token **without** `sid` (issued before 104 — every session that existed at deploy): accepted unless a revoked row carries its SHA-256 (`legacy_token_sha256`). Using it creates nothing.
+- `optionalAuthenticate` (public catalog): a revoked session is served as a guest, never 401.
+- A malformed `sid` in a correctly signed token → 401 `UNAUTHORIZED`.
+
+## 94.3 Logout contract
+
+`POST /api/auth/logout` (no `authenticate`; the service verifies the signature):
+| Token | Response | Effect |
+|---|---|---|
+| live, with `sid` | 200 `{loggedOut: true, revoked: true}` | row revoked (`revoked_reason = 'logout'`); this session's push devices deactivated |
+| already revoked / row missing / `tv` stale / account suspended or deleted | 200 `{loggedOut: true, revoked: false}` (or `true` the first time for a still-live row) | idempotent, no second write |
+| legacy (no `sid`) | 200, `revoked: true` the first time, `false` after | one row keyed by the token hash, `expires_at` = the token's **verified** `exp`; `INSERT … ON CONFLICT DO UPDATE … WHERE revoked_at IS NULL` makes repeats and concurrent calls single-row and race-free |
+| expired (valid signature) | 200 `revoked: false` | nothing revoked: an old token is not permission to end a session the device has since renewed |
+| missing, malformed, other signature | 401 `UNAUTHORIZED` | nothing |
+
+A repeated logout therefore always looks like success to every client.
+
+## 94.4 Renewal and races
+
+- Renewal (`sessionService.continue`): `UPDATE auth_sessions SET expires_at = GREATEST(expires_at, new), last_renewed_at = now() WHERE id = sid AND user_id = sub AND revoked_at IS NULL`; zero rows → 401 `SESSION_REVOKED`.
+- Logout and renewal are both single `UPDATE`s on the same row guarded by `revoked_at IS NULL`; PostgreSQL row locks serialize them and re-check the predicate:
+  - logout first → renewal waits, sees the row revoked, returns `SESSION_REVOKED`, extends nothing;
+  - renewal first → logout waits, then revokes; the renewed token carries the same `sid`, so it is dead too.
+  No interleaving leaves a valid token after a successful logout. Both orders are tested deterministically with a held transaction and a `pg_stat_activity` lock-wait barrier.
+- A legacy token's renewal creates a live row holding its hash (`adoptLegacy`); renewing the same legacy token again returns the same `sid`; logging out with either token kills both; a legacy token that logged out cannot be renewed.
+- A password change from a revoked session rolls back (`SESSION_REVOKED`).
+
+## 94.5 Migration 104 and rollback
+
+- Additive only: new table `auth_sessions`; nullable `session_id` (FK `ON DELETE SET NULL`) on `device_tokens` and `admin_push_devices`; indexes. **No backfill, no existing row changed, no session invalidated.**
+- Rows are pruned (≤ 200 per login, fire-and-forget) only when `expires_at < now() − 7 days`; `expires_at` is never moved earlier (`GREATEST`), so a row outlives every token issued for it.
+- Rollback: roll the **API back first** (old code ignores `sid`; every token stays valid until `exp`, logout becomes local-only again), then `backend/scripts/rollback/104_auth_sessions.down.sql`. Dropping 104 under the new API would reject every token issued after the deploy.
+- A database restored from a backup taken before a session was created rejects that session (fail closed): those users sign in again.
+
+## 94.6 Push devices
+
+`device_tokens.session_id` / `admin_push_devices.session_id` record the session that registered the device **now** (re-registration from another session moves it). Logout deactivates `WHERE user_id = sub AND session_id = this session` only. Registration takes `FOR SHARE` on the session row: a logout that committed first is seen (401 `SESSION_REVOKED`), one that is in flight waits and then deactivates the new device. Devices registered with legacy tokens keep `session_id NULL` and are never touched by another session's logout (the client still unregisters them before logout).
+
+## 94.7 Clients
+
+- Flutter: `AuthCubit.logout()` = push unregister (5 s) → `POST /auth/logout` (5 s, `ApiClient.postEndingSession`, whose response never reaches `onUnauthorized`) → local clear, which always runs. No request when not signed in. Ships in the next AAB.
+- Web store: `/bff/session/logout` calls the API with the cookie's token (3 s), ignores any failure, then clears the cookie.
+- Dashboard: logout = web-push unregister → `endServerSession()` (3 s, marked `endsOwnSession` so a 401 does not trigger the global redirect; a config property, not a header, to avoid a CORS preflight) → clear.
+- Old installed app builds keep working (they never send logout; their logout stays local-only).
