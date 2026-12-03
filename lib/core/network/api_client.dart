@@ -87,7 +87,8 @@ class ApiClient {
             'status=${response?.statusCode} '
             'response=${response?.data}',
           );
-          if (_endsSession(response?.statusCode, response?.data)) {
+          if (!_skipsSessionEnd(error.requestOptions) &&
+              _endsSession(response?.statusCode, response?.data)) {
             _endSession(error.requestOptions, response?.statusCode, response?.data);
           }
           _signalIfUpdateRequired(response?.statusCode, response?.data);
@@ -250,6 +251,24 @@ class ApiClient {
         ),
       );
 
+  /// علامة طلبٍ لا يُنهي ردُّه الجلسة عبر [onUnauthorized] — انظر [postEndingSession].
+  static const _skipSessionEndKey = 'og.skipSessionEnd';
+
+  static bool _skipsSessionEnd(RequestOptions? request) =>
+      request?.extra[_skipSessionEndKey] == true;
+
+  /// POST لطلبٍ **يُنهي الجلسة بنفسه** — الخروج (`/auth/logout`، STEP 94).
+  ///
+  /// [CRITICAL] ردّه — أياً كان — لا يمرّ إلى [onUnauthorized]: الخروج يمسح الجلسة
+  /// المحلية بعده في كل الأحوال، و401 منه (توكنٌ مشوَّه) كان سيطلق مسحاً ثانياً
+  /// متزامناً مع الأول. الخطأ يُرمى كما هو، والمستدعي يتجاهله.
+  Future<dynamic> postEndingSession(String path) => _request(
+    () => _dio.post<dynamic>(
+      path,
+      options: Options(extra: {_skipSessionEndKey: true}),
+    ),
+  );
+
   /// PUT — يعيد حقل `data` من المغلف الموحّد.
   Future<dynamic> put(String path, {Object? body}) =>
       _request(() => _dio.put<dynamic>(path, data: body));
@@ -387,7 +406,7 @@ class ApiClient {
 
   /// فكّ المغلف الموحّد: نجاح = `data`، فشل = [AppException] برسالة الخادم.
   dynamic _unwrap(int statusCode, dynamic data, [RequestOptions? request]) {
-    if (_endsSession(statusCode, data)) {
+    if (!_skipsSessionEnd(request) && _endsSession(statusCode, data)) {
       _endSession(request, statusCode, data);
     }
     _signalIfUpdateRequired(statusCode, data);

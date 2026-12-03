@@ -107,6 +107,9 @@ class _StubAuthRepository implements AuthRepository {
     String? preferredLanguage,
   }) async => _user;
   @override
+  Future<void> endServerSession() async {}
+
+  @override
   Future<SessionRenewal> renewSession() async =>
       const SessionRenewal(renewed: false);
 

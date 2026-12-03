@@ -76,6 +76,9 @@ class _StubAuthRepository implements AuthRepository {
 
   @override
 
+  @override
+  Future<void> endServerSession() async {}
+
   Future<SessionRenewal> renewSession() async =>
 
       const SessionRenewal(renewed: false);
