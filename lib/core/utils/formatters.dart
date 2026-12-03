@@ -34,6 +34,16 @@ String formatStoreIsoDate(DateTime instant) {
   return '${day.year.toString().padLeft(4, '0')}-${two(day.month)}-${two(day.day)}';
 }
 
+/// تاريخٌ ووقت `YYYY-MM-DD HH:mm` بتوقيت المتجر — موعد انتهاء عرضٍ (102).
+///
+/// الحملة تنتهي في ساعةٍ بعينها لا عند منتصف الليل، فالساعة جزءٌ من الوعد.
+/// بتوقيت بغداد كـ[formatStoreIsoDate] — لا بمنطقة الهاتف.
+String formatStoreIsoDateTime(DateTime instant) {
+  final store = instant.toUtc().add(storeUtcOffset);
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${formatStoreIsoDate(instant)} ${two(store.hour)}:${two(store.minute)}';
+}
+
 void showSnackBar(BuildContext context, String message) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()

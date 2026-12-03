@@ -62,6 +62,8 @@ class Product {
     this.franchiseIds = const [],
     this.restockAt,
     this.pairPrice,
+    this.campaignDiscount,
+    this.campaignEndsAt,
     this.variants = const [],
     this.variantKind = VariantKind.color,
   });
@@ -135,6 +137,17 @@ class Product {
   /// التطبيق يعرض `lineTotal` كما وصل، ويُرسل هذه القيمة في `expectedPrices`
   /// ليُرفض الطلب إن تغيّر العرض بعد المراجعة.
   final double? pairPrice;
+
+  /// خصم حملة «العروض والخصومات» الساري الآن على القطعة (102)؛ `null` = لا
+  /// حملة. [price] **بعده** و[previousPrice] قبله — الخادم يحسبهما، والتطبيق
+  /// يعرضهما ولا يطرح شيئاً. في الطلب: لقطة الخصم ساعة إنشائه.
+  final double? campaignDiscount;
+
+  /// موعد انتهاء الحملة (بتوقيت الخادم)؛ `null` = بلا انتهاء أو لا حملة.
+  final DateTime? campaignEndsAt;
+
+  /// هل الخصم المعروض خصمُ حملة؟
+  bool get hasCampaign => campaignDiscount != null && campaignDiscount! > 0;
 
   /// الأنمي/الامتيازات المرتبطة بالمنتج.
   final List<String> franchiseIds;
@@ -291,6 +304,13 @@ class Product {
       // موعدٌ إرشادي لا يستحق إسقاط صفحة المنتج.
       restockAt: DateTime.tryParse(json['restockAt']?.toString() ?? '')?.toLocal(),
       pairPrice: (json['pairPrice'] as num?)?.toDouble(),
+      // حملة الخصم (102) — الخادم يرسل `price` بعد الخصم و`previousPrice` قبله.
+      campaignDiscount: _campaignOf(json)?['amount'] is num
+          ? (_campaignOf(json)!['amount'] as num).toDouble()
+          : null,
+      campaignEndsAt: DateTime.tryParse(
+        _campaignOf(json)?['endsAt']?.toString() ?? '',
+      ),
       // غيابُ الحقل (خادمٌ أقدم) أو `[]` = منتجٌ قديم.
       variants:
           (json['variants'] as List?)
@@ -300,6 +320,11 @@ class Product {
           const [],
       variantKind: VariantKind.parse(json['variantKind']),
     );
+  }
+
+  static Map<String, dynamic>? _campaignOf(Map<String, dynamic> json) {
+    final campaign = json['campaign'];
+    return campaign is Map<String, dynamic> ? campaign : null;
   }
 
   Product copyWith({bool? inFavorites}) {
@@ -330,6 +355,8 @@ class Product {
       restockAt: restockAt,
       franchiseIds: franchiseIds,
       pairPrice: pairPrice,
+      campaignDiscount: campaignDiscount,
+      campaignEndsAt: campaignEndsAt,
       variants: variants,
       variantKind: variantKind,
     );

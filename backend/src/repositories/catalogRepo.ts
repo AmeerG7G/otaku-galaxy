@@ -6,6 +6,21 @@ import type {
   ProductSort,
 } from '../types/index.js';
 import { kurdishOrNull, type AppLocale } from '../utils/locale.js';
+import { campaignPercent, type CampaignOffer } from '../domain/campaignPricing.js';
+
+/**
+ * عرض الحملة الفائزة لمنتجٍ الآن (102) — من المحلِّل الوحيد في القاعدة.
+ *
+ * [CRITICAL] نصٌّ ثابت بلا مُدخل. كل قراءةٍ لمنتج تحمله (عبر
+ * [PRODUCT_RELATION_COLUMNS]) فلا تعرض شاشةٌ سعراً غير الذي يُطلب به.
+ */
+export const CAMPAIGN_OFFER_SQL = (prefix: string) => `product_campaign_offer(
+           ${prefix}.id, ${prefix}.category_id, ${prefix}.subcategory_id,
+           ${prefix}.price, ${prefix}.previous_price, ${prefix}.pair_price, now())`;
+
+/** السعر الذي يدفعه الزبون الآن — للترتيب بالسعر. */
+const EFFECTIVE_PRICE = (prefix: string) =>
+  `(${prefix}.price - COALESCE((SELECT o.amount FROM ${CAMPAIGN_OFFER_SQL(prefix)} o), 0))`;
 
 /**
  * خريطة الترتيب: مفاتيح مغلقة ← جمل ORDER BY ثابتة.
@@ -14,8 +29,9 @@ import { kurdishOrNull, type AppLocale } from '../utils/locale.js';
 const SORT_CLAUSES: Record<ProductSort, string> = {
   newest: 'p.created_at DESC',
   // NULLS LAST حتى لا تتصدّر المنتجات بلا سعر/تقييم القائمة.
-  price_asc: 'p.price ASC NULLS LAST, p.created_at DESC',
-  price_desc: 'p.price DESC NULLS LAST, p.created_at DESC',
+  // السعر **الفعلي** (بعد خصم الحملة) — ما يراه الزبون على البطاقة.
+  price_asc: `${EFFECTIVE_PRICE('p')} ASC NULLS LAST, p.created_at DESC`,
+  price_desc: `${EFFECTIVE_PRICE('p')} DESC NULLS LAST, p.created_at DESC`,
   rating: 'p.rating DESC NULLS LAST, p.review_count DESC, p.created_at DESC',
 };
 
@@ -31,6 +47,17 @@ export const pricedOnly = (prefix: string, includeUnpriced = false) =>
 
 function toNumber(v: string | number | null | undefined): number | null {
   return v === null || v === undefined ? null : Number(v);
+}
+
+function toCampaignOffer(raw: unknown): CampaignOffer | null {
+  if (raw === null || raw === undefined || typeof raw !== 'object') return null;
+  const offer = raw as { campaignId?: string; amount?: string | number; endsAt?: string | null };
+  if (!offer.campaignId || offer.amount === undefined) return null;
+  return {
+    campaignId: offer.campaignId,
+    amount: Number(offer.amount),
+    endsAt: offer.endsAt ? new Date(offer.endsAt).toISOString() : null,
+  };
 }
 
 /**
@@ -49,11 +76,23 @@ function toNumber(v: string | number | null | undefined): number | null {
  * ثانية في مكان ثانٍ.
  */
 export function mapProduct(
-  row: ProductRow & { images?: unknown; franchise_ids?: unknown; variants?: unknown },
+  row: ProductRow & {
+    images?: unknown;
+    franchise_ids?: unknown;
+    variants?: unknown;
+    campaign_offer?: unknown;
+  },
 ) {
   // [CRITICAL] `toNumber` لا `Number`: `Number(null)` صفرٌ، أي منتجٌ مجاني.
-  const price = toNumber(row.price);
-  const previousPrice = toNumber(row.previous_price);
+  const basePrice = toNumber(row.price);
+  // [CRITICAL] حملة الخصم (102): `price` هو ما يدفعه الزبون الآن — العربة
+  // والمعاينة والطلب و`expectedPrices` كلها تقرؤه — والسعر قبل الحملة يُعرض
+  // مشطوباً في `previousPrice` كأي عرض، فيراه التطبيق المثبَّت قبل هذا الإصدار
+  // صحيحاً بلا تحديث. المحلِّل لا يختار حملةً لمنتجٍ بسعرٍ سابق يدوي، فلا
+  // يتزاحم الاثنان على الحقل. اللوحة تقرأ السعر الأساسي (`withBasePricing`).
+  const offer = basePrice === null ? null : toCampaignOffer(row.campaign_offer);
+  const price = offer && basePrice !== null ? basePrice - offer.amount : basePrice;
+  const previousPrice = offer ? basePrice : toNumber(row.previous_price);
   const nameCkb = kurdishOrNull(row.name_ckb);
   const descriptionCkb = kurdishOrNull(row.description_ckb);
   return {
@@ -96,6 +135,21 @@ export function mapProduct(
       price !== null && previousPrice !== null && previousPrice > price
         ? Math.round(((previousPrice - price) / previousPrice) * 100)
         : null,
+    /**
+     * خصم الحملة الساري الآن (102)؛ `null` = لا حملة. المبلغ مصدر الحقيقة،
+     * والنسبة معلومةٌ لهذا المنتج وحده. لا اسم حملة للزبون — اللقطة في الطلب.
+     */
+    campaign:
+      offer && basePrice !== null
+        ? {
+            id: offer.campaignId,
+            amount: offer.amount,
+            originalPrice: basePrice,
+            finalPrice: basePrice - offer.amount,
+            percent: campaignPercent(offer.amount, basePrice),
+            endsAt: offer.endsAt,
+          }
+        : null,
     hasDeliveryPromo: row.has_delivery_promo ?? false,
     // القيمة المعتمدة تجارياً لخصم التوصيل عن كل قطعة.
     deliveryPromoAmount: toNumber(row.delivery_promo_amount) ?? 0,
@@ -113,6 +167,25 @@ export function mapProduct(
     variantKind: row.variant_kind ?? 'color',
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+  };
+}
+
+export type MappedProduct = ReturnType<typeof mapProduct>;
+
+/**
+ * المنتج بسعره **الأساسي** — للوحة التحكم: ما يُحرَّر ويُحفظ هو `products.price`
+ * لا سعر الزبون بعد الحملة. حفظُ سعر الزبون أساساً كان سيخفّض المنتج مرتين.
+ *
+ * عكسٌ بلا فقد: المحلِّل لا يختار حملةً لمنتجٍ بسعرٍ سابق يدوي، فمنتجٌ عليه حملة
+ * سعرُه السابق الأساسي `null` حتماً. `campaign` يبقى ليعرض اللوحة السعر الفعلي.
+ */
+export function withBasePricing<T extends MappedProduct>(product: T): T {
+  if (!product.campaign) return product;
+  return {
+    ...product,
+    price: product.campaign.originalPrice,
+    previousPrice: null,
+    discountPercent: null,
   };
 }
 
@@ -175,7 +248,9 @@ export const PRODUCT_RELATION_COLUMNS = (prefix: string) => `
                    ORDER BY pv.sort_order, pv.created_at, pv.id)
             FROM product_variants pv WHERE pv.product_id = ${prefix}.id),
            '[]'::json
-         ) AS variants`;
+         ) AS variants,
+         (SELECT json_build_object('campaignId', o.campaign_id, 'amount', o.amount, 'endsAt', o.ends_at)
+            FROM ${CAMPAIGN_OFFER_SQL(prefix)} o) AS campaign_offer`;
 
 /** جليب منتجات مع صورها (شكل واحد لجميع قوائم الكتالوج). */
 export const SELECT_WITH_IMAGES = (prefix: string) => `

@@ -26,6 +26,7 @@ const BirthdaysPage = lazy(() => import('./pages/BirthdaysPage'))
 const PointsPage = lazy(() => import('./pages/PointsPage'))
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage'))
 const OffersPage = lazy(() => import('./pages/OffersPage'))
+const DiscountCampaignsPage = lazy(() => import('./pages/DiscountCampaignsPage'))
 const RestockPage = lazy(() => import('./pages/RestockPage'))
 const ReviewsPage = lazy(() => import('./pages/ReviewsPage'))
 const FranchisesPage = lazy(() => import('./pages/FranchisesPage'))
@@ -80,6 +81,7 @@ function App() {
               <Route path="/points" element={guard('points', <PointsPage />)} />
               <Route path="/notifications" element={guard('notifications', <NotificationsPage />)} />
               <Route path="/offers" element={guard('offers', <OffersPage />)} />
+              <Route path="/discount-campaigns" element={guard('products', <DiscountCampaignsPage />)} />
               <Route path="/restock" element={guard('restock', <RestockPage />)} />
               <Route path="/reviews" element={guard('reviews', <ReviewsPage />)} />
               <Route path="/franchises" element={guard('franchises', <FranchisesPage />)} />

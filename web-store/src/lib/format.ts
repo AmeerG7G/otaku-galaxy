@@ -102,3 +102,13 @@ export function formatDateTime(value: string | Date): string {
 export function localPhone(e164: string): string {
   return e164.startsWith('+964') ? `0${e164.slice(4)}` : e164;
 }
+
+/**
+ * «ينتهي العرض: 2026/12/05 21:00» — a discount campaign's end (102) in the
+ * store's timezone, or `null` when there is no campaign or it has no end.
+ * The date comes from the API; nothing is computed about the price here.
+ */
+export function campaignEndsLabel(endsAt: string | null | undefined): string | null {
+  if (!endsAt || Number.isNaN(Date.parse(endsAt))) return null;
+  return `ينتهي العرض: ${formatDateTime(endsAt)}`;
+}

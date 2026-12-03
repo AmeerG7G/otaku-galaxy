@@ -6,6 +6,7 @@ import { adminPushController } from '../controllers/adminPushController.js';
 import { analyticsController } from '../controllers/analyticsController.js';
 import { productCostsController } from '../controllers/productCostsController.js';
 import { mediaController } from '../controllers/mediaController.js';
+import { discountCampaignsController } from '../controllers/discountCampaignsController.js';
 import { config } from '../config/index.js';
 import { auditAdminMutations } from '../middleware/admin-audit.js';
 import {
@@ -71,6 +72,19 @@ adminRoutes.delete('/categories/:id', can('categories'), adminController.deleteC
 adminRoutes.post('/subcategories', can('categories'), adminController.createSubcategory);
 adminRoutes.patch('/subcategories/:id', can('categories'), adminController.updateSubcategory);
 adminRoutes.delete('/subcategories/:id', can('categories'), adminController.deleteSubcategory);
+
+// ── «العروض والخصومات» (102): حملات خصمٍ تغيّر سعر الزبون ──
+// لقسم المنتجات وحده قراءةً وكتابة: من يغيّر الأسعار اليوم. «العروض» (رفع المنتج
+// في قسم العروض) لا تتّسع صلاحيته إلى تغيير الأسعار بصمت.
+adminRoutes.get('/discount-campaigns', can('products'), discountCampaignsController.list);
+adminRoutes.post('/discount-campaigns/preview', can('products'), discountCampaignsController.preview);
+adminRoutes.get('/discount-campaigns/:id', can('products'), discountCampaignsController.get);
+adminRoutes.post('/discount-campaigns', can('products'), discountCampaignsController.create);
+adminRoutes.patch('/discount-campaigns/:id', can('products'), discountCampaignsController.update);
+adminRoutes.post('/discount-campaigns/:id/publish', can('products'), discountCampaignsController.transition('publish'));
+adminRoutes.post('/discount-campaigns/:id/pause', can('products'), discountCampaignsController.transition('pause'));
+adminRoutes.post('/discount-campaigns/:id/resume', can('products'), discountCampaignsController.transition('resume'));
+adminRoutes.post('/discount-campaigns/:id/end', can('products'), discountCampaignsController.transition('end'));
 
 adminRoutes.get('/banners', can('banners'), adminController.listBanners);
 adminRoutes.post('/banners', can('banners'), adminController.createBanner);
