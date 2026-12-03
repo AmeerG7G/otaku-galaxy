@@ -92,22 +92,33 @@ test('every page carries a nonce CSP and every script uses that nonce', async ({
   expect(response.headers()['x-powered-by']).toBeUndefined();
 });
 
-test('[end to end] login rate limits are per shopper behind the site, not one bucket for all', async ({ playwright }) => {
-  // A phone nobody owns; 10 attempts per (phone + shopper IP) per window.
-  const phone = `0773${String(Math.floor(Math.random() * 1e7)).padStart(7, '0')}`;
+test('[end to end] login throttling behind the site: per phone across shoppers (STEP 88), never one bucket for all', async ({ playwright }) => {
+  // STEP 88 (097 `login_throttle`): each phone gets 5 free attempts across ALL
+  // IPs; the 6th is checked and sets a wait, the 7th is refused with 429
+  // LOGIN_RATE_LIMITED — the same boundary `backend/tests/login-throttle.test.ts`
+  // pins. Before STEP 88 this test expected 10 attempts per (phone + shopper IP)
+  // and another shopper on the same phone to stay unblocked; STEP 88 replaced
+  // that on purpose (guessing one account from many addresses).
+  const randomPhone = () => `0773${String(Math.floor(Math.random() * 1e7)).padStart(7, '0')}`;
+  const phone = randomPhone();
   const shopper = async (ip: string) =>
     playwright.request.newContext({ baseURL: SITE, extraHTTPHeaders: { 'x-real-ip': ip, Origin: SITE } });
-  const attempt = async (ip: string) => {
+  const attempt = async (ip: string, forPhone = phone) => {
     const context = await shopper(ip);
-    const response = await context.post('/bff/session', { data: { phone, password: 'wrong-password-123' } });
+    const response = await context.post('/bff/session', { data: { phone: forPhone, password: 'wrong-password-123' } });
     const code = ((await response.json()) as { error?: { code?: string } }).error?.code;
     await context.dispose();
     return { status: response.status(), code };
   };
 
   const a = `198.51.100.${Math.floor(Math.random() * 200) + 20}`;
-  for (let i = 0; i < 10; i += 1) expect((await attempt(a)).status).not.toBe(429);
+  for (let i = 0; i < 6; i += 1) expect(await attempt(a)).toEqual({ status: 401, code: 'UNAUTHORIZED' });
   expect(await attempt(a)).toEqual({ status: 429, code: 'LOGIN_RATE_LIMITED' });
-  // Another shopper behind the same web server is not locked out.
-  expect((await attempt(`${a.split('.').slice(0, 3).join('.')}.9`)).status).not.toBe(429);
+  // The wait belongs to the phone: another shopper cannot keep guessing it.
+  const b = `${a.split('.').slice(0, 3).join('.')}.9`;
+  expect(await attempt(b)).toEqual({ status: 429, code: 'LOGIN_RATE_LIMITED' });
+  // ...but the site does not pool shoppers or phones into one bucket: the same
+  // shoppers signing in to other accounts are checked normally.
+  expect(await attempt(a, randomPhone())).toEqual({ status: 401, code: 'UNAUTHORIZED' });
+  expect(await attempt(b, randomPhone())).toEqual({ status: 401, code: 'UNAUTHORIZED' });
 });
