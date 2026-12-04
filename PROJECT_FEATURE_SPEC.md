@@ -13557,3 +13557,52 @@ A repeated logout therefore always looks like success to every client.
 - Web store: `/bff/session/logout` calls the API with the cookie's token (3 s), ignores any failure, then clears the cookie.
 - Dashboard: logout = web-push unregister → `endServerSession()` (3 s, marked `endsOwnSession` so a 401 does not trigger the global redirect; a config property, not a header, to avoid a CORS preflight) → clear.
 - Old installed app builds keep working (they never send logout; their logout stays local-only).
+
+# STEP 95 — NOTIFICATIONS: BELL, PAGING, HONEST PUSH STATUS, REAL FCM DELIVERY (2026-12-04)
+
+Audit 2026-12-04 (owner-reported): the bell failed with `No enum value with that name: "restockScheduled"`, and dashboard notifications never reached phones.
+
+## 95.1 Root causes
+
+- **Bell:** the backend has written `restockScheduled` since migration 044; the app enum never had it and `values.byName` threw, so one row failed the whole list and the raw exception was shown. CD-7 covered DB == server == dashboard, not Flutter.
+- **Push:** production AABs were built without the Firebase `--dart-define`s, so the app never registered a device (`UnconfiguredPushTokenSource`); no Firebase project existed. Broadcasts are `promotion`, governed by `offers` (off by default).
+
+## 95.2 Owner decisions (2026-12-04)
+
+- No server-side `restockScheduled` → `backInStock` workaround: the fix ships in the next Android release.
+- Preferences are respected. Turning off `offers` silences `promotion` **only**.
+
+## 95.3 Preference mapping (push only; in-app rows are always written)
+
+| Type | Preference |
+|---|---|
+| orderAccepted, orderRejected, deliveryUpdate, receiptReminder | orders |
+| reviewApproved, reviewRejected | reviews |
+| backInStock, restockScheduled | stock |
+| promotion | offers (default off) |
+| rewardClaimed | points |
+
+`PREF_FOR_TYPE` is `Record<NotificationType, …>`: a new type cannot compile without a preference. `birthday` governs no type (birthday-segment broadcasts are `promotion`). `receiptReminder` covers both «order completed» and the rating reminder. Both points are UNRESOLVED product questions, not changed here.
+
+## 95.4 Contract changes (backward compatible, no migration)
+
+- `GET /notifications?limit=1..100&before=<notification id>` → `{ items, unread, nextCursor }`. No parameters = the old newest-100 shape. Order `(created_at, id) DESC`; a cursor that is not the caller's = 400 `INVALID_CURSOR`. `unread` counts the whole list (badge).
+- `POST /admin/notifications/audience` → `{ recipients, push: { configured, delivers, provider, withDevice, eligible } }`.
+- Broadcast reply `push` adds `configured`, `eligible` (live device + offers on at send time). Never a delivered count.
+- `GET /admin/push/status` adds `projectId` (non-secret), `delivers`, `reason` (variable names only).
+
+## 95.5 Delivery safety
+
+- FCM `SENDER_ID_MISMATCH`, `THIRD_PARTY_AUTH_ERROR`, bare 404/403/400 (non-token) = permanent configuration/payload rejection: row `failed` with `provider_rejected:<code>`, tokens kept. Only `UNREGISTERED` / invalid-registration-token deactivate a token.
+- A customer device bound to a revoked or expired session is not sent to; session prune deactivates its devices before `ON DELETE SET NULL`.
+
+## 95.6 App
+
+- Unknown types read as `NotificationType.unknown`; rows parse independently.
+- Badge = server `unread`; paged list with load-more; optimistic mark read / mark all; localized errors only (`notificationsLoadFailed`, offline strings).
+- Push tap without order/product opens the notification centre and marks the row read; foreground messages and app resume refresh the bell.
+- Release builds of staging/prod require `--dart-define-from-file=firebase/<flavor>.json` with `FIREBASE_ENV` = flavor (Gradle gate); a config for another environment disables push at runtime.
+
+## 95.7 Dashboard
+
+Readiness banner (configured / provider / Firebase project), push-reach preview in the composer, success messages that say «created in-app / queued for N», campaign-detail stage explanation. Nothing says «delivered».

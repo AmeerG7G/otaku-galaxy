@@ -436,7 +436,7 @@ compose و`kill_timeout: 15000` في PM2 أطول من ذلك عمداً.
 | الخادم (`backend/.env.*`) | `FCM_PROJECT_ID` · `FCM_CLIENT_EMAIL` · `FCM_PRIVATE_KEY` (من ملف حساب الخدمة) | الصفوف `skipped: push_not_configured`، والتطبيق يعمل |
 | الخادم | `PUSH_OUTBOX_INTERVAL_MS` (5000) · `PUSH_OUTBOX_BATCH` (50) | القيم الافتراضية |
 | لوحة التحكم (عند `vite build`) | `VITE_FIREBASE_API_KEY` · `…_PROJECT_ID` · `…_MESSAGING_SENDER_ID` · `…_APP_ID` · `…_VAPID_KEY` | زرّ «إشعارات هذا الجهاز» يقول «غير مُعدّ» |
-| تطبيق فلاتر (عند البناء) | `--dart-define=FIREBASE_API_KEY=… FIREBASE_APP_ID=… FIREBASE_PROJECT_ID=… FIREBASE_MESSAGING_SENDER_ID=…` | `UnconfiguredPushTokenSource` — لا إذن ولا رمز |
+| تطبيق فلاتر (عند البناء) | `--dart-define-from-file=firebase/<flavor>.json` (STEP 95، §١٧) | **إصدار staging/prod لا يُبنى** (بوابة Gradle)؛ `dev` يعمل بلا دفع |
 
 - **السرّ الوحيد** هو `FCM_PRIVATE_KEY` على الخادم: يُكتب في ملف البيئة على الخادم
   مباشرةً، لا في Git ولا في محادثة. قيم الويب وفلاتر ليست أسراراً (تُشحن
@@ -776,3 +776,56 @@ Google Play فالسياسة تتوقّف عن الحجب حتى يُعاد حف
 - **ما فُحص ولم يحتج تغييراً:** كل فهرسٍ وقيدٍ وقيمة افتراضية تعتمد على دالّةٍ من دوالّنا —
   الفهرسان وحدهما. `franchise_search_text` ليست في فهرس ولا تستدعي إلا دوالّ النظام؛
   `search_like_pattern` تستدعي `search_fold` وقت الاستعلام لا وقت الاستعادة.
+
+## ١٧. STEP 95 — الإشعارات الفورية فعلاً: Firebase لكل بيئة
+
+**المبدأ:** مشروع Firebase مستقلّ لكل بيئة — `staging` و`prod` — لا يختلطان.
+رمزُ جهازٍ من مشروع الاختبار لا يقبله خادم الإنتاج (والعكس)، فالفصل يحمي الزبائن
+من إشعارات الاختبار ويحمي الاختبار من أجهزة الزبائن.
+
+### ما يفعله المالك في Firebase Console (لا يمكن من هنا)
+
+لكلّ بيئة (`staging` ثم `prod`):
+
+1. **مشروع جديد** (مثلاً `otaku-galaxy-staging` / `otaku-galaxy-prod`). Analytics غير لازم.
+2. **تطبيق أندرويد** في المشروع باسم الحزمة:
+   - staging: `com.otakugalaxy.otaku_galaxy.staging`
+   - prod: `com.otakugalaxy.otaku_galaxy` (لا يتغيّر أبداً)
+   لا حاجة لتنزيل `google-services.json` ولا لملحق Gradle.
+3. من «Project settings → General → Your apps» تُنقل أربع قيم إلى
+   `firebase/<flavor>.json` على جهاز البناء (القالب `firebase/<flavor>.json.example`،
+   والملف الحقيقي خارج Git): `FIREBASE_PROJECT_ID`، `FIREBASE_APP_ID` (Mobile SDK
+   App ID)، `FIREBASE_API_KEY` (Web API Key)، `FIREBASE_MESSAGING_SENDER_ID`
+   (Project number)، و`FIREBASE_ENV` = اسم البيئة نفسه.
+4. **Cloud Messaging API (V1)** مفعّل (Project settings → Cloud Messaging).
+5. **حساب خدمة للخادم:** Project settings → Service accounts → Generate new private
+   key. من ملف JSON تُنسخ ثلاث قيم إلى ملف بيئة الخادم **على الخادم مباشرةً**
+   (لا Git ولا محادثة): `FCM_PROJECT_ID` (= `project_id`)، `FCM_CLIENT_EMAIL`
+   (= `client_email`)، `FCM_PRIVATE_KEY` (= `private_key` بأسطرٍ `\n`). ثم يُحذف
+   ملف JSON من الجهاز المحلي. `PUSH_PROVIDER=fcm` (الافتراضي في staging/prod).
+6. (اختياري، إشعارات اللوحة على المتصفح) تطبيق **ويب** في المشروع نفسه + مفتاح VAPID
+   (Cloud Messaging → Web Push certificates) → `VITE_FIREBASE_*` عند `vite build`.
+
+### ما تحرسه الشيفرة
+
+- **بناء التطبيق:** `preStagingReleaseBuild` / `preProdReleaseBuild` تفشل إن غاب
+  أحد `FIREBASE_*` أو كان `FIREBASE_ENV` غير النكهة. البناء الصحيح:
+  `flutter build appbundle --release --flavor prod -t lib/main_prod.dart --dart-define-from-file=firebase/prod.json`.
+- **وقت التشغيل:** إعدادٌ لبيئةٍ أخرى ⇒ الدفع معطّل مع سجلّ، لا رموز خاطئة.
+- **الخادم:** `SENDER_ID_MISMATCH` و٤٠٤ بلا `UNREGISTERED` (مشروعٌ خاطئ في `FCM_*`)
+  تُفشل الصفّ بسببه (`provider_rejected:<code>`) **ولا تعطّل الرموز** — كان خطأ
+  إعداد واحد سيعطّل أجهزة الزبائن كلها.
+- **اللوحة:** شريط الجاهزية في «الإشعارات» يعرض مشروع Firebase للبيئة؛ يجب أن يكون
+  مشروع الاختبار على staging ومشروع الإنتاج على prod. `GET /api/admin/push/status` →
+  `configured`، `delivers`، `projectId`.
+
+### التحقّق بعد ضبط البيئة (بلا زبائن حقيقيين)
+
+1. شريط اللوحة: «مُعدّة» + المشروع الصحيح.
+2. حساب اختبار على جهاز اختبار (نسخة البيئة نفسها) → يسجّل الدخول → يقبل الإذن →
+   `GET /api/devices` (بتوكنه) يُظهر جهازاً.
+3. بثّ من اللوحة إلى **ذلك الحساب وحده** («زبائن محدَّدون») بعد تفعيله «العروض»:
+   في المقدّمة، ثم في الخلفية، ثم بعد إغلاق التطبيق كلياً؛ كل لمسة تفتح مركز الإشعارات.
+4. سجلّ الحملة: «مقبولة لدى FCM» = 1، لا «فشلت» ولا «رموز مرفوضة».
+5. تحديث حالة طلبٍ تجريبي لذلك الحساب ⇒ إشعار «الطلبات» يصل ويفتح الطلب.
+
