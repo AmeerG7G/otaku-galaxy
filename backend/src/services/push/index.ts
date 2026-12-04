@@ -27,6 +27,12 @@ export interface PushResult {
   invalidTokens: string[];
   /** رموز فشلت لعطلٍ عابر (شبكة، مهلة، 429، 5xx) — يُعاد إرسالها لاحقاً. */
   transientFailures?: number;
+  /**
+   * رموز رفض المزوّدُ الرسالةَ إليها رفضاً دائماً لعلّة إعداد/حمولة (لا الرمز):
+   * لا تُعطَّل ولا يُعاد إرسالها. `rejectionCode` أوّل رمز خطأ (لِسجلّ الصفّ).
+   */
+  rejected?: number;
+  rejectionCode?: string;
   /** أكبر `Retry-After` (ثوانٍ) أعاده المزوّد مع 429/503 — تُحترم في إعادة المحاولة. */
   retryAfterSeconds?: number;
 }
@@ -81,24 +87,46 @@ export const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 /** قناة أندرويد الافتراضية — يُنشئها التطبيق بالاسم نفسه عند الإقلاع. */
 export const ANDROID_CHANNEL_ID = 'otaku_default';
 
+type FcmErrorPayload = { error?: { status?: string; message?: string; details?: unknown[] } };
+
+function fcmErrorCodes(payload: unknown): string[] {
+  const error = (payload as FcmErrorPayload)?.error;
+  return (error?.details ?? [])
+    .map((detail) => (detail as { errorCode?: string })?.errorCode)
+    .filter((code): code is string => typeof code === 'string');
+}
+
 /**
- * رفضُ FCM لرمزٍ بعينه لا للرسالة: الرمز لم يعد مسجَّلاً، أو ليس رمزاً أصلاً،
- * أو يخصّ مشروع Firebase آخر. هذه وحدها تُعطِّل الرمز. أيُّ ٤٠٠ آخر (حمولة
- * فاسدة) خطأٌ فينا — تعطيل الرموز عليه كان سيُسقط أجهزة الزبائن كلها بسبب علّة
- * في الشيفرة.
+ * رفضُ FCM لرمزٍ بعينه لا للرسالة: الرمز لم يعد مسجَّلاً، أو ليس رمزاً أصلاً.
+ * هذه وحدها تُعطِّل الرمز.
+ *
+ * [CRITICAL] (STEP 95) `SENDER_ID_MISMATCH` و٤٠٤ بلا `UNREGISTERED` ليسا رفضاً
+ * للرمز بل لإعداد الخادم: مشروع Firebase في `FCM_PROJECT_ID` غير مشروع التطبيق
+ * (staging ↔ prod مثلاً) أو معرّف مشروعٍ خاطئ. معاملتهما «رمزاً ميتاً» كانت
+ * ستعطّل أجهزة الزبائن **كلها** من أول دورة بسبب خطأ إعداد واحد.
  */
 function isTokenRejection(status: number, payload: unknown): boolean {
-  if (status === 404) return true;
-  const error = (payload as { error?: { status?: string; message?: string; details?: unknown[] } })?.error;
-  const codes = (error?.details ?? [])
-    .map((detail) => (detail as { errorCode?: string })?.errorCode)
-    .filter(Boolean);
-  if (codes.includes('UNREGISTERED') || codes.includes('SENDER_ID_MISMATCH')) return true;
+  const error = (payload as FcmErrorPayload)?.error;
+  if (fcmErrorCodes(payload).includes('UNREGISTERED')) return true;
   return (
     status === 400 &&
     error?.status === 'INVALID_ARGUMENT' &&
     /registration token/i.test(error?.message ?? '')
   );
+}
+
+/**
+ * رفضٌ دائم للرسالة لا للرمز — إعدادٌ أو حمولةٌ خاطئة: إعادة المحاولة لا
+ * تُصلحه، وتعطيل الرمز عليه يُسقط أجهزةً سليمة. يُعاد رمزه ليظهر في اللوحة.
+ */
+export function providerRejectionCode(status: number, payload: unknown): string | null {
+  const codes = fcmErrorCodes(payload);
+  if (codes.includes('SENDER_ID_MISMATCH')) return 'SENDER_ID_MISMATCH';
+  if (codes.includes('THIRD_PARTY_AUTH_ERROR')) return 'THIRD_PARTY_AUTH_ERROR';
+  if (status === 404) return 'NOT_FOUND';
+  if (status === 403) return 'PERMISSION_DENIED';
+  if (status === 400) return 'INVALID_ARGUMENT';
+  return null;
 }
 
 /**
@@ -224,6 +252,8 @@ export class FcmPushProvider implements PushProvider {
     let sent = 0;
     let transientFailures = 0;
     let retryAfterSeconds: number | undefined;
+    let rejected = 0;
+    let rejectionCode: string | undefined;
     const invalidTokens: string[] = [];
 
     // FCM v1 يرسل رسالةً لجهاز واحد في الطلب الواحد؛ رمزٌ فاسد لا يُفشل البقية.
@@ -252,6 +282,12 @@ export class FcmPushProvider implements PushProvider {
         invalidTokens.push(token);
         return;
       }
+      const rejection = providerRejectionCode(response.status, payload);
+      if (rejection) {
+        rejected += 1;
+        rejectionCode ??= rejection;
+        return;
+      }
       // ٤٠١: رمز الوصول انتهى أو أُلغي — يُمسح ليُطلب جديدٌ في المحاولة التالية.
       if (response.status === 401) this.accessToken = null;
       if (response.status === 429 || response.status === 503) {
@@ -269,7 +305,13 @@ export class FcmPushProvider implements PushProvider {
     });
     await Promise.all(workers);
 
-    return { sent, invalidTokens, transientFailures, ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}) };
+    return {
+      sent,
+      invalidTokens,
+      transientFailures,
+      ...(rejected > 0 ? { rejected, ...(rejectionCode ? { rejectionCode } : {}) } : {}),
+      ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
+    };
   }
 }
 

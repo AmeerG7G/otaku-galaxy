@@ -79,7 +79,8 @@ export function ReminderControls({ order, variant = 'inline', onDone }: Reminder
   const sendNow = useMutation({
     mutationFn: () => sendReminderNow(order.id),
     onSuccess: () => {
-      message.success('أُرسل الإشعار للعميل')
+      // [STEP 95] لا «أُرسل»: السجلّ داخل التطبيق أُنشئ، والدفع يتبع إعداد الخادم وتفضيل «الطلبات».
+      message.success('أُنشئ التذكير في تطبيق العميل — يصله إشعارٌ فوري فقط إن كانت الإشعارات مُعدّة ولم يُطفئ إشعارات الطلبات')
       invalidate()
     },
     onError: (error) => {

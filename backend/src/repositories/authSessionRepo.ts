@@ -121,13 +121,25 @@ export const authSessionRepo = {
 
   /** حذف صفوفٍ انتهت منذ [SESSION_ROW_RETENTION_DAYS] — توكناتها مرفوضة بانتهائها أصلاً. */
   async prune(db: Db): Promise<number> {
-    const { rowCount } = await db.query(
-      `DELETE FROM auth_sessions
-        WHERE id IN (SELECT id FROM auth_sessions
-                      WHERE expires_at < now() - make_interval(days => $1)
-                      ORDER BY expires_at LIMIT $2)`,
+    // [STEP 95] أجهزة الجلسة تُعطَّل في الجملة نفسها قبل الحذف: `ON DELETE SET NULL`
+    // كان سيجعلها «تسجيلاً أقدم من ١٠٤» فيستقبل هاتفُ جلسةٍ منتهيةٍ الدفعَ من جديد.
+    const { rows } = await db.query<{ deleted: string }>(
+      `WITH doomed AS (
+         SELECT id FROM auth_sessions
+          WHERE expires_at < now() - make_interval(days => $1)
+          ORDER BY expires_at LIMIT $2
+       ), customer_devices AS (
+         UPDATE device_tokens SET is_active = FALSE
+          WHERE session_id IN (SELECT id FROM doomed) AND is_active
+       ), admin_devices AS (
+         UPDATE admin_push_devices SET is_active = FALSE
+          WHERE session_id IN (SELECT id FROM doomed) AND is_active
+       ), deleted AS (
+         DELETE FROM auth_sessions WHERE id IN (SELECT id FROM doomed) RETURNING 1
+       )
+       SELECT COUNT(*)::text AS deleted FROM deleted`,
       [SESSION_ROW_RETENTION_DAYS, PRUNE_BATCH],
     );
-    return rowCount ?? 0;
+    return Number(rows[0]?.deleted ?? 0);
   },
 };

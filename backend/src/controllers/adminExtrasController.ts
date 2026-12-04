@@ -278,7 +278,7 @@ export const adminExtrasController = {
   /** حجم الجمهور قبل الإرسال — يمنع بثّاً أعمى. */
   audiencePreview: (async (req, res) => {
     const body = parse(audiencePreviewSchema, req.body);
-    return ok(res, { recipients: await notificationsService.audienceSize(toAudience(body)) });
+    return ok(res, await notificationsService.audiencePreview(toAudience(body)));
   }) as RequestHandler,
 
   // ── إعدادات الأعمال ──

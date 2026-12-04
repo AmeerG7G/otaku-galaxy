@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -125,6 +126,54 @@ tasks.matching { it.name == "preProdReleaseBuild" }.configureEach {
             throw GradleException(
                 "إصدار الإنتاج يحتاج مفتاح الرفع ولن يُوقَّع بمفتاح التطوير: $uploadKeyMissing.",
             )
+        }
+    }
+}
+
+// ── إعداد Firebase للإشعارات الفورية (STEP 95) ──
+//
+// [CRITICAL] إصدارُ staging أو prod لا يُبنى والإشعارات الفورية معطّلة بصمت.
+// القيم تُمرَّر بـ `--dart-define-from-file=firebase/<flavor>.json` (خارج Git؛
+// القالب `firebase/<flavor>.json.example`). يُشترط الأربعة، و`FIREBASE_ENV`
+// يطابق النكهة — فلا يُبنى إصدار الإنتاج بمشروع الاختبار ولا العكس.
+fun dartDefinesOf(project: Project): Map<String, String> {
+    val raw = project.findProperty("dart-defines") as String? ?: return emptyMap()
+    return raw.split(",").filter { it.isNotBlank() }.mapNotNull { encoded ->
+        val decoded = try {
+            String(Base64.getDecoder().decode(encoded), Charsets.UTF_8)
+        } catch (_: IllegalArgumentException) {
+            return@mapNotNull null
+        }
+        val at = decoded.indexOf('=')
+        if (at <= 0) null else decoded.substring(0, at) to decoded.substring(at + 1)
+    }.toMap()
+}
+
+val firebaseDefineKeys = listOf(
+    "FIREBASE_API_KEY",
+    "FIREBASE_APP_ID",
+    "FIREBASE_PROJECT_ID",
+    "FIREBASE_MESSAGING_SENDER_ID",
+)
+
+for ((flavorName, taskName) in listOf("prod" to "preProdReleaseBuild", "staging" to "preStagingReleaseBuild")) {
+    tasks.matching { it.name == taskName }.configureEach {
+        doFirst {
+            val defines = dartDefinesOf(project)
+            val missing = firebaseDefineKeys.filter { defines[it].isNullOrBlank() }
+            if (missing.isNotEmpty()) {
+                throw GradleException(
+                    "إصدار $flavorName بلا إعداد Firebase (${missing.joinToString()}) — الإشعارات الفورية " +
+                        "ستكون معطّلة. ابنِ بـ --dart-define-from-file=firebase/$flavorName.json",
+                )
+            }
+            val env = defines["FIREBASE_ENV"]
+            if (env != flavorName) {
+                throw GradleException(
+                    "إعداد Firebase لبيئة «${env ?: "غير مذكورة"}» لا لـ«$flavorName» — " +
+                        "مشروعا الاختبار والإنتاج لا يختلطان (FIREBASE_ENV).",
+                )
+            }
         }
     }
 }

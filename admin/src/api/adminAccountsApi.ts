@@ -65,6 +65,12 @@ export function listAudit(params: { page: number; limit: number; actorId?: strin
 export interface AdminPushStatus {
   configured: boolean
   provider: string | null
+  /** [STEP 95] مشروع Firebase لهذه البيئة — للتحقّق من الفصل بين staging وprod. */
+  projectId?: string | null
+  /** المزوّد يرسل إلى هواتف حقاً (`fcm`)، لا `console` التطوير. */
+  delivers?: boolean
+  /** سبب عدم الجاهزية — أسماء متغيّرات لا قيم. */
+  reason?: string | null
   devices: number
 }
 

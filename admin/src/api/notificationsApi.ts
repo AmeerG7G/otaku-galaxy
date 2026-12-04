@@ -5,6 +5,7 @@ import type {
   CampaignList,
   BroadcastAudience,
   BroadcastPayload,
+  AudiencePreview,
   BroadcastResult,
   NotificationStats,
   NotificationType,
@@ -56,6 +57,6 @@ export function getCampaign(id: string) {
 /** حجم الجمهور قبل الإرسال — لا بثّ أعمى. */
 export function previewAudience(
   audience: BroadcastAudience,
-): Promise<{ recipients: number }> {
-  return post<{ recipients: number }>('/admin/notifications/audience', audience)
+): Promise<AudiencePreview> {
+  return post<AudiencePreview>('/admin/notifications/audience', audience)
 }

@@ -114,10 +114,30 @@ export type BroadcastPayload = BroadcastAudience & {
  */
 export interface BroadcastResult {
   recipients: number
-  push: { provider: string; queued: number }
+  /**
+   * [STEP 95] `configured`: مزوّد الدفع جاهز. `eligible`: المستلمون الذين لهم جهازٌ
+   * حيّ وفعّلوا «العروض» — الحدّ الأعلى لما قد يرنّ، لا ما وصل. اختياريّان: خادمٌ
+   * أقدم لا يرسلهما.
+   */
+  push: { provider: string; queued: number; configured?: boolean; eligible?: number }
   campaignId: string
   /** أُعيد طلبٌ بالمفتاح نفسه — لم يُنشأ شيءٌ جديد. */
   replayed: boolean
+}
+
+/**
+ * معاينة الجمهور قبل الإرسال (STEP 95): داخل التطبيق يصل الجميع؛ الدفع يصل فقط
+ * من له جهازٌ حيّ وفعّل «العروض»، وفقط إن كان المزوّد يرسل فعلاً (`delivers`).
+ */
+export interface AudiencePreview {
+  recipients: number
+  push?: {
+    configured: boolean
+    delivers: boolean
+    provider: string
+    withDevice: number
+    eligible: number
+  }
 }
 
 /**

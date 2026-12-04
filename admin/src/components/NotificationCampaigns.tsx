@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Card, Descriptions, Drawer, Tag, Typography } from 'antd'
+import { Alert, Button, Card, Descriptions, Drawer, Tag, Typography } from 'antd'
 import { useQuery } from '@tanstack/react-query'
 import { getCampaign, listCampaigns } from '../api/notificationsApi'
 import type { Campaign } from '../types/notifications'
@@ -28,6 +28,18 @@ function CampaignDetail({ id, onClose }: { id: string | null; onClose: () => voi
   return (
     <Drawer open={Boolean(id)} onClose={onClose} title={c?.title ?? 'الحملة'} width={480} destroyOnHidden>
       {detail.isError && <ErrorState message="تعذّر تحميل الحملة" onRetry={() => void detail.refetch()} />}
+      {c && (
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message="مراحل الإشعار"
+          description={
+            'أُنشئ داخل التطبيق ← في طابور الإرسال ← قبلته FCM أو رفضته أو تُخطّي (إعداد/تفضيل/بلا جهاز) ← فُتح بالنقر. ' +
+            'FCM لا تُبلغ عن ظهور الإشعار على الهاتف؛ «فُتحت بالنقر» هو الدليل الوحيد من جهة الهاتف.'
+          }
+        />
+      )}
       {c && (
         <Descriptions column={1} size="small" bordered>
           <Descriptions.Item label="النوع">{c.kind === 'broadcast' ? 'بثّ' : 'إشعار يدوي'}</Descriptions.Item>

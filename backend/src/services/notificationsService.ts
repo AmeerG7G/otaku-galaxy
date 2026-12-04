@@ -6,6 +6,7 @@ import { audienceRepo, type Audience } from '../repositories/audienceRepo.js';
 import { notificationCampaignsRepo } from '../repositories/notificationCampaignsRepo.js';
 import { notificationRepo } from '../repositories/notificationsRepo.js';
 import { userRepo } from '../repositories/userRepo.js';
+import { DEFAULT_NOTIFICATION_PREFS } from '../repositories/notificationPrefsRepo.js';
 import { Errors } from '../utils/errors.js';
 import { pushStatus } from './push/index.js';
 
@@ -21,7 +22,12 @@ import { pushStatus } from './push/index.js';
 export interface BroadcastResult {
   /** عدد سجلات الإشعار المنشأة داخل التطبيق. */
   recipients: number;
-  push: { provider: string; queued: number };
+  /**
+   * [STEP 95] `configured`: مزوّد الدفع جاهز في هذه البيئة. `eligible`: كم
+   * مستلماً له جهازٌ حيّ وفعّل «العروض» لحظة الإرسال — الحدّ الأعلى لما قد
+   * يرنّ، لا عدد ما وصل (ذاك في تفاصيل الحملة بعد عمل الصندوق الصادر).
+   */
+  push: { provider: string; configured: boolean; queued: number; eligible: number };
   /** هوية الحملة الدائمة (٠٧٤). */
   campaignId: string;
   /** `true` حين أُعيد طلبٌ بالمفتاح نفسه — لا سجلّ جديد ولا دفع جديد. */
@@ -44,6 +50,17 @@ function describeAudience(audience: Audience) {
   };
 }
 
+/** جاهزية الدفع لِلَوحة — بلا سرّ: اسم المزوّد أو سبب غيابه المقروء. */
+function pushReadiness() {
+  const status = pushStatus();
+  return {
+    configured: status.configured,
+    provider: status.provider?.name ?? 'not_configured',
+    // `console` (التطوير) «يقبل» كل شيء ولا يصل هاتفاً — ليس دفعاً حقيقياً.
+    delivers: status.configured && status.provider?.name === 'fcm',
+  };
+}
+
 /** اسم المزوّد لردود اللوحة — `not_configured` حين لا اعتماد. */
 function providerName(): string {
   const status = pushStatus();
@@ -51,12 +68,23 @@ function providerName(): string {
 }
 
 export const notificationsService = {
-  async listMine(userId: string) {
-    const [items, unread] = await Promise.all([
-      notificationRepo.listMine(db, userId),
+  /**
+   * صفحة من إشعارات الزبون، الأحدث أولاً.
+   *
+   * `unread` عدد غير المقروء في **كل** القائمة لا في الصفحة — منه شارة الجرس.
+   * `nextCursor` معرّف آخر صفٍّ حين يبقى بعده شيء، وإلا `null`. مؤشّرٌ لا
+   * يخصّ هذا الزبون (أو حُذف) ⇒ ٤٠٠ لا قائمة فارغة توهم بالنهاية.
+   */
+  async listMine(userId: string, page: { limit?: number; before?: string } = {}) {
+    const limit = page.limit ?? 100;
+    const [rows, unread] = await Promise.all([
+      notificationRepo.listMine(db, userId, limit + 1, page.before),
       notificationRepo.countUnread(db, userId),
     ]);
-    return { items, unread };
+    if (rows === null) throw Errors.badRequest('مؤشّر صفحة غير صالح', 'INVALID_CURSOR');
+    const items = rows.slice(0, limit);
+    const nextCursor = rows.length > limit ? items[items.length - 1]!.id : null;
+    return { items, unread, nextCursor };
   },
 
   async markRead(userId: string, id: string) {
@@ -143,6 +171,18 @@ export const notificationsService = {
   },
 
   /**
+   * معاينة الجمهور مع بلوغ الدفع (STEP 95): داخل التطبيق يصل الجميع؛ الدفع
+   * يصل فقط من له جهازٌ حيّ وفعّل «العروض»، وفقط إن كان المزوّد مُعدّاً.
+   */
+  async audiencePreview(audience: Audience) {
+    const [recipients, reach] = await Promise.all([
+      audienceRepo.count(db, audience, config.storeTimezone),
+      audienceRepo.pushReach(db, audience, config.storeTimezone, DEFAULT_NOTIFICATION_PREFS.offers),
+    ]);
+    return { recipients, push: { ...pushReadiness(), ...reach } };
+  },
+
+  /**
    * بثّ إشعار إلى جمهور مستهدَف (الكل / زبائن محدَّدون / شريحة).
    *
    * الجمهور يُحسم لحظة الإرسال لا قبله: بين فتح الشاشة والضغط قد يسجّل
@@ -201,9 +241,16 @@ export const notificationsService = {
       // [CA-7] لا دفع داخل الطلب: البثّ لآلاف الزبائن كان ينتظر FCM جهازاً
       // جهازاً فتنقضي مهلة اللوحة ويعيد المسؤول الإرسال. الآن يعود الردّ فور
       // كتابة السجلات، ويرسل الصندوق الصادر بعدها (هجرة ٠٧٠).
+      const reach = await audienceRepo.pushReach(
+        tx,
+        { type: 'users', userIds },
+        config.storeTimezone,
+        DEFAULT_NOTIFICATION_PREFS.offers,
+      );
+      const readiness = pushReadiness();
       return {
         recipients,
-        push: { provider: providerName(), queued: recipients },
+        push: { provider: readiness.provider, configured: readiness.configured, queued: recipients, eligible: reach.eligible },
         campaignId,
         replayed: false,
       };
@@ -227,7 +274,7 @@ function replay(existing: { id: string; kind: string; recipients: number }): Bro
   }
   return {
     recipients: existing.recipients,
-    push: { provider: providerName(), queued: 0 },
+    push: { provider: providerName(), configured: pushStatus().configured, queued: 0, eligible: 0 },
     campaignId: existing.id,
     replayed: true,
   };

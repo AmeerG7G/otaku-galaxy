@@ -7,6 +7,7 @@ import {
   type DeviceCounts,
   type OutboxRow,
 } from '../repositories/pushOutboxRepo.js';
+import type { NotificationType } from '../types/index.js';
 import { analyticsAggregator } from '../services/analytics/aggregator.js';
 import { pushStatus, type PushProvider } from '../services/push/index.js';
 import { rollUpPushOutbox } from '../services/push/rollup.js';
@@ -26,8 +27,17 @@ import { rollUpPushOutbox } from '../services/push/rollup.js';
  * الإشعار داخل التطبيق كاملاً. ولا مزوّد وهمي يدّعي الإرسال.
  */
 
-/** نوع إشعار التطبيق → مفتاح التفضيل الذي يحكمه (هجرة ٠٣٦). */
-const PREF_FOR_TYPE: Record<string, NotificationPrefKey> = {
+/**
+ * نوع إشعار التطبيق → مفتاح التفضيل الذي يحكمه (هجرة ٠٣٦).
+ *
+ * [CRITICAL] قرار المالك (2026-12-04): إطفاء «العروض» (`offers`) يكتم
+ * `promotion` وحده — لا تحديثات الطلب ولا التوفّر ولا غيرها. لكلّ نوعٍ
+ * معاملاتيٍّ مفتاحُه، و`Record<NotificationType, …>` يجبر كل نوعٍ جديد على
+ * مفتاحٍ صريح عند الترجمة. التفضيل يحكم الدفع وحده؛ الإشعار داخل التطبيق
+ * يُكتب دائماً. `birthday` لا يحكم أي نوع (بثّ شريحة الميلاد `promotion`).
+ * مثبَّت في `tests/push-pref-mapping.test.ts`.
+ */
+export const PREF_FOR_TYPE: Readonly<Record<NotificationType, NotificationPrefKey>> = {
   orderAccepted: 'orders',
   orderRejected: 'orders',
   deliveryUpdate: 'orders',
@@ -85,8 +95,9 @@ export function scrubPushError(message: string): string {
 
 async function allowedByCustomerPrefs(row: OutboxRow): Promise<boolean> {
   const type = typeof row.data.type === 'string' ? row.data.type : '';
-  const key = PREF_FOR_TYPE[type];
-  if (!key) return true;
+  // نوعٌ لا مفتاح له لا يُكتم (القاعدة تحصر الأنواع أصلاً)؛ `hasOwn` لا سلسلة النماذج.
+  if (!Object.hasOwn(PREF_FOR_TYPE, type)) return true;
+  const key = PREF_FOR_TYPE[type as NotificationType];
   const prefs = await notificationPrefsRepo.getAll(db, row.user_id);
   return prefs[key];
 }
@@ -145,9 +156,20 @@ async function deliver(row: OutboxRow, provider: PushProvider, summary: Dispatch
   }
 
   const transient = result.transientFailures ?? 0;
+  const rejected = result.rejected ?? 0;
   const devices: DeviceCounts = { accepted: result.sent, invalid: result.invalidTokens.length, transient };
   if (result.sent === 0 && transient > 0) {
     await retryOrFail(`transient_failures:${transient}`, devices, result.retryAfterSeconds);
+    return;
+  }
+  // رفضٌ دائم لعلّة إعداد (مشروع Firebase خاطئ…): فشلٌ بسببه الصريح، بلا إعادة
+  // ولا تعطيل رموز — اللوحة تعرض السبب بدل «أُرسل».
+  if (result.sent === 0 && rejected > 0) {
+    await settle(
+      summary,
+      'failed',
+      pushOutboxRepo.markFailed(db, row, `provider_rejected:${result.rejectionCode ?? 'UNKNOWN'}`, devices),
+    );
     return;
   }
   if (result.sent === 0 && result.invalidTokens.length === tokens.length) {
@@ -156,7 +178,7 @@ async function deliver(row: OutboxRow, provider: PushProvider, summary: Dispatch
   }
   // إرسالٌ جزئي لا يُعاد: إعادتُه تكرّر الإشعار على الأجهزة التي قبلتها FCM.
   // «sent» = قبلتها FCM لجهازٍ واحدٍ على الأقل — لا «وصلت» ولا «عُرضت».
-  await settle(summary, 'sent', pushOutboxRepo.markSent(db, row, devices, transient > 0 ? `partial:${transient}` : null));
+  await settle(summary, 'sent', pushOutboxRepo.markSent(db, row, devices, partialNote(transient, rejected, result.rejectionCode)));
 }
 
 /**
@@ -166,6 +188,15 @@ async function deliver(row: OutboxRow, provider: PushProvider, summary: Dispatch
  * يعني `skipped: push_not_configured` لكل صفّ. ما لم يُعالَج قبل انقضاء
  * `budgetMs` يُعاد إلى الصندوق بلا استهلاك محاولة.
  */
+/** ملاحظة الإرسال الجزئي: عطلٌ عابر و/أو رفضٌ دائم لبعض الأجهزة. */
+function partialNote(transient: number, rejected: number, code?: string): string | null {
+  const parts = [
+    ...(transient > 0 ? [`partial:${transient}`] : []),
+    ...(rejected > 0 ? [`rejected:${rejected}:${code ?? 'UNKNOWN'}`] : []),
+  ];
+  return parts.length > 0 ? parts.join(' ') : null;
+}
+
 export async function dispatchPushOutbox(
   options: { provider?: PushProvider | null; batchSize?: number; budgetMs?: number; now?: () => number } = {},
 ): Promise<DispatchSummary> {
