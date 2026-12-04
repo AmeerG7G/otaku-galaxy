@@ -19,6 +19,25 @@ enum NotificationType {
   backInStock,
   promotion,
   rewardClaimed,
+
+  /// موعد توفّرٍ متوقَّع (أو تعديله) لمنتجٍ طلب الزبون إشعاره بتوفّره —
+  /// يكتبه الخادم منذ الهجرة ٠٤٤ ويفتح المنتج نفسه.
+  restockScheduled,
+
+  /// نوعٌ لا تعرفه هذه النسخة من التطبيق (أضافه خادمٌ أحدث).
+  ///
+  /// [CRITICAL] لا يأتي من الخادم بهذا الاسم أبداً؛ هو ما يُقرأ إليه كل نوعٍ
+  /// مجهول. كان `values.byName` يرمي على النوع المجهول فتسقط قائمة الإشعارات
+  /// كلها بإشعارٍ واحد («No enum value with that name: restockScheduled»).
+  unknown;
+
+  /// قراءة النوع من الخادم — المجهول [unknown] لا استثناء.
+  static NotificationType fromWire(Object? name) {
+    for (final type in values) {
+      if (type != unknown && type.name == name) return type;
+    }
+    return unknown;
+  }
 }
 
 /// إشعار داخل التطبيق.
@@ -74,7 +93,7 @@ class AppNotification {
   factory AppNotification.fromJson(Map<String, dynamic> json) =>
       AppNotification(
         id: json['id'] as String,
-        type: NotificationType.values.byName(json['type'] as String),
+        type: NotificationType.fromWire(json['type']),
         title: json['title'] as String,
         body: json['body'] as String,
         createdAt: DateTime.parse(json['createdAt'] as String),

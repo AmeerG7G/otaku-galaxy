@@ -195,6 +195,15 @@ class _NotificationRow extends StatelessWidget {
       ),
       // المزيّة هدية أو خصم — أيقونة العطاء لا العلامة الترويجية.
       NotificationType.rewardClaimed => (Icons.redeem_outlined, colors.success),
+      NotificationType.restockScheduled => (
+        Icons.event_available_outlined,
+        AppColors.accentCyan,
+      ),
+      // نوعٌ أحدث من هذه النسخة: يُعرض بنصّه كما أرسله الخادم وأيقونةٍ عامة.
+      NotificationType.unknown => (
+        Icons.notifications_none_rounded,
+        colors.info,
+      ),
     };
   }
 

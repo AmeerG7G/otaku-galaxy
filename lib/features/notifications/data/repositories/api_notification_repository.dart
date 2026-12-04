@@ -1,3 +1,5 @@
+import 'dart:developer';
+
 import '../../../../core/constants/api_endpoints.dart';
 import '../../../../core/network/api_client.dart';
 import '../../domain/entities/app_notification.dart';
@@ -13,9 +15,17 @@ class ApiNotificationRepository implements NotificationRepository {
   Future<List<AppNotification>> fetchAll() async {
     final data = await _api.get(ApiEndpoints.notifications);
     final map = (data as Map<String, dynamic>?) ?? const {};
-    return (map['items'] as List? ?? const [])
-        .map((e) => AppNotification.fromJson(e as Map<String, dynamic>))
-        .toList();
+    final items = <AppNotification>[];
+    for (final raw in map['items'] as List? ?? const []) {
+      // صفٌّ واحد لا يُقرأ لا يُسقط القائمة كلها: يُتخطّى ويُسجَّل، ويرى
+      // الزبون بقية إشعاراته.
+      try {
+        items.add(AppNotification.fromJson(raw as Map<String, dynamic>));
+      } catch (error) {
+        log('Skipped unreadable notification: $error');
+      }
+    }
+    return items;
   }
 
   @override
