@@ -491,7 +491,7 @@ describe('FCM HTTP v1 provider — token exchange and error classification (stub
     ).rejects.toBeInstanceOf(PushDeliveryError);
   });
 
-  it('classifies per-token outcomes: 200 sent; 404/UNREGISTERED/invalid token invalid; bad payload, 429, 5xx, network transient', async () => {
+  it('classifies per-token outcomes: 200 sent; UNREGISTERED/invalid token invalid; bare 404/bad payload rejected (permanent, token kept); 429, 5xx, network transient', async () => {
     const calls = stubFetch({
       token: [{ status: 200, body: { access_token: 'ya29', expires_in: 3600 } }],
       send: [
@@ -507,7 +507,14 @@ describe('FCM HTTP v1 provider — token exchange and error classification (stub
     });
     const tokens = ['ok', 'gone', 'unregistered', 'garbage', 'payload-bug', 'throttled', 'unavailable', 'network'];
     const result = await new FcmPushProvider(settings).send({ tokens, title: 'عنوان', body: 'نص', data: { orderId: '1' } });
-    expect(result).toEqual({ sent: 1, invalidTokens: ['gone', 'unregistered', 'garbage'], transientFailures: 4 });
+    // [STEP 95] ٤٠٤ بلا `UNREGISTERED` = مشروعٌ خاطئ لا رمزٌ ميت: لا يُعطَّل الرمز.
+    expect(result).toEqual({
+      sent: 1,
+      invalidTokens: ['unregistered', 'garbage'],
+      transientFailures: 3,
+      rejected: 2,
+      rejectionCode: expect.stringMatching(/^(NOT_FOUND|INVALID_ARGUMENT)$/),
+    });
 
     // حمولة الزبون: إشعار + قناة أندرويد + بيانات التوجيه.
     const first = JSON.parse(String(calls.find((c) => c.url.includes('messages:send'))!.init.body));

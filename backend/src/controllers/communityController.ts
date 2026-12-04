@@ -14,6 +14,7 @@ import {
   collectionProductParamSchema,
   findReviewQuerySchema,
   notificationIdParamSchema,
+  notificationListQuerySchema,
   productIdParamSchema,
   productReviewsQuerySchema,
   resubmitReviewSchema,
@@ -133,7 +134,8 @@ export const communityController = {
   // ── الإشعارات ──
 
   listNotifications: (async (req, res) => {
-    return ok(res, await notificationsService.listMine(req.auth!.id));
+    const query = parse(notificationListQuerySchema, req.query);
+    return ok(res, await notificationsService.listMine(req.auth!.id, query));
   }) as RequestHandler,
 
   markNotificationRead: (async (req, res) => {

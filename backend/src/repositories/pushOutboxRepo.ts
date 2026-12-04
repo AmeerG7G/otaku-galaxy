@@ -54,6 +54,20 @@ export interface DeviceCounts {
 
 const NO_DEVICES: DeviceCounts = { accepted: 0, invalid: 0, transient: 0 };
 
+/**
+ * جهاز زبونٍ يُرسَل إليه — شرطٌ واحد للإرسال ولمعاينة الجمهور في اللوحة.
+ *
+ * [STEP 95] جهازٌ مربوطٌ بجلسة (١٠٤) يستقبل ما دامت حيّة: جلسةٌ أُبطلت أو انتهت
+ * لا تُرنّ هاتفاً حتى لو فات إلغاءَ تسجيله شيء. بلا جلسة = تسجيلٌ أقدم من ١٠٤
+ * يبقى كما كان (والجلسات المحذوفة تُعطِّل أجهزتها قبل حذفها — authSessionRepo.prune).
+ */
+export function liveCustomerDevice(alias: string): string {
+  return `${alias}.is_active
+          AND (${alias}.session_id IS NULL OR EXISTS (
+                SELECT 1 FROM auth_sessions s
+                 WHERE s.id = ${alias}.session_id AND s.revoked_at IS NULL AND s.expires_at > now()))`;
+}
+
 export const pushOutboxRepo = {
   /**
    * التقاط دفعةٍ مستحقّة وحجزها — في معاملةٍ قصيرة لا تمتدّ إلى الشبكة.
@@ -209,7 +223,7 @@ export const pushOutboxRepo = {
     const { rows } = await db.query<{ token: string }>(
       `SELECT d.token FROM device_tokens d
          JOIN users u ON u.id = d.user_id AND u.role = 'customer' AND u.is_active
-        WHERE d.user_id = $1 AND d.is_active`,
+        WHERE d.user_id = $1 AND ${liveCustomerDevice('d')}`,
       [userId],
     );
     return rows.map((row) => row.token);

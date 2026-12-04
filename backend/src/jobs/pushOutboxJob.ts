@@ -156,9 +156,20 @@ async function deliver(row: OutboxRow, provider: PushProvider, summary: Dispatch
   }
 
   const transient = result.transientFailures ?? 0;
+  const rejected = result.rejected ?? 0;
   const devices: DeviceCounts = { accepted: result.sent, invalid: result.invalidTokens.length, transient };
   if (result.sent === 0 && transient > 0) {
     await retryOrFail(`transient_failures:${transient}`, devices, result.retryAfterSeconds);
+    return;
+  }
+  // رفضٌ دائم لعلّة إعداد (مشروع Firebase خاطئ…): فشلٌ بسببه الصريح، بلا إعادة
+  // ولا تعطيل رموز — اللوحة تعرض السبب بدل «أُرسل».
+  if (result.sent === 0 && rejected > 0) {
+    await settle(
+      summary,
+      'failed',
+      pushOutboxRepo.markFailed(db, row, `provider_rejected:${result.rejectionCode ?? 'UNKNOWN'}`, devices),
+    );
     return;
   }
   if (result.sent === 0 && result.invalidTokens.length === tokens.length) {
@@ -167,7 +178,7 @@ async function deliver(row: OutboxRow, provider: PushProvider, summary: Dispatch
   }
   // إرسالٌ جزئي لا يُعاد: إعادتُه تكرّر الإشعار على الأجهزة التي قبلتها FCM.
   // «sent» = قبلتها FCM لجهازٍ واحدٍ على الأقل — لا «وصلت» ولا «عُرضت».
-  await settle(summary, 'sent', pushOutboxRepo.markSent(db, row, devices, transient > 0 ? `partial:${transient}` : null));
+  await settle(summary, 'sent', pushOutboxRepo.markSent(db, row, devices, partialNote(transient, rejected, result.rejectionCode)));
 }
 
 /**
@@ -177,6 +188,15 @@ async function deliver(row: OutboxRow, provider: PushProvider, summary: Dispatch
  * يعني `skipped: push_not_configured` لكل صفّ. ما لم يُعالَج قبل انقضاء
  * `budgetMs` يُعاد إلى الصندوق بلا استهلاك محاولة.
  */
+/** ملاحظة الإرسال الجزئي: عطلٌ عابر و/أو رفضٌ دائم لبعض الأجهزة. */
+function partialNote(transient: number, rejected: number, code?: string): string | null {
+  const parts = [
+    ...(transient > 0 ? [`partial:${transient}`] : []),
+    ...(rejected > 0 ? [`rejected:${rejected}:${code ?? 'UNKNOWN'}`] : []),
+  ];
+  return parts.length > 0 ? parts.join(' ') : null;
+}
+
 export async function dispatchPushOutbox(
   options: { provider?: PushProvider | null; batchSize?: number; budgetMs?: number; now?: () => number } = {},
 ): Promise<DispatchSummary> {

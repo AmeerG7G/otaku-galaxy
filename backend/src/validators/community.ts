@@ -99,6 +99,18 @@ export const collectionProductBodySchema = z.object({
 
 // ── الإشعارات ──
 
+/**
+ * صفحات قائمة إشعارات الزبون (STEP 95).
+ *
+ * بلا معامل = الشكل القديم حرفياً: أحدث ١٠٠ (نسخ التطبيق المنشورة لا ترسل شيئاً).
+ * `before` معرّف آخر إشعارٍ في الصفحة السابقة — مؤشّرٌ ثابت لا يتزحزح حين يصل
+ * إشعارٌ جديد بين صفحتين (الإزاحة كانت ستكرّر صفاً أو تُسقطه).
+ */
+export const notificationListQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(100),
+  before: z.string().uuid('مؤشّر صفحة غير صالح').optional(),
+});
+
 export const notificationIdParamSchema = z.object({
   id: z.string().uuid('معرّف إشعار غير صالح'),
 });

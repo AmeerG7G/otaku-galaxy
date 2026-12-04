@@ -16,11 +16,37 @@ function shapeNotification(row: NotificationRow): NotificationDto {
 }
 
 export const notificationRepo = {
-  async listMine(db: pg.Pool | pg.PoolClient, userId: string, limit = 100) {
+  /**
+   * إشعارات زبون، الأحدث أولاً، بترتيبٍ كاملٍ ثابت (`created_at`، ثم `id`).
+   *
+   * `before`: ما بعد هذا الإشعار في الترتيب نفسه. مؤشّرٌ لا يقابله إشعارٌ لهذا
+   * الزبون ⇒ `null` (لا يكشف وجود إشعار غيره).
+   */
+  async listMine(db: pg.Pool | pg.PoolClient, userId: string, limit = 100, before?: string) {
+    if (before) {
+      const { rows } = await db.query<NotificationRow>(
+        `WITH cursor AS (
+           SELECT created_at, id FROM notifications WHERE id = $3 AND user_id = $1
+         )
+         SELECT n.* FROM notifications n, cursor c
+          WHERE n.user_id = $1 AND (n.created_at, n.id) < (c.created_at, c.id)
+          ORDER BY n.created_at DESC, n.id DESC
+          LIMIT $2`,
+        [userId, limit, before],
+      );
+      if (rows.length === 0) {
+        const { rowCount } = await db.query('SELECT 1 FROM notifications WHERE id = $1 AND user_id = $2', [
+          before,
+          userId,
+        ]);
+        if (!rowCount) return null;
+      }
+      return rows.map(shapeNotification);
+    }
     const { rows } = await db.query<NotificationRow>(
       `SELECT * FROM notifications
        WHERE user_id = $1
-       ORDER BY created_at DESC
+       ORDER BY created_at DESC, id DESC
        LIMIT $2`,
       [userId, limit],
     );
