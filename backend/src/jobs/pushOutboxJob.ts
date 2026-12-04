@@ -7,6 +7,7 @@ import {
   type DeviceCounts,
   type OutboxRow,
 } from '../repositories/pushOutboxRepo.js';
+import type { NotificationType } from '../types/index.js';
 import { analyticsAggregator } from '../services/analytics/aggregator.js';
 import { pushStatus, type PushProvider } from '../services/push/index.js';
 import { rollUpPushOutbox } from '../services/push/rollup.js';
@@ -26,8 +27,17 @@ import { rollUpPushOutbox } from '../services/push/rollup.js';
  * الإشعار داخل التطبيق كاملاً. ولا مزوّد وهمي يدّعي الإرسال.
  */
 
-/** نوع إشعار التطبيق → مفتاح التفضيل الذي يحكمه (هجرة ٠٣٦). */
-const PREF_FOR_TYPE: Record<string, NotificationPrefKey> = {
+/**
+ * نوع إشعار التطبيق → مفتاح التفضيل الذي يحكمه (هجرة ٠٣٦).
+ *
+ * [CRITICAL] قرار المالك (2026-12-04): إطفاء «العروض» (`offers`) يكتم
+ * `promotion` وحده — لا تحديثات الطلب ولا التوفّر ولا غيرها. لكلّ نوعٍ
+ * معاملاتيٍّ مفتاحُه، و`Record<NotificationType, …>` يجبر كل نوعٍ جديد على
+ * مفتاحٍ صريح عند الترجمة. التفضيل يحكم الدفع وحده؛ الإشعار داخل التطبيق
+ * يُكتب دائماً. `birthday` لا يحكم أي نوع (بثّ شريحة الميلاد `promotion`).
+ * مثبَّت في `tests/push-pref-mapping.test.ts`.
+ */
+export const PREF_FOR_TYPE: Readonly<Record<NotificationType, NotificationPrefKey>> = {
   orderAccepted: 'orders',
   orderRejected: 'orders',
   deliveryUpdate: 'orders',
@@ -85,8 +95,9 @@ export function scrubPushError(message: string): string {
 
 async function allowedByCustomerPrefs(row: OutboxRow): Promise<boolean> {
   const type = typeof row.data.type === 'string' ? row.data.type : '';
-  const key = PREF_FOR_TYPE[type];
-  if (!key) return true;
+  // نوعٌ لا مفتاح له لا يُكتم (القاعدة تحصر الأنواع أصلاً)؛ `hasOwn` لا سلسلة النماذج.
+  if (!Object.hasOwn(PREF_FOR_TYPE, type)) return true;
+  const key = PREF_FOR_TYPE[type as NotificationType];
   const prefs = await notificationPrefsRepo.getAll(db, row.user_id);
   return prefs[key];
 }
