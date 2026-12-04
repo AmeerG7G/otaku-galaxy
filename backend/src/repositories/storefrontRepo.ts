@@ -1,4 +1,5 @@
 import type pg from 'pg';
+import type { BannerLayout } from '../utils/bannerLayout.js';
 import type { BannerRow, GovernorateRow } from '../types/index.js';
 import { textOrNull } from '../utils/locale.js';
 import { pricedOnly, publiclyVisible, saleOpen } from './catalogRepo.js';
@@ -85,6 +86,11 @@ export function toBannerDto(row: BannerRow) {
      * يُضبط شيء، فيرسم التطبيق الموضع الافتراضي كما كان قبل المحرّر.
      */
     artPlacement: toArtPlacement(row),
+    /**
+     * التصميم الحرّ (105، STEP 93) — `null` = لا تصميم، فيرسم التطبيق الموضع
+     * القائم أعلاه. نسخ التطبيق الأقدم لا تقرأ المفتاح فترسم القائم دائماً.
+     */
+    layout: (row.layout ?? null) as BannerLayout | null,
   };
 }
 
@@ -174,6 +180,8 @@ export const bannerRepo = {
       isActive?: boolean;
       /** غائبٌ = لا تغيير؛ `null` = عودةٌ للموضع الافتراضي؛ قيمةٌ = موضعٌ جديد. */
       artPlacement?: BannerArtPlacement | null;
+      /** غائبٌ = لا تغيير؛ `null` = بلا تصميمٍ حرّ؛ قيمةٌ = تصميمٌ تحقّق منه المستدعي. */
+      layout?: BannerLayout | null;
     },
   ): Promise<BannerDto | null> {
     const sets: string[] = [];
@@ -223,6 +231,10 @@ export const bannerRepo = {
         values.push(value);
         sets.push(`${column} = $${values.length}`);
       }
+    }
+    if (input.layout !== undefined) {
+      values.push(input.layout === null ? null : JSON.stringify(input.layout));
+      sets.push(`layout = $${values.length}::jsonb`);
     }
     if (sets.length === 0) {
       const { rows } = await db.query<BannerRow>('SELECT * FROM banners WHERE id = $1', [id]);

@@ -18,7 +18,7 @@ export const pushController = {
     const input = parse(registerDeviceSchema, req.body);
     return ok(
       res,
-      await pushService.registerDevice(req.auth!.id, input),
+      await pushService.registerDevice(req.auth!.id, input, req.auth!.sessionId ?? null),
       'سُجّل الجهاز',
     );
   }) as RequestHandler,

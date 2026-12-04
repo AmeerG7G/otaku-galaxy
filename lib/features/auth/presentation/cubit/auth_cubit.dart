@@ -39,6 +39,8 @@ class AuthCubit extends Cubit<AuthState> {
     this.onSessionRenewed,
     this.beforeLogout,
     this.beforeLogoutTimeout = const Duration(seconds: 5),
+    this.endServerSession,
+    this.endServerSessionTimeout = const Duration(seconds: 5),
     this.renewSession,
     this.renewAfter = const Duration(days: 1),
     DateTime Function()? clock,
@@ -82,6 +84,16 @@ class AuthCubit extends Cubit<AuthState> {
   final Future<void> Function()? beforeLogout;
 
   final Duration beforeLogoutTimeout;
+
+  /// `POST /auth/logout` — يُبطل جلسة **هذا الجهاز** على الخادم (STEP 94)، فلا يبقى
+  /// التوكن صالحاً بعد الخروج لمن نسخه. أجهزة الحساب الأخرى لا تُمسّ.
+  ///
+  /// [CRITICAL] أفضلُ جهد: يُستدعى بعد [beforeLogout] (إلغاء تسجيل الجهاز يحتاج
+  /// الجلسة حيّة) وقبل المسح المحلي، بمهلة [endServerSessionTimeout]. بلا شبكة،
+  /// أو بمهلةٍ تنقضي، أو بأي ردٍّ خاطئ — يمضي الخروج المحلي كاملاً.
+  final Future<void> Function()? endServerSession;
+
+  final Duration endServerSessionTimeout;
 
   /// `POST /auth/session/renew` — جلسة الزبون المنزلقة (٩٠ يوماً بلا نشاط).
   ///
@@ -424,7 +436,11 @@ class AuthCubit extends Cubit<AuthState> {
     emit(const AuthUnauthenticated());
   }
 
-  /// تسجيل الخروج ومسح الجلسة — بعد إلغاء ما يحتاج التوكن ([beforeLogout]).
+  /// تسجيل الخروج ومسح الجلسة — بعد إلغاء ما يحتاج التوكن ([beforeLogout]) ثم
+  /// إبطال جلسة هذا الجهاز على الخادم ([endServerSession]).
+  ///
+  /// الترتيب مقصود: إلغاء تسجيل الجهاز قبل الإبطال (بعده يرتدّ بـ401)، والإبطال
+  /// قبل المسح (التوكن يُقرأ من التخزين). كلاهما لا يُفشل الخروج.
   ///
   /// [forceLogout] (‏401) لا يستدعيه: التوكن ميّتٌ أصلاً، وما يبطله الخادم
   /// (`token_version`) يبطل أجهزة الحساب معه.
@@ -435,6 +451,16 @@ class AuthCubit extends Cubit<AuthState> {
         await hook().timeout(beforeLogoutTimeout);
       } catch (_) {
         // مهلةٌ أو عطل: الخروج يمضي — انظر [beforeLogout].
+      }
+    }
+    final endOnServer = endServerSession;
+    if (endOnServer != null && isLoggedIn) {
+      try {
+        await endOnServer().timeout(endServerSessionTimeout);
+      } catch (error) {
+        // بلا شبكة، مهلة، ردٌّ خاطئ: الخروج المحلي يمضي. التوكن يبقى صالحاً على
+        // الخادم حتى انتهائه — كما كان الخروج قبل STEP 94.
+        if (kDebugMode) debugPrint('[auth] server logout skipped: $error');
       }
     }
     await forceLogout();

@@ -54,6 +54,37 @@ export interface AdminBanner extends BannerContent {
   destinationProductStatus?: 'missing' | 'not_public' | 'coming_soon' | 'visible' | null
   /** غيابها (خادمٌ أقدم من ١٠١) كـ`null`: الرسم الافتراضي. */
   artPlacement?: BannerArtPlacement | null
+  /** التصميم الحرّ (١٠٥، STEP 93). غيابه (خادمٌ أقدم) كـ`null`: الشكل القائم. */
+  layout?: BannerLayout | null
+}
+
+/** أنواع عناصر التصميم الحرّ — بترتيبٍ يحسم تعادل الطبقات. */
+export type BannerElementKind = 'image' | 'title' | 'subtitle' | 'cta'
+
+/**
+ * عنصرٌ في التصميم الحرّ: صندوقه بوحدات لوحة الموضع (فيزيائياً، يسار/أعلى)
+ * وطبقته. المعنى الكامل في `backend/src/utils/bannerLayout.ts`.
+ */
+export interface BannerLayoutElement {
+  kind: BannerElementKind
+  x: number
+  y: number
+  w: number
+  h: number
+  z: number
+  hidden?: boolean
+  /** الصورة: `contain` تحفظ نسبتها (الافتراضي)، `fill` تملأ الصندوق. */
+  fit?: 'contain' | 'fill'
+  /** نسبة الصورة الطبيعية (عرض ÷ ارتفاع). */
+  aspect?: number
+  /** النصّ: حجم الخطّ بوحدات اللوحة. */
+  fontSize?: number
+  align?: 'left' | 'center' | 'right'
+}
+
+export interface BannerLayout {
+  version: 1
+  elements: BannerLayoutElement[]
 }
 
 export interface AdminBannerListResponse {
@@ -82,4 +113,7 @@ export interface BannerUpdatePayload extends Partial<BannerContent> {
   isActive?: boolean
   /** موضعٌ جديد، أو `null` للعودة للافتراضي. الغياب = لا تغيير. */
   artPlacement?: BannerArtPlacement | null
+  /** تصميمٌ حرّ جديد، أو `null` للعودة للشكل القائم. الغياب = لا تغيير. */
+  layout?: BannerLayout | null
 }
+

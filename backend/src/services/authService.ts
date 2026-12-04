@@ -15,7 +15,10 @@ import { accountRequestRepo } from '../repositories/accountRequestRepo.js';
 import { findLevel } from '../domain/galaxyPoints.js';
 import { loginThrottleRepo } from '../repositories/loginThrottleRepo.js';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { RENEW_MIN_TOKEN_AGE_SECONDS, sessionTtlSeconds } from '../domain/session.js';
+import { RENEW_MIN_TOKEN_AGE_SECONDS } from '../domain/session.js';
+import { authSessionRepo } from '../repositories/authSessionRepo.js';
+import { deviceTokenRepo } from '../repositories/deviceTokenRepo.js';
+import { sessionIdOf, sessionService, tokenSha256 } from './sessionService.js';
 import { registrationClaimService, type RegistrationClaimTicket } from './registrationClaimService.js';
 
 export interface AuthResult {
@@ -23,11 +26,13 @@ export interface AuthResult {
   user: PublicUser;
 }
 
-export function signToken(user: UserRow): string {
-  // `tv` هو مفتاح الإبطال: يقارنه وسيط المصادقة بنسخة الصف في كل طلب.
-  // المدّة من الدور لا من البيئة — انظر `domain/session.ts`.
-  const payload = { sub: user.id, role: user.role, phone: user.phone, tv: user.token_version };
-  return jwt.sign(payload, config.jwtSecret, { expiresIn: sessionTtlSeconds(user.role) });
+// التوقيع في `sessionService`: كل توكنٍ يصدر لجلسةٍ في `auth_sessions` (STEP 94)،
+// والمدّة من الدور لا من البيئة — انظر `domain/session.ts`.
+
+export interface LogoutResult {
+  loggedOut: true;
+  /** هل أنهى **هذا** الطلب جلسةً حيّة؟ `false` = كانت منتهية أو خرجت من قبل. */
+  revoked: boolean;
 }
 
 export interface RenewResult {
@@ -78,6 +83,8 @@ async function assertOwnedAvatar(
  * عملية، فلا كلمة مرور تطابقها.
  */
 let dummyHash: Promise<string> | null = null;
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function dummyPasswordHash(): Promise<string> {
   dummyHash ??= bcrypt.hash(randomBytes(24).toString('hex'), config.bcryptRounds);
   return dummyHash;
@@ -308,7 +315,10 @@ export const authService = {
       throw Errors.forbidden('حسابك بانتظار موافقة الإدارة — سنتواصل معك عبر واتساب', 'ACCOUNT_PENDING_APPROVAL');
     }
 
-    return { token: signToken(user), user: toPublicUser(user) };
+    const { token } = await sessionService.start(db, user);
+    // صفوف جلساتٍ انتهت منذ أيام — بلا انتظار ولا أثرٍ على الدخول.
+    void sessionService.pruneQuietly(db);
+    return { token, user: toPublicUser(user) };
   },
 
   /**
@@ -386,9 +396,73 @@ export const authService = {
       // أُبطلت بين المصادقة والقراءة (تغيير كلمة مرور متزامن): لا تجديد لجلسةٍ ميتة.
       throw Errors.unauthorized('انتهت صلاحية الجلسة — سجّل الدخول من جديد', 'SESSION_REVOKED');
     }
-    const token = signToken(user);
-    const exp = (jwt.decode(token) as jwt.JwtPayload | null)?.exp;
-    return { renewed: true, token, expiresAt: typeof exp === 'number' ? new Date(exp * 1000).toISOString() : null };
+    // [STEP 94] الجلسة نفسها تُمدّ — بشرط أنها لم تخرج: خروجٌ سبق التجديد (ولو
+    // بلحظة) يردّه `SESSION_REVOKED`، وتجديدٌ سبق الخروج يسقط معه (المعرّف نفسه).
+    const issued = await sessionService.continue(db, user, {
+      sessionId: auth.sessionId,
+      legacyTokenSha256: auth.legacyTokenSha256,
+    });
+    return { renewed: true, token: issued.token, expiresAt: issued.expiresAt.toISOString() };
+  },
+
+  /**
+   * خروج **هذا الجهاز** — يُبطل جلسة التوكن المرسَل وحدها (STEP 94).
+   *
+   * ═══ الردّ ═══ `200 { loggedOut: true, revoked }` لكل توكنٍ صحيح التوقيع —
+   * منتهٍ، خرج من قبل، نسخته قديمة، حسابه موقوف أو محذوف. `revoked` يقول هل أنهى
+   * هذا الطلب جلسةً حيّة؛ الخروج الثاني يعود `revoked: false` ولا يكتب شيئاً.
+   * فالعميل لا يرى من خروجٍ مكرَّر إلا نجاحاً. توكنٌ غائب أو مشوَّه أو بتوقيعٍ
+   * آخر: `401 UNAUTHORIZED` كأي طلب.
+   *
+   * ═══ ما لا يمسّه ═══ جلسات الأجهزة الأخرى، و`token_version`، وكلمة المرور.
+   *
+   * ═══ التوكن المنتهي ═══ لا يُبطل شيئاً: الجلسة ربما جُدِّدت بتوكنٍ أحدث على
+   * الجهاز نفسه، وتوكنٌ قديمٌ منتهٍ ليس إذناً بإنهائها.
+   *
+   * ═══ التوكن القديم (بلا `sid`) ═══ يُبطَل بتجزئته حتى موعد انتهائه **الموثَّق**
+   * (`exp` بعد التحقق من التوقيع) — إدراجٌ واحد فريد، فالتكرار والتزامن لا ينشئان
+   * صفّين ولا يرجعان خطأ.
+   *
+   * أجهزة الإشعار التي سجّلتها هذه الجلسة تُعطَّل في المعاملة نفسها — زبوناً
+   * ومسؤولاً — وأجهزة الجلسات الأخرى لا تُمسّ.
+   */
+  async logout(rawToken: string | undefined): Promise<LogoutResult> {
+    if (!rawToken) throw Errors.unauthorized('مطلوب تسجيل الدخول');
+    let payload: jwt.JwtPayload;
+    try {
+      payload = jwt.verify(rawToken, config.jwtSecret, { ignoreExpiration: true }) as jwt.JwtPayload;
+    } catch {
+      throw Errors.unauthorized('الرمز منتهي أو غير صالح');
+    }
+    const sessionId = sessionIdOf(payload);
+    const userId = payload.sub;
+    if (typeof userId !== 'string' || !UUID_PATTERN.test(userId) || sessionId === null || typeof payload.exp !== 'number') {
+      throw Errors.unauthorized('رمز غير صالح');
+    }
+    if (payload.exp * 1000 <= Date.now()) return { loggedOut: true, revoked: false };
+
+    return withTransaction(async (tx) => {
+      let ended: string | null;
+      let revoked: boolean;
+      if (sessionId) {
+        revoked = await authSessionRepo.revoke(tx, { id: sessionId, userId });
+        ended = sessionId;
+      } else {
+        const legacy = await authSessionRepo.revokeLegacy(tx, {
+          newId: randomUUID(),
+          userId,
+          tokenSha256: tokenSha256(rawToken),
+          expiresAt: new Date(payload.exp! * 1000),
+        });
+        revoked = legacy.revokedNow;
+        ended = legacy.sessionId;
+      }
+      if (ended) {
+        await deviceTokenRepo.deactivateSession(tx, userId, ended);
+        await adminPushRepo.deactivateSession(tx, userId, ended);
+      }
+      return { loggedOut: true as const, revoked };
+    });
   },
 
   async me(auth: AuthUser): Promise<PublicUser> {
@@ -439,14 +513,18 @@ export const authService = {
     // كما في `adminAccountsService.updateOwn`: وإلا بقي متصفّحٌ سجّلته جلسةٌ
     // مُبطلة يستقبل بيانات الزبائن حتى انتهائها. الترتيب users ثم الأجهزة هو
     // ترتيب كل إبطالٍ آخر. للزبون لا صفوف هنا فلا أثر.
-    const updated = await withTransaction(async (tx) => {
+    // الجلسات الأخرى تسقط بزيادة النسخة؛ نُعيد توكناً جديداً لهذا الجهاز — **لجلسته
+    // نفسها** (STEP 94) — كي لا يُطرَد صاحبُ الطلب نفسه بعد نجاح العملية. جلسةٌ خرجت
+    // في الأثناء تُرجع المعاملة كلها (`SESSION_REVOKED`): لا كلمة مرور تتغيّر بها.
+    const { updated, token } = await withTransaction(async (tx) => {
       const row = await userRepo.update(tx, user.id, { passwordHash, bumpTokenVersion: true });
       await adminPushRepo.deactivateAll(tx, user.id);
-      return row;
+      const issued = await sessionService.continue(tx, row, {
+        sessionId: auth.sessionId,
+        legacyTokenSha256: auth.legacyTokenSha256,
+      });
+      return { updated: row, token: issued.token };
     });
-
-    // الجلسات الأخرى تسقط بزيادة النسخة؛ نُعيد توكناً جديداً لهذا الجهاز
-    // كي لا يُطرَد صاحبُ الطلب نفسه من التطبيق بعد نجاح العملية.
-    return { token: signToken(updated), user: toPublicUser(updated) };
+    return { token, user: toPublicUser(updated) };
   },
 };

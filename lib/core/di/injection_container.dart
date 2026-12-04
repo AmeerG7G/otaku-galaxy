@@ -359,6 +359,9 @@ void _initAuthFeature() {
         onSessionRenewed: () => sl<PushRegistrar>().onLogin(),
         // إلغاء تسجيل الجهاز والتوكن ما يزال صالحاً — بعد المسح يرتدّ بـ401.
         beforeLogout: () => sl<PushRegistrar>().onLogout(),
+        // ثم إبطال جلسة هذا الجهاز على الخادم (STEP 94) — أفضل جهد، والمسح المحلي
+        // يمضي مهما حدث.
+        endServerSession: () => sl<AuthRepository>().endServerSession(),
         renewSession: () => sl<AuthRepository>().renewSession(),
         // الدخول التلقائي بعد موافقة الإدارة: التذكرة في التخزين الآمن نفسه،
         // والاستبدال عبر عميل الـAPI المشترك.

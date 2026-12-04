@@ -45,6 +45,19 @@ const client = axios.create({
 
 export { client }
 
+/**
+ * طلبٌ **يُنهي الجلسة بنفسه** — الخروج (`/auth/logout`، STEP 94). ردّه أياً كان لا
+ * يمرّ بمسح الجلسة والتحويل أدناه: الخروج يمسح ويحوّل بعده في كل الأحوال، و٤٠١
+ * منه كان سيطلق تحويلاً ثانياً إلى `/login` أثناء الأول.
+ */
+// خاصيّةٌ في إعداد axios لا ترويسة: ترويسةٌ غير مألوفة تطلق طلب CORS تمهيدياً قد
+// يرفضه الخادم فيسقط الخروج كله. axios يُبقي الخاصيّة في `error.config`.
+export const ENDS_OWN_SESSION = { endsOwnSession: true } as AxiosRequestConfig
+
+function endsOwnSession(config: AxiosRequestConfig | undefined): boolean {
+  return (config as { endsOwnSession?: boolean } | undefined)?.endsOwnSession === true
+}
+
 client.interceptors.request.use((config) => {
   const token = useAuthStore.getState().token
   if (token) {
@@ -61,7 +74,7 @@ client.interceptors.response.use(
     // بقية حالات 403 (نقص صلاحية) ليست نهاية جلسة ولا تُخرج المستخدم.
     const suspended =
       status === 403 && error.response?.data?.error?.code === 'ACCOUNT_SUSPENDED'
-    if (status === 401 || suspended) {
+    if ((status === 401 || suspended) && !endsOwnSession(error.config)) {
       const state = useAuthStore.getState()
       if (state.token) state.clear()
       if (window.location.pathname !== '/login') {

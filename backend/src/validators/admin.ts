@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { bannerLayoutSchema } from '../utils/bannerLayout.js';
 import { GENDERS } from '../types/index.js';
 import { newPasswordSchema } from './auth.js';
 import { GALAXY_LEVEL_KEYS } from '../domain/galaxyPoints.js';
@@ -572,6 +573,11 @@ export const adminBannerUpdateSchema = z.object({
   sortOrder: z.number().int().min(0).max(1000).optional(),
   isActive: z.boolean().optional(),
   artPlacement: bannerArtPlacement.nullable().optional(),
+  /**
+   * التصميم الحرّ (105) — البنية هنا، وحدود لوحة الموضع في الخدمة (تعتمد على
+   * موضع البنر). التداخل بين النصّ والصورة مسموح. `null` = العودة للرسم القائم.
+   */
+  layout: bannerLayoutSchema.nullable().optional(),
 });
 
 export const adminGovernorateSchema = z.object({

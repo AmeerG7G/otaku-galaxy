@@ -1,5 +1,8 @@
 import '../../../../core/l10n/content_text.dart';
 import '../../../../core/network/media_url.dart';
+import 'banner_layout.dart';
+
+export 'banner_layout.dart';
 
 /// وجهة البنر عند الضغط — تطابق `destination_type` في القاعدة.
 enum BannerDestination { product, category, subcategory, anime, none }
@@ -37,6 +40,7 @@ class Banner {
     this.destination = BannerDestination.none,
     this.destinationValue,
     this.artPlacement,
+    this.layout,
   });
 
   final String id;
@@ -57,6 +61,11 @@ class Banner {
   /// موضع صورة بنر البطل وحجمها كما ضبطهما المسؤول (هجرة 101). `null`: لم
   /// يُضبط شيء، فيُرسم الموضع الافتراضي كما كان قبل المحرّر.
   final BannerArtPlacement? artPlacement;
+
+  /// التصميم الحرّ (هجرة 105، STEP 93) — حين يُعطى يُرسم البنر عليه بدل الشكل
+  /// القائم ([artPlacement] والنصّ في عموده). `null`: لا تصميم، أو تصميمٌ
+  /// لا يصلح لموضعه — فالشكل القائم كما هو.
+  final BannerLayout? layout;
 
   /// العنوان المعروض — `null` بلا نصّ (فتعرض الواجهة نصّها الافتراضي).
   String? get title => presentContent(titleAr);
@@ -79,6 +88,10 @@ class Banner {
       destination: _destinationFrom(json['destinationType'] as String?),
       destinationValue: json['destinationValue'] as String?,
       artPlacement: BannerArtPlacement.tryParse(json['artPlacement']),
+      layout: BannerLayout.tryParse(
+        json['layout'],
+        json['placement']?.toString() ?? 'promo',
+      ),
     );
   }
 }

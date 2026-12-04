@@ -13,6 +13,9 @@ vi.mock('../api/adminAccountsApi', () => ({
   fetchAdminNotificationPrefs: vi.fn(async () => ({ prefs: {} })),
   setAdminNotificationPref: vi.fn(),
 }))
+vi.mock('../api/authApi', () => ({
+  endServerSession: vi.fn(async () => undefined),
+}))
 vi.mock('../push/webPush', () => ({
   disableWebPush: vi.fn(),
   syncWebPush: vi.fn(async () => undefined),
@@ -25,6 +28,7 @@ vi.mock('../push/webPush', () => ({
 }))
 
 import { fetchAdminMe } from '../api/adminAccountsApi'
+import { endServerSession } from '../api/authApi'
 import { disableWebPush, onWebPushResync, syncWebPush } from '../push/webPush'
 import { useAuthStore } from '../stores/authStore'
 import { DESKTOP, PHONE, setViewportWidth } from '../test/viewport'
@@ -113,6 +117,36 @@ describe('AppLayout — push device and session', () => {
     await waitFor(() => expect(useAuthStore.getState().token).toBeNull())
     expect(disableWebPush).toHaveBeenCalledTimes(1)
     expect(tokenAtUnregister).toEqual(['session-token'])
+    expect(await screen.findByText('صفحة الدخول')).toBeInTheDocument()
+  })
+
+  it('[SECURITY] STEP 94: unregister → revoke this session on the server → clear — the token is still there for both', async () => {
+    const steps: string[] = []
+    vi.mocked(disableWebPush).mockImplementation(async () => {
+      steps.push(`unregister:${useAuthStore.getState().token}`)
+    })
+    vi.mocked(endServerSession).mockImplementation(async () => {
+      steps.push(`logout:${useAuthStore.getState().token}`)
+    })
+    const user = userEvent.setup()
+    renderLayout()
+    await user.click(await screen.findByRole('button', { name: 'تسجيل الخروج' }))
+    const confirm = (await screen.findAllByText('هل أنت متأكد أنك تريد تسجيل الخروج؟')).at(-1)!
+    await user.click((confirm.closest('.ant-modal') as HTMLElement).querySelector('.ant-btn-dangerous') as HTMLElement)
+
+    await waitFor(() => expect(useAuthStore.getState().token).toBeNull())
+    expect(steps).toEqual(['unregister:session-token', 'logout:session-token'])
+    expect(await screen.findByText('صفحة الدخول')).toBeInTheDocument()
+  })
+
+  it('[CRITICAL] STEP 94: a failed server logout (offline, 401, 500) never blocks the local logout', async () => {
+    vi.mocked(endServerSession).mockRejectedValue(new Error('offline'))
+    const user = userEvent.setup()
+    renderLayout()
+    await user.click(await screen.findByRole('button', { name: 'تسجيل الخروج' }))
+    const confirm = (await screen.findAllByText('هل أنت متأكد أنك تريد تسجيل الخروج؟')).at(-1)!
+    await user.click((confirm.closest('.ant-modal') as HTMLElement).querySelector('.ant-btn-dangerous') as HTMLElement)
+    await waitFor(() => expect(useAuthStore.getState().token).toBeNull())
     expect(await screen.findByText('صفحة الدخول')).toBeInTheDocument()
   })
 

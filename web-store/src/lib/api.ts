@@ -51,6 +51,8 @@ export interface ApiRequest {
   token?: string | null;
   idempotencyKey?: string | null;
   query?: Record<string, string | number | undefined | null>;
+  /** Overrides the default 10 s budget — e.g. logout, which must never hold the shopper. */
+  timeoutMs?: number;
 }
 
 const TIMEOUT_MS = 10_000;
@@ -103,7 +105,7 @@ export async function apiFetch<T>(path: string, request: ApiRequest = {}): Promi
       method: request.method ?? 'GET',
       headers,
       body: request.body === undefined ? undefined : JSON.stringify(request.body),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(request.timeoutMs ?? TIMEOUT_MS),
       cache: 'no-store',
     });
   } catch {
