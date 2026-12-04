@@ -18,7 +18,7 @@
 > `dart run tool/l10n/render_sorani_review_queue.dart` — لا يُحرَّر باليد.
 
 
-**المجموع:** 571 · عالي 139 · متوسّط 275 · منخفض 157
+**المجموع:** 572 · عالي 139 · متوسّط 276 · منخفض 157
 
 
 ## نتيجة المراجعة الآلية
@@ -29,7 +29,7 @@
 | NEEDS_REVISION | 13 | عطبٌ موضوعي (نحو/صرف/إملاء/معنى) |
 | QUESTIONABLE | 11 | صحيح لكن قابل للتحسين أو مقيَّد بقرار خارجي |
 | GOOD | 87 | لا مأخذ في المراجعة الآلية |
-| NOT_REVIEWED | 459 | خارج نطاق الجولة الآلية (لم يُقرأ آلياً بعد) |
+| NOT_REVIEWED | 460 | خارج نطاق الجولة الآلية (لم يُقرأ آلياً بعد) |
 
 ## الطابور
 
@@ -351,258 +351,259 @@
 | 314 | `waitingCancelAlert` | MEDIUM | **NOT_REVIEWED** | بانتظار التوفر — إلغاء التنبيه | چاوەڕوانی بەردەستبوون — ڕەتکردنەوەی ئاگادارکردنەوە | — | — | نصّ الزر حين يكون مشتركاً | — | **NEEDS_NATIVE_REVIEW** | PENDING |
 | 315 | `markAllRead` | MEDIUM | **NOT_REVIEWED** | تعليم الكل كمقروء | هەمووی وەک خوێندراوە نیشان بکە | — | — | إجراء في ترويسة الإشعارات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
 | 316 | `noNotificationsBody` | MEDIUM | **NOT_REVIEWED** | ستظهر هنا تحديثات طلباتك وتقييماتك فور حدوثها. | نوێکردنەوەی داواکاری و هەڵسەنگاندنەکانت هەرکە ڕوویاندا لێرە دەردەکەون. | — | — | EmptyState سطر | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 317 | `minutesAgo` | MEDIUM | **NOT_REVIEWED** | قبل {count} دقيقة | {count} خولەک لەمەوپێش | — | — | وقت نسبي | count | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 318 | `hoursAgo` | MEDIUM | **NOT_REVIEWED** | قبل {count} ساعة | {count} کاتژمێر لەمەوپێش | — | — | وقت نسبي | count | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 319 | `daysAgo` | MEDIUM | **NOT_REVIEWED** | قبل {count} يوم | {count} ڕۆژ لەمەوپێش | — | — | وقت نسبي | count | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 320 | `prefOrders` | MEDIUM | **NOT_REVIEWED** | الطلبات | داواکارییەکان | — | — | تفضيل إشعارات — key=orders لدى الخادم | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 321 | `prefReviews` | MEDIUM | **NOT_REVIEWED** | التقييمات | هەڵسەنگاندنەکان | — | — | تفضيل إشعارات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 322 | `prefStock` | MEDIUM | **NOT_REVIEWED** | توفر المنتجات | بەردەستبوونی بەرهەمەکان | — | — | تفضيل إشعارات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 323 | `prefOffers` | MEDIUM | **NOT_REVIEWED** | العروض | داشکاندنەکان | — | نفس كردية offers — نفس المفهوم | تفضيل إشعارات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 324 | `prefBirthday` | MEDIUM | **NOT_REVIEWED** | عيد الميلاد | ڕۆژی لەدایکبوون | — | — | تفضيل إشعارات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 325 | `shortDate` | MEDIUM | **NOT_REVIEWED** | {day} {month} | {day}ی {month} | — | السوراني يربط اليوم بالشهر بـ«ی» الإضافة | «15 سبتمبر» — يوم وشهر بلا سنة | day, month | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 326 | `unitMinuteOne` | MEDIUM | **NOT_REVIEWED** | دقيقة | خولەک | — | السوراني بلا مثنّى: خانة «الاثنين» تحمل الرقم صراحةً وإلّا ضاع العدد. التفريع العربي محفوظ كما هو ولم يُحذف | formatRemaining — العدد 1 والعدد >10 | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 327 | `unitMinuteMany` | MEDIUM | **NOT_REVIEWED** | دقائق | خولەک | — | السوراني بلا مثنّى: خانة «الاثنين» تحمل الرقم صراحةً وإلّا ضاع العدد. التفريع العربي محفوظ كما هو ولم يُحذف | formatRemaining — 3..10 داخل countWithUnit | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 328 | `unitHourOne` | MEDIUM | **NOT_REVIEWED** | ساعة | کاتژمێر | — | السوراني بلا مثنّى: خانة «الاثنين» تحمل الرقم صراحةً وإلّا ضاع العدد. التفريع العربي محفوظ كما هو ولم يُحذف | formatRemaining | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 329 | `unitHourMany` | MEDIUM | **NOT_REVIEWED** | ساعات | کاتژمێر | — | السوراني بلا مثنّى: خانة «الاثنين» تحمل الرقم صراحةً وإلّا ضاع العدد. التفريع العربي محفوظ كما هو ولم يُحذف | formatRemaining | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 330 | `unitDayOne` | MEDIUM | **NOT_REVIEWED** | يوم | ڕۆژ | — | السوراني بلا مثنّى: خانة «الاثنين» تحمل الرقم صراحةً وإلّا ضاع العدد. التفريع العربي محفوظ كما هو ولم يُحذف | formatRemaining | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 331 | `unitDayMany` | MEDIUM | **NOT_REVIEWED** | أيام | ڕۆژ | — | السوراني بلا مثنّى: خانة «الاثنين» تحمل الرقم صراحةً وإلّا ضاع العدد. التفريع العربي محفوظ كما هو ولم يُحذف | formatRemaining | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 332 | `galaxyPointsSubtitle` | MEDIUM | **NOT_REVIEWED** | كل نقطة تقربك لمستوى أعلى | هەر خاڵێک نزیکت دەکاتەوە لە ئاستێکی بەرزتر | — | — | ترويسة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 333 | `yourLevels` | MEDIUM | **NOT_REVIEWED** | مستوياتك في المجرّة | ئاستەکانت لە گەلاکسیدا | — | — | عنوان كتلة سُلّم المستويات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 334 | `howPointsWork` | MEDIUM | **NOT_REVIEWED** | كيف تعمل النقاط؟ | خاڵەکان چۆن کار دەکەن؟ | — | — | عنوان كتلة الشرح | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 335 | `noActivityBody` | MEDIUM | **NOT_REVIEWED** | ستظهر هنا نقاطك فور استلام أول طلب أو نشر أول تقييم. | هەرکە یەکەم داواکارییەکەت وەربگریت یان یەکەم هەڵسەنگاندن بڵاو بکەیتەوە خاڵەکانت لێرە دەردەکەون. | — | — | EmptyState سطر | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 336 | `levelsLoadFailed` | MEDIUM | **NOT_REVIEWED** | تعذّر تحميل المستويات — حاول مرة أخرى. | بارکردنی ئاستەکان سەرکەوتوو نەبوو — دووبارە هەوڵ بدەوە. | — | — | حالة خطأ في سُلّم المستويات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 337 | `pointsExplainerIntro` | MEDIUM | **NOT_REVIEWED** | تجمع النقاط من مشترياتك ومن تقييماتك، وكلما زادت ارتفع مستواك. | خاڵ لە کڕینەکانت و لە هەڵسەنگاندنەکانتەوە کۆدەکەیتەوە، و هەرچەندە زیاتر بن ئاستەکەت بەرزتر دەبێت. | — | — | مقدّمة كتلة الشرح | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 338 | `rulePerWrittenReview` | MEDIUM | **NOT_REVIEWED** | عند نشر تقييم مكتوب لمنتج | کاتێک هەڵسەنگاندنێکی نووسراو بۆ بەرهەمێک بڵاو دەکەیتەوە | — | — | قاعدة نقاط التقييم | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 339 | `rulePerPhotoReview` | MEDIUM | **NOT_REVIEWED** | عند إرفاق صور بالتقييم (من صورة إلى خمس) | کاتێک وێنە بە هەڵسەنگاندنەوە هاوپێچ دەکەیت (لە یەک وێنەوە تا پێنج) | — | — | قاعدة نقاط الصور | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 340 | `birthdayTitle` | MEDIUM | **NOT_REVIEWED** | 🎂 تاريخ ميلادك | 🎂 ڕۆژی لەدایکبوونت | — | — | عنوان حوار تاريخ الميلاد | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 341 | `day` | MEDIUM | **NOT_REVIEWED** | اليوم | ڕۆژ | — | حقل تاريخ — يختلف عن today «ئەمڕۆ» الزمنية رغم تطابق العربية | تسمية حقل اليوم في حوار الميلاد | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 342 | `birthdaySaveFailed` | MEDIUM | **NOT_REVIEWED** | تعذّر حفظ تاريخ الميلاد، حاول مرة أخرى | پاشەکەوتکردنی ڕۆژی لەدایکبوون سەرکەوتوو نەبوو، دووبارە هەوڵ بدەوە | — | — | رسالة احتياطية | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 343 | `happyBirthday` | MEDIUM | **NOT_REVIEWED** | 🎂 عيد ميلاد سعيد! | 🎂 ڕۆژی لەدایکبوونت پیرۆز بێت! | — | — | بطاقة عيد الميلاد عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 344 | `orderData` | MEDIUM | **NOT_REVIEWED** | بيانات الطلب | زانیاری داواکاری | — | — | order_data عنوان الشاشة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 345 | `province` | MEDIUM | **NOT_REVIEWED** | المحافظة | پارێزگا | — | — | تسمية المحافظة في الطلب والتفاصيل | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 346 | `deliveryCost` | MEDIUM | **NOT_REVIEWED** | تكلفة التوصيل | تێچووی گەیاندن | — | — | تسمية عامة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 347 | `fullAddress` | MEDIUM | **NOT_REVIEWED** | العنوان الكامل | ناونیشانی تەواو | — | — | تسمية حقل العنوان الكامل | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 348 | `confirmOrder` | MEDIUM | **NOT_REVIEWED** | تأكيد إرسال الطلب | پشتڕاستکردنەوەی ناردنی داواکاری | — | — | تسمية إجراء | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 349 | `orderSentSuccessfully` | MEDIUM | **NOT_REVIEWED** | تم إرسال طلبك بنجاح. | داواکارییەکەت بە سەرکەوتوویی نێردرا. | — | — | رسالة نجاح | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 350 | `prefsLoadFailed` | MEDIUM | **NOT_REVIEWED** | تعذّر تحميل تفضيلاتك، أعد المحاولة. | بارکردنی ڕێکخستنەکانت سەرکەوتوو نەبوو، دووبارە هەوڵ بدەوە. | — | — | ملاحظة خطأ | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 351 | `personalizeTitle` | MEDIUM | **NOT_REVIEWED** | لنُهيّئ تجربتك | با ئەزموونەکەت ڕێک بخەین | — | — | personalize عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 352 | `personalizeBody` | MEDIUM | **NOT_REVIEWED** | اختر لغتك والمظهر المناسب لك. يمكنك تغييرهما في أي وقت من الإعدادات. | زمان و ڕووکاری گونجاو بۆ خۆت هەڵبژێرە. هەر کاتێک بتەوێت لە ڕێکخستنەکانەوە دەیانگۆڕیت. | — | — | personalize سطر | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 353 | `defaultLanguage` | MEDIUM | **NOT_REVIEWED** | اللغة الافتراضية | زمانی بنەڕەت | — | — | سطر فرعي على بطاقة العربية | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 354 | `ctaLetsStart` | MEDIUM | **NOT_REVIEWED** | لنبدأ | با دەست پێبکەین | — | — | onboarding زر الشريحة الأولى | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 355 | `birthdaySavedOn` | MEDIUM | **NOT_REVIEWED** | 🎂 تاريخ ميلادك محفوظ — {date} | 🎂 ڕۆژی لەدایکبوونت پاشەکەوتکرا — {date} | — | — | بطاقة في الحساب | date | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 356 | `birthdayDiscountNote` | MEDIUM | **NOT_REVIEWED** | خصم {percent}٪ على طلب واحد بيوم ميلادك. | داشکاندنی {percent}٪ لەسەر یەک داواکاری لە ڕۆژی لەدایکبوونتدا. | — | — | سطر تحت بطاقة الميلاد | percent | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 357 | `followUs` | MEDIUM | **NOT_REVIEWED** | تابعنا وتواصل معنا | شوێنمان بکەوە و پەیوەندیمان پێوە بکە | — | — | عنوان مجموعة التواصل | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 358 | `socialTiktok` | MEDIUM | **NOT_REVIEWED** | تيك توك | تیک تۆک | — | اسم علامة يُنقَل صوتياً كما نقلته العربية، لا يُترجَم | اسم منصّة — منقول للحروف الكردية | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 359 | `socialInstagram` | MEDIUM | **NOT_REVIEWED** | إنستغرام | ئینستاگرام | — | — | اسم منصّة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 360 | `socialWhatsapp` | MEDIUM | **NOT_REVIEWED** | واتساب | واتسئاپ | — | — | اسم منصّة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 361 | `avatarUploadFailed` | MEDIUM | **NOT_REVIEWED** | تعذّر رفع الصورة، تأكد من اتصالك وحاول مرة أخرى | بارکردنی وێنەکە سەرکەوتوو نەبوو، لە پەیوەندییەکەت دڵنیابەرەوە و دووبارە هەوڵ بدەوە | — | — | رسالة احتياطية | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 362 | `levelNumberAndNameLong` | MEDIUM | **NOT_REVIEWED** | المستوى {number} — {name} | ئاستی {number} — {name} | — | — | بطاقة الحساب — «المستوى» بأل التعريف بخلاف levelNumberAndName | name, number | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 363 | `pointsToNextLevel` | MEDIUM | **NOT_REVIEWED** | باقي {count} نقطة للمستوى التالي | {count} خاڵ ماوە بۆ ئاستی داهاتوو | — | — | بطاقة الحساب | count | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 364 | `onbExclusiveProducts` | MEDIUM | **NOT_REVIEWED** | منتجات حصرية | بەرهەمی تایبەت | — | — | شريحة 1 عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 365 | `onbWorldTitle` | MEDIUM | **NOT_REVIEWED** | كل ما يخص عالمك، بمكان واحد | هەرچی پەیوەندی بە جیهانتەوە هەیە، لە یەک شوێندا | — | — | شريحة 2 عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 366 | `onbWorldBody` | MEDIUM | **NOT_REVIEWED** | منتجات حصرية ومبتكرة تلبي تطلعاتكم | بەرهەمی تایبەت و داهێنەرانە کە چاوەڕوانییەکانتان دەهێنێتە دی | — | — | شريحة 2 سطر | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 367 | `onbCodTitle` | MEDIUM | **NOT_REVIEWED** | اطلب اليوم، وادفع عند الاستلام | ئەمڕۆ داوا بکە، و لە کاتی وەرگرتن پارە بدە | — | — | شريحة 3 عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 368 | `updateLinkUnavailable` | MEDIUM | **NOT_REVIEWED** | رابط التحديث غير متوفر حالياً — حدّث التطبيق من المتجر. | بەستەری نوێکردنەوە لە ئێستادا بەردەست نییە — لە فرۆشگاوە ئەپەکە نوێ بکەرەوە. | — | — | SnackBar | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 369 | `updateRequiredTitle` | MEDIUM | **NOT_REVIEWED** | يلزم تحديث التطبيق | پێویستە ئەپەکە نوێ بکرێتەوە | — | — | عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 370 | `updateAvailableMessage` | MEDIUM | **NOT_REVIEWED** | صدرت نسخة أحدث من مجرة الأوتاكو فيها آخر التحسينات. حدّث الآن أو لاحقاً. | وەشانێکی نوێتری گەلاکسی ئۆتاکو دەرچووە کە دوایین باشترکردنەکانی تێدایە. ئێستا یان دواتر نوێی بکەرەوە. | — | STEP 70 — نصّ تنبيه التحديث الاختياري؛ اسم العلامة كما في updateRequiredMessage. | رسالة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 371 | `pairOffer` | MEDIUM | **NOT_REVIEWED** | قطعتان بـ{price} | دوو دانە بە {price} | — | STEP 70 — عرض القطعتين (085) تحت السعر؛ {price} مبلغٌ منسَّق بـpriceIqd. «دانە» كما في lastPiecesCount. | شارة سعر | price | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 372 | `offlineShort` | MEDIUM | **NOT_REVIEWED** | غير متصل بالإنترنت | پەیوەندی ئینتەرنێت نییە | — | — | شريط علوي مختصر | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 373 | `offlineTitle` | MEDIUM | **NOT_REVIEWED** | لا يوجد اتصال بالإنترنت | هیچ پەیوەندییەکی ئینتەرنێت نییە | — | — | شاشة الحاجز عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 374 | `offlineBody` | MEDIUM | **NOT_REVIEWED** | تحقّق من اتصالك وحاول مرة أخرى. | لە پەیوەندییەکەت دڵنیابەرەوە و دووبارە هەوڵ بدەوە. | — | 2026-09-20: حُذفت الجملة الثانية «يحتاج المتجر إلى اتصال بالإنترنت» بقرار المنتج؛ الكردية اختُصرت تبعاً. | شاشة الحاجز سطر | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 375 | `genericError` | MEDIUM | **NOT_REVIEWED** | حدث خطأ | هەڵەیەک ڕوویدا | — | — | AnimeErrorState عنوان افتراضي | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 376 | `subcategoriesCount` | MEDIUM | **NOT_REVIEWED** | {count} قسم فرعي | {count} بەشی لاوەکی | — | — | بطاقة القسم | count | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 377 | `splashTagline` | MEDIUM | **NOT_REVIEWED** | عالم الأنمي بين يديك | جیهانی ئەنیمە لە نێو دەستەکانتدا | — | — | سطر تحت الشعار | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 378 | `errServerStatus` | MEDIUM | **NOT_REVIEWED** | خطأ من الخادم ({status}) | هەڵە لە ڕاژەکارەوە ({status}) | — | — | api_client — الرمز تشخيصي | status | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 379 | `errTimeout` | MEDIUM | **NOT_REVIEWED** | انتهت مهلة الاتصال — حاول مرة أخرى ({detail}) | ماوەی پەیوەندی تەواو بوو — دووبارە هەوڵ بدەوە ({detail}) | — | — | api_client مهلة | detail | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 380 | `errConnection` | MEDIUM | **NOT_REVIEWED** | تعذر الاتصال بالخادم — تحقق من الإنترنت ({detail}) | پەیوەندیکردن بە ڕاژەکارەوە سەرکەوتوو نەبوو — ئینتەرنێت بپشکنە ({detail}) | — | — | api_client انقطاع | detail | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 381 | `navHome` | MEDIUM | **NOT_REVIEWED** | الرئيسية | سەرەکی | — | من الترجمات الـ17 السابقة — دُقّقت مقابل قفل الأسلوب والمسرد ولم تُعدَّل (القاعدة ٣٥) | التنقّل السفلي | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 382 | `navCategories` | MEDIUM | **NOT_REVIEWED** | الأقسام | بەشەکان | — | من الترجمات الـ17 السابقة — دُقّقت مقابل قفل الأسلوب والمسرد ولم تُعدَّل (القاعدة ٣٥) | التنقّل السفلي | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 383 | `navCommunity` | MEDIUM | **NOT_REVIEWED** | المجتمع | کۆمەڵگا | — | من الترجمات الـ17 السابقة — دُقّقت مقابل قفل الأسلوب والمسرد ولم تُعدَّل (القاعدة ٣٥) | التنقّل السفلي | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 384 | `navFavorites` | MEDIUM | **NOT_REVIEWED** | المفضلة | دڵخوازەکان | — | من الترجمات الـ17 السابقة — دُقّقت مقابل قفل الأسلوب والمسرد ولم تُعدَّل (القاعدة ٣٥) | التنقّل السفلي | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 385 | `navCart` | MEDIUM | **NOT_REVIEWED** | السلة | سەبەتە | — | من الترجمات الـ17 السابقة — دُقّقت مقابل قفل الأسلوب والمسرد ولم تُعدَّل (القاعدة ٣٥) | التنقّل السفلي | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 386 | `navAccount` | MEDIUM | **NOT_REVIEWED** | الحساب | هەژمار | — | من الترجمات الـ17 السابقة — دُقّقت مقابل قفل الأسلوب والمسرد ولم تُعدَّل (القاعدة ٣٥) | التنقّل السفلي | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 387 | `settings` | MEDIUM | **NOT_REVIEWED** | الإعدادات | ڕێکخستنەکان | — | من الترجمات الـ17 السابقة — دُقّقت مقابل قفل الأسلوب والمسرد ولم تُعدَّل (القاعدة ٣٥) | الإعدادات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 388 | `language` | MEDIUM | **NOT_REVIEWED** | اللغة | زمان | — | من الترجمات الـ17 السابقة — دُقّقت مقابل قفل الأسلوب والمسرد ولم تُعدَّل (القاعدة ٣٥) | الإعدادات/التخصيص | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 389 | `theme` | MEDIUM | **NOT_REVIEWED** | المظهر | ڕووکار | — | من الترجمات الـ17 السابقة — دُقّقت مقابل قفل الأسلوب والمسرد ولم تُعدَّل (القاعدة ٣٥) | الإعدادات/التخصيص | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 390 | `themeLight` | MEDIUM | **NOT_REVIEWED** | فاتح | ڕووناک | — | من الترجمات الـ17 السابقة — دُقّقت مقابل قفل الأسلوب والمسرد ولم تُعدَّل (القاعدة ٣٥) | التخصيص | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 391 | `themeDark` | MEDIUM | **NOT_REVIEWED** | داكن | تاریک | — | من الترجمات الـ17 السابقة — دُقّقت مقابل قفل الأسلوب والمسرد ولم تُعدَّل (القاعدة ٣٥) | التخصيص | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 392 | `notifications` | MEDIUM | **NOT_REVIEWED** | الإشعارات | ئاگادارکردنەوەکان | — | من الترجمات الـ17 السابقة — دُقّقت مقابل قفل الأسلوب والمسرد ولم تُعدَّل (القاعدة ٣٥) | الإشعارات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 393 | `galaxyPoints` | MEDIUM | **NOT_REVIEWED** | نقاط المجرّة | خاڵەکانی گەلاکسی | — | من الترجمات الـ17 السابقة — دُقّقت مقابل قفل الأسلوب والمسرد ولم تُعدَّل (القاعدة ٣٥) | نقاط المجرّة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 394 | `myOrders` | MEDIUM | **NOT_REVIEWED** | طلباتي | داواکارییەکانم | — | من الترجمات الـ17 السابقة — دُقّقت مقابل قفل الأسلوب والمسرد ولم تُعدَّل (القاعدة ٣٥) | الطلبات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 395 | `logout` | MEDIUM | **NOT_REVIEWED** | تسجيل الخروج | چوونەدەرەوە | — | من الترجمات الـ17 السابقة — دُقّقت مقابل قفل الأسلوب والمسرد ولم تُعدَّل (القاعدة ٣٥) | الحساب | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 396 | `save` | MEDIUM | **NOT_REVIEWED** | حفظ | پاشەکەوتکردن | — | من الترجمات الـ17 السابقة — دُقّقت مقابل قفل الأسلوب والمسرد ولم تُعدَّل (القاعدة ٣٥) | حوارات عامّة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 397 | `startupFailed` | MEDIUM | **NOT_REVIEWED** | تعذّر تشغيل التطبيق — تحقق من اتصالك ثم أعد المحاولة. | نەتوانرا ئەپەکە دەستپێبکات — پەیوەندییەکەت بپشکنە و دووبارە هەوڵبدەوە. | — | يظهر حين تفشل خطوة إقلاع مطلوبة؛ الصيغة تطلب فعلاً من المستخدم لا تصف عطباً فقط. | splash_screen.dart — حالة تعذّر الإقلاع مع زر إعادة المحاولة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 398 | `gender` | MEDIUM | **NOT_REVIEWED** | الجنس | ڕەگەز | — | اسمُ الحقل لا خطاب. كانت ثابتاً عربياً في GenderedStrings بلا مسار كردي — نُقل إلى AppStrings. | gender_selector.dart — عنوان الحقل · settings_screen.dart — بطاقة الحساب وعنوان الورقة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 399 | `genderRequired` | MEDIUM | **NOT_REVIEWED** | يرجى اختيار الجنس | تکایە ڕەگەز هەڵبژێرە | — | فعل أمر — السوراني لا يصرّفه بالجنس، صيغة واحدة. | register_screen.dart — رسالة التحقق تحت البطاقتين | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 400 | `forgotPasswordIntro` | MEDIUM | **NOT_REVIEWED** | هذه البيانات تساعد الإدارة على التحقّق من أنك صاحب الحساب. | ئەم زانیارییانە یارمەتی بەڕێوەبەرایەتی دەدەن بۆ دڵنیابوون لەوەی کە خاوەنی هەژمارەکەیت. | — | صيغة محايدة عمداً: الزائر بلا جلسة فلا جنس يُعرف. | forgot_password_screen.dart — subtitle | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 401 | `pendingAdminReview` | MEDIUM | **NOT_REVIEWED** | بانتظار مراجعة الإدارة | چاوەڕوانی پێداچوونەوەی بەڕێوەبەرایەتی | — | — | account_pending_screen.dart — كبسولة الحالة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 402 | `stepAdminContactsWhatsapp` | MEDIUM | **NOT_REVIEWED** | تتواصل معك الإدارة عبر واتساب للتحقق | بەڕێوەبەرایەتی لە ڕێگەی واتسئاپەوە پەیوەندیت پێوە دەکات بۆ پشتڕاستکردنەوە | — | — | account_pending_screen.dart — الخطوة ١ | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 403 | `stepAdminApprovesAccount` | MEDIUM | **NOT_REVIEWED** | بعد التحقق يُفعَّل حسابك | دوای پشتڕاستکردنەوە هەژمارەکەت چالاک دەکرێت | — | — | account_pending_screen.dart — الخطوة ٢ (تسجيل) | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 404 | `stepLoginWithPassword` | MEDIUM | **NOT_REVIEWED** | تسجّل الدخول بكلمة المرور التي اخترتها | بە وشەی نهێنییەکەی هەڵتبژاردووە دەچیتە ژوورەوە | — | فعل مضارع مخاطَب — الكردية صيغة واحدة. | account_pending_screen.dart — الخطوة ٣ (تسجيل) | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 405 | `showPassword` | MEDIUM | **NOT_REVIEWED** | إظهار كلمة المرور | پیشاندانی وشەی نهێنی | — | وصف زرّ العين للقارئ الصوتي. | settings_screen.dart change-password eye toggle (tooltip/semantics) | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 406 | `hidePassword` | MEDIUM | **NOT_REVIEWED** | إخفاء كلمة المرور | شاردنەوەی وشەی نهێنی | — | وصف زرّ العين للقارئ الصوتي. | settings_screen.dart change-password eye toggle (tooltip/semantics) | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 407 | `genderGateTitle` | MEDIUM | **NOT_REVIEWED** | خطوة أخيرة قبل المتابعة | هەنگاوێکی کۆتایی پێش بەردەوامبوون | — | حاجز إلزامي بعد الدخول. «بەردەوامبوون» كما في continueLabel. | gender_required_gate.dart — عنوان حاجز إكمال الجنس (D5) لحسابٍ قديم بلا جنس | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 408 | `deleteAccount` | MEDIUM | **NOT_REVIEWED** | حذف الحساب | سڕینەوەی هەژمار | — | — | settings_screen: عنوان مجموعة وصفّ «حذف الحساب» + عنوان حوار التأكيد | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 409 | `deleteAccountContinue` | MEDIUM | **NOT_REVIEWED** | المتابعة إلى الموقع | بەردەوامبوون بۆ ماڵپەڕ | — | — | settings_screen: زرّ التأكيد في حوار حذف الحساب | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 410 | `privacyPolicy` | MEDIUM | **NOT_REVIEWED** | سياسة الخصوصية | سیاسەتی تایبەتمەندی | — | المصطلح نفسه في termsNotice (gender.dart): «سیاسەتی تایبەتمەندی». | login_screen: رابط نصّي أسفل النموذج يفتح صفحة سياسة الخصوصية | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 411 | `remindMe` | MEDIUM | **NOT_REVIEWED** | ذكرني | بیرم بخەرەوە | — | صيغة أمر موجّهة للمتجر؛ «بیرم بخەرەوە» = ذكّرني | product_detail_screen.dart — زرّ «ذكرني» لمنتجٍ لم يُعلن سعره وله موعد قادم | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 412 | `reminderActiveCancel` | MEDIUM | **NOT_REVIEWED** | سنذكّرك — إلغاء التذكير | بیرت دەخەینەوە — هەڵوەشاندنەوەی بیرخستنەوە | — | الشرطة كما في «waitingCancelAlert» | restock_notify_button.dart — الزرّ بعد الاشتراك (يلغي التذكير) | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 413 | `reminderSet` | MEDIUM | **NOT_REVIEWED** | سنذكّرك حين يصبح المنتج متاحاً 🔔 | کاتێک بەرهەمەکە بەردەست بوو بیرت دەخەینەوە 🔔 | — | الإيموجي في موضعه | SnackBar نجاح الاشتراك | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 414 | `stepAutoLoginAfterApproval` | MEDIUM | **NOT_REVIEWED** | بعد الموافقة يتمّ دخولك تلقائياً عند فتح التطبيق | دوای پەسەندکردن، کاتێک ئەپەکە دەکەیتەوە خۆکارانە دەچیتە ژوورەوە | — | مسوّدة (2026-11-23، الدخول التلقائي بعد الموافقة) — لم يراجعه ناطق. | account_pending_screen.dart — الخطوة الثالثة حين حُفظت تذكرة الدخول التلقائي | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 415 | `stillPendingReview` | MEDIUM | **NOT_REVIEWED** | طلبك ما زال قيد المراجعة | داواکارییەکەت هێشتا لە پێداچوونەوەدایە | — | مسوّدة (2026-11-23، الدخول التلقائي بعد الموافقة) — لم يراجعه ناطق. | account_pending_screen.dart — شريطٌ بعد «التحقق من الموافقة» والطلب معلَّق | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 416 | `searchHint` | LOW | **NOT_REVIEWED** | ابحث عن منتج… | بەدوای بەرهەمێکدا بگەڕێ… | — | صيغة أمر كما في العربية؛ الحذف «…» محرف واحد | search_screen.dart — TextField hintText | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 417 | `selectedProducts` | LOW | **NOT_REVIEWED** | منتجات مختارة | بەرهەمی هەڵبژێردراو | — | — | home_screen.dart:159 — ProductSection title | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 418 | `price` | LOW | **NOT_REVIEWED** | السعر | نرخ | — | — | product_detail — تسمية | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 419 | `description` | LOW | **NOT_REVIEWED** | الوصف | وەسف | — | — | product_detail:371 — عنوان قسم | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 420 | `quantity` | LOW | **NOT_REVIEWED** | الكمية | بڕ | — | — | product_detail:404 — عنوان مُنتقي الكمية | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 421 | `welcomeTo` | LOW | **NOT_REVIEWED** | أهلاً بك في | بەخێربێیت بۆ | — | — | home_screen:258 — سطر فوق اسم المتجر مباشرة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 422 | `seeAll` | LOW | **NOT_REVIEWED** | عرض الكل | هەموویان ببینە | — | — | home_compositions:36 — رابط بجانب عنوان القسم | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 423 | `promoActiveDiscounts` | LOW | **NOT_REVIEWED** | خصومات فعّالة | داشکاندنی چالاک | — | — | home_compositions:312 — عنوان بطاقة الخصومات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 424 | `addToFavorites` | LOW | **NOT_REVIEWED** | إضافة إلى المفضلة | زیادکردن بۆ دڵخوازەکان | — | — | تسمية إجراء | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 425 | `editProfile` | LOW | **NOT_REVIEWED** | تعديل الملف الشخصي | دەستکاری پرۆفایل | — | — | تسمية إجراء في الحساب | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 426 | `all` | LOW | **NOT_REVIEWED** | الكل | هەموو | — | — | community_screen:214 — رقاقة «الكل» في مرشّح الأقسام | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 427 | `retry` | LOW | **NOT_REVIEWED** | إعادة المحاولة | دووبارە هەوڵدانەوە | — | — | زر إعادة المحاولة في حالات الخطأ | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 428 | `back` | LOW | **NOT_REVIEWED** | العودة | گەڕانەوە | — | — | order_detail:114 — actionLabel لحالة الخطأ | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 429 | `login` | LOW | **NOT_REVIEWED** | تسجيل الدخول | چوونەژوورەوە | — | — | login_screen العنوان والزر | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 430 | `register` | LOW | **NOT_REVIEWED** | إنشاء حساب | دروستکردنی هەژمار | — | — | register_screen العنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 431 | `phoneNumber` | LOW | **NOT_REVIEWED** | رقم الهاتف | ژمارەی مۆبایل | — | — | حقل الهاتف في الدخول/التسجيل/الاستعادة/الطلب | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 432 | `password` | LOW | **NOT_REVIEWED** | كلمة المرور | وشەی نهێنی | — | — | حقل كلمة المرور | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 433 | `username` | LOW | **NOT_REVIEWED** | اسم المستخدم | ناوی بەکارهێنەر | — | — | حقل الاسم في التسجيل والإعدادات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 434 | `verifyCode` | LOW | **NOT_REVIEWED** | رمز التحقق | کۆدی پشتڕاستکردنەوە | — | — | otp_verification عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 435 | `sendCode` | LOW | **NOT_REVIEWED** | إرسال رمز التحقق | ناردنی کۆدی پشتڕاستکردنەوە | — | — | زر إرسال الرمز | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 436 | `sendVerifyCode` | LOW | **NOT_REVIEWED** | إرسال رمز التحقق | ناردنی کۆدی پشتڕاستکردنەوە | — | — | register_screen:230 زر | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 437 | `confirmPhone` | LOW | **NOT_REVIEWED** | تأكيد رقم الهاتف | پشتڕاستکردنەوەی ژمارەی مۆبایل | — | — | تسمية إجراء | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 438 | `phoneRequired` | LOW | **NOT_REVIEWED** | يرجى إدخال رقم الهاتف | تکایە ژمارەی مۆبایل بنووسە | — | — | order_data مُدقّق الحقل | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 439 | `phoneRequiredShort` | LOW | **NOT_REVIEWED** | يرجى إدخال رقم الهاتف | تکایە ژمارەی مۆبایل بنووسە | — | — | مُدقّق حقل الهاتف في شاشات المصادقة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 440 | `phoneInvalid` | LOW | **NOT_REVIEWED** | رقم الهاتف غير صحيح | ژمارەی مۆبایل هەڵەیە | — | — | مُدقّق الحقل | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 441 | `passwordRequired` | LOW | **NOT_REVIEWED** | يرجى إدخال كلمة المرور | تکایە وشەی نهێنی بنووسە | — | — | مُدقّق الحقل | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 442 | `currentPassword` | LOW | **NOT_REVIEWED** | كلمة المرور الحالية | وشەی نهێنی ئێستا | — | — | settings_screen:329 حقل | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 443 | `newPassword` | LOW | **NOT_REVIEWED** | كلمة المرور الجديدة | وشەی نهێنی نوێ | — | — | حقل | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 444 | `confirmPassword` | LOW | **NOT_REVIEWED** | تأكيد كلمة المرور | پشتڕاستکردنەوەی وشەی نهێنی | — | — | reset_password حقل | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 445 | `required` | LOW | **NOT_REVIEWED** | مطلوب | پێویستە | — | — | مُدقّق مختصر لحقل فارغ | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 446 | `usernameRequired` | LOW | **NOT_REVIEWED** | يرجى إدخال اسم المستخدم | تکایە ناوی بەکارهێنەر بنووسە | — | — | مُدقّق | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 447 | `usernameTooShort` | LOW | **NOT_REVIEWED** | اسم المستخدم قصير جداً | ناوی بەکارهێنەر زۆر کورتە | — | — | مُدقّق | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 448 | `forgotPasswordTitle` | LOW | **NOT_REVIEWED** | نسيت كلمة المرور | وشەی نهێنی لەبیرچوو | — | بلا استفهام — عنوان لا سؤال، بخلاف forgotPassword | forgot_password عنوان الشاشة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 449 | `sendCodeShort` | LOW | **NOT_REVIEWED** | إرسال الرمز | ناردنی کۆد | — | — | forgot_password:146 زر | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 450 | `confirmCode` | LOW | **NOT_REVIEWED** | تأكيد الرمز | پشتڕاستکردنەوەی کۆد | — | — | otp زر التأكيد | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 451 | `resendCode` | LOW | **NOT_REVIEWED** | إعادة إرسال الرمز | دووبارە ناردنی کۆد | — | — | otp زر بعد انتهاء العدّاد | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 452 | `devOtp` | LOW | **NOT_REVIEWED** | رمز التجربة: {code} | کۆدی تاقیکردنەوە: {code} | — | — | otp — يظهر في بيئة التطوير فقط | code | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 453 | `verifying` | LOW | **NOT_REVIEWED** | جاري التحقق… | پشتڕاست دەکرێتەوە… | — | — | otp_code_field أثناء التحقق | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 454 | `nameUpdated` | LOW | **NOT_REVIEWED** | تم تحديث الاسم | ناو نوێکرایەوە | — | — | SnackBar بعد تعديل الاسم | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 455 | `choiceUpdated` | LOW | **NOT_REVIEWED** | تم تحديث الاختيار | هەڵبژاردن نوێکرایەوە | — | — | SnackBar بعد تعديل الجنس | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 456 | `account` | LOW | **NOT_REVIEWED** | الحساب | هەژمار | — | — | settings_screen:120 عنوان مجموعة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 457 | `editDisplayName` | LOW | **NOT_REVIEWED** | تعديل اسم الحساب | دەستکاری ناوی هەژمار | — | — | settings صف وعنوان حوار | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 458 | `noCategoriesTitle` | LOW | **NOT_REVIEWED** | لا توجد أقسام بعد | هێشتا هیچ بەشێک نییە | — | — | AnimeEmptyState عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 459 | `search` | LOW | **NOT_REVIEWED** | بحث | گەڕان | — | — | category_products tooltip لأيقونة البحث | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 460 | `noProductsInCategoryTitle` | LOW | **NOT_REVIEWED** | لا توجد منتجات في هذا القسم | هیچ بەرهەمێک لەم بەشەدا نییە | — | — | EmptyState عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 461 | `backToCategories` | LOW | **NOT_REVIEWED** | رجوع للأقسام | گەڕانەوە بۆ بەشەکان | — | — | EmptyState actionLabel | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 462 | `noProductsHereTitle` | LOW | **NOT_REVIEWED** | لا توجد منتجات هنا | هیچ بەرهەمێک لێرە نییە | — | — | EmptyState داخل قسم فرعي | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 463 | `recentSearches` | LOW | **NOT_REVIEWED** | عمليات البحث الأخيرة | گەڕانە دواییەکان | — | — | search_screen عنوان مجموعة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 464 | `clearAll` | LOW | **NOT_REVIEWED** | مسح الكل | سڕینەوەی هەموو | — | — | زر بجانب عمليات البحث الأخيرة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 465 | `suggestedForYou` | LOW | **NOT_REVIEWED** | مقترحة لك | پێشنیار بۆ تۆ | — | — | عنوان مجموعة الاقتراحات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 466 | `noResultsTitle` | LOW | **NOT_REVIEWED** | لا توجد نتائج | هیچ ئەنجامێک نییە | — | — | EmptyState عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 467 | `browseCategories` | LOW | **NOT_REVIEWED** | تصفّح الأقسام | بەشەکان بگەڕێ | — | — | EmptyState actionLabel | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 468 | `renameCollection` | LOW | **NOT_REVIEWED** | إعادة تسمية المجموعة | گۆڕینی ناوی کۆمەڵە | — | — | حوار إعادة التسمية عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 469 | `collectionName` | LOW | **NOT_REVIEWED** | اسم المجموعة | ناوی کۆمەڵە | — | — | حقل الاسم في حواري الإنشاء والتسمية | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 470 | `deleteCollection` | LOW | **NOT_REVIEWED** | حذف المجموعة | سڕینەوەی کۆمەڵە | — | — | خيار في المُنتقي + عنوان حوار | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 471 | `delete` | LOW | **NOT_REVIEWED** | حذف | سڕینەوە | — | — | زر تأكيد الحذف | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 472 | `rename` | LOW | **NOT_REVIEWED** | إعادة تسمية | گۆڕینی ناو | — | — | خيار في مُنتقي المجموعة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 473 | `newCollection` | LOW | **NOT_REVIEWED** | مجموعة جديدة | کۆمەڵەی نوێ | — | — | زر وعنوان حوار الإنشاء | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 474 | `create` | LOW | **NOT_REVIEWED** | إنشاء | دروستکردن | — | — | زر تأكيد الإنشاء | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 475 | `addToCollection` | LOW | **NOT_REVIEWED** | إضافة إلى مجموعة | زیادکردن بۆ کۆمەڵە | — | — | عنوان الورقة السفلية | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 476 | `add` | LOW | **NOT_REVIEWED** | إضافة | زیادکردن | — | — | زر التبديل في ورقة الإضافة (مقابل إزالة) | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 477 | `collectionEmpty` | LOW | **NOT_REVIEWED** | المجموعة فارغة | کۆمەڵەکە بەتاڵە | — | — | EmptyState عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 478 | `removeFromCollection` | LOW | **NOT_REVIEWED** | إزالة من المجموعة | لابردن لە کۆمەڵە | — | — | حوار تأكيد الإزالة عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 479 | `discountPercentBadge` | LOW | **NOT_REVIEWED** | −{percent}٪ | −{percent}٪ | — | رموز فقط — مطابقة للعربية | شارة الخصم على بطاقة المنتج والتفاصيل | percent | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 480 | `noDescriptionYet` | LOW | **NOT_REVIEWED** | لا يوجد وصف لهذا المنتج بعد. | هێشتا وەسفێک بۆ ئەم بەرهەمە نییە. | — | — | product_detail قسم الوصف | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 481 | `availableOptions` | LOW | **NOT_REVIEWED** | الخيارات المتاحة | هەڵبژاردنە بەردەستەکان | — | — | product_detail:387 عنوان قسم الخيارات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 482 | `product` | LOW | **NOT_REVIEWED** | المنتج | بەرهەم | — | — | product_detail:619 عنوان الشاشة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 483 | `selectedBadge` | LOW | **NOT_REVIEWED** | مختار | هەڵبژێردراو | — | — | شارة «مختار» على بطاقة المنتج | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 484 | `favorites` | LOW | **NOT_REVIEWED** | المفضلة | دڵخوازەکان | — | — | favorites_screen عنوان + تبويب | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 485 | `myCollections` | LOW | **NOT_REVIEWED** | مجموعاتي | کۆمەڵەکانم | — | — | تبويب بجانب المفضلة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 486 | `favoritesEmptyTitle` | LOW | **NOT_REVIEWED** | مفضلتك فارغة | دڵخوازەکانت بەتاڵن | — | — | EmptyState عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 487 | `cartEmptyTitle` | LOW | **NOT_REVIEWED** | السلة فارغة | سەبەتەکە بەتاڵە | — | — | EmptyState عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 488 | `removeProduct` | LOW | **NOT_REVIEWED** | إزالة المنتج | لابردنی بەرهەم | — | — | حوار تأكيد الإزالة عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 489 | `remove` | LOW | **NOT_REVIEWED** | إزالة | لابردن | — | — | زر تأكيد الإزالة + تبديل في ورقة المجموعات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 490 | `viewCart` | LOW | **NOT_REVIEWED** | عرض السلة | سەبەتە ببینە | — | — | إجراء داخل SnackBar الإضافة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 491 | `recipientInfo` | LOW | **NOT_REVIEWED** | معلومات المستلم | زانیاری وەرگر | — | — | order_data عنوان بطاقة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 492 | `phoneHintExample` | LOW | **NOT_REVIEWED** | أدخل رقم الهاتف | ژمارەی مۆبایل بنووسە | — | أُلغيت بادئة 07 الثابتة من الحقل (2026-09-27): الزبون يكتب رقم الموبايل العراقي كاملاً بصيغته المحلية (07XXXXXXXXX، و07 بيده)، فصار النصّ النائب «أدخل رقم الهاتف» بطلب المنتج. الكردية تتبع تسمية الحقل «ژمارەی مۆبایل» وصيغة «تکایە ژمارەی مۆبایل بنووسە». | hint داخل حقل الهاتف (الدخول، إنشاء الحساب، استعادة كلمة المرور، بيانات الطلب) — الرقم كاملاً بلا بادئة مفروضة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 493 | `deliveryAddress` | LOW | **NOT_REVIEWED** | عنوان التوصيل | ناونیشانی گەیاندن | — | — | order_data عنوان بطاقة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 494 | `provinceRequired` | LOW | **NOT_REVIEWED** | يرجى اختيار المحافظة | تکایە پارێزگا هەڵبژێرە | — | — | مُدقّق | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 495 | `chooseZone` | LOW | **NOT_REVIEWED** | اختر المنطقة | ناوچە هەڵبژێرە | — | — | placeholder المُنتقي | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 496 | `fullAddressRequired` | LOW | **NOT_REVIEWED** | يرجى إدخال العنوان الكامل | تکایە ناونیشانی تەواو بنووسە | — | — | مُدقّق | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 497 | `addressTooShort` | LOW | **NOT_REVIEWED** | العنوان قصير جداً | ناونیشانەکە زۆر کورتە | — | — | مُدقّق | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 498 | `quantityCount` | LOW | **NOT_REVIEWED** | الكمية: {count} | بڕ: {count} | — | — | سطر تحت اسم المنتج في الملخّص | count | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 499 | `quantityValue` | LOW | **NOT_REVIEWED** | الكمية {count} | بڕ {count} | — | — | order_review — بلا نقطتين، بخلاف quantityCount | count | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 500 | `delivery` | LOW | **NOT_REVIEWED** | التوصيل | گەیاندن | — | — | سطر التوصيل في ملخّص الأسعار | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 501 | `noProvincesTitle` | LOW | **NOT_REVIEWED** | لا توجد محافظات | هیچ پارێزگایەک نییە | — | — | EmptyState عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 502 | `deliveryInfo` | LOW | **NOT_REVIEWED** | معلومات التوصيل | زانیاری گەیاندن | — | — | order_review عنوان بطاقة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 503 | `priceSummary` | LOW | **NOT_REVIEWED** | ملخّص الأسعار | کورتەی نرخەکان | — | — | order_review عنوان قسم | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 504 | `nextSteps` | LOW | **NOT_REVIEWED** | الخطوات التالية | هەنگاوەکانی داهاتوو | — | — | order_success عنوان قائمة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 505 | `stepPrepareDeliver` | LOW | **NOT_REVIEWED** | التجهيز والتوصيل | ئامادەکردن و گەیاندن | — | — | خطوة 3 | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 506 | `stepNumeral1` | LOW | **NOT_REVIEWED** | ١ | 1 | — | رقم غربيّ في الكردية | رقم الخطوة في دائرة صغيرة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 507 | `stepNumeral2` | LOW | **NOT_REVIEWED** | ٢ | 2 | — | — | رقم الخطوة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 508 | `stepNumeral3` | LOW | **NOT_REVIEWED** | ٣ | 3 | — | — | رقم الخطوة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 509 | `noOrdersTitle` | LOW | **NOT_REVIEWED** | لا توجد طلبات بعد | هێشتا هیچ داواکارییەکت نییە | — | — | EmptyState عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 510 | `orderDetails` | LOW | **NOT_REVIEWED** | تفاصيل الطلب | وردەکاری داواکاری | — | — | order_detail عنوان الشاشة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 511 | `orderNotFoundTitle` | LOW | **NOT_REVIEWED** | الطلب غير موجود | داواکارییەکە نەدۆزرایەوە | — | — | حالة خطأ عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 512 | `orderInfo` | LOW | **NOT_REVIEWED** | معلومات الطلب | زانیاری داواکاری | — | — | order_detail عنوان بطاقة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 513 | `priceSummaryShort` | LOW | **NOT_REVIEWED** | ملخص الأسعار | کورتەی نرخەکان | — | — | order_detail عنوان قسم | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 514 | `photoAdded` | LOW | **NOT_REVIEWED** | تمت إضافة الصورة | وێنەکە زیادکرا | — | — | SnackBar نجاح | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 515 | `editReview` | LOW | **NOT_REVIEWED** | تعديل التقييم | دەستکاری هەڵسەنگاندن | — | — | عنوان الشاشة عند التعديل | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 516 | `sendReview` | LOW | **NOT_REVIEWED** | إرسال التقييم | ناردنی هەڵسەنگاندن | — | — | زر الإرسال | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 517 | `addPhoto` | LOW | **NOT_REVIEWED** | إضافة صورة | زیادکردنی وێنە | — | — | زر مُنتقي الصور | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 518 | `photoCountOfMax` | LOW | **NOT_REVIEWED** | {count} من {max} | {count} لە {max} | — | — | عدّاد الصور | count, max | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 519 | `removePhoto` | LOW | **NOT_REVIEWED** | إزالة الصورة | لابردنی وێنە | — | — | tooltip على المصغّرة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 520 | `noPhotosInCategoryTitle` | LOW | **NOT_REVIEWED** | لا توجد صور في هذا القسم بعد | هێشتا هیچ وێنەیەک لەم بەشەدا نییە | — | — | EmptyState عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 521 | `allCategories` | LOW | **NOT_REVIEWED** | كل الأقسام | هەموو بەشەکان | — | — | EmptyState actionLabel | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 522 | `viewProduct` | LOW | **NOT_REVIEWED** | عرض المنتج | بەرهەمەکە ببینە | — | — | زر داخل عارض الصور | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 523 | `today` | LOW | **NOT_REVIEWED** | اليوم | ئەمڕۆ | — | «اليوم» زمنيّة — تختلف عن key=day «الیوم» حقل التاريخ | مجموعة زمنية في قائمة الإشعارات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 524 | `thisWeek` | LOW | **NOT_REVIEWED** | هذا الأسبوع | ئەم هەفتەیە | — | — | مجموعة زمنية | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 525 | `older` | LOW | **NOT_REVIEWED** | أقدم | کۆنتر | — | — | مجموعة زمنية | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 526 | `noNotificationsTitle` | LOW | **NOT_REVIEWED** | لا توجد إشعارات | هیچ ئاگادارکردنەوەیەک نییە | — | — | EmptyState عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 527 | `justNow` | LOW | **NOT_REVIEWED** | الآن | ئێستا | — | — | وقت نسبي < دقيقة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 528 | `lessThanAMinute` | LOW | **NOT_REVIEWED** | أقل من دقيقة | کەمتر لە خولەکێک | — | — | formatRemaining | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 529 | `countWithUnit` | LOW | **NOT_REVIEWED** | {count} {unit} | {count} {unit} | — | — | تركيب العدد بالوحدة | count, unit | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 530 | `pointsLog` | LOW | **NOT_REVIEWED** | سجل النقاط | تۆماری خاڵەکان | — | — | عنوان كتلة السجل | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 531 | `noActivityTitle` | LOW | **NOT_REVIEWED** | لا توجد حركات بعد | هێشتا هیچ جووڵەیەک نییە | — | — | EmptyState عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 532 | `claiming` | LOW | **NOT_REVIEWED** | جاري التسجيل… | تۆمار دەکرێت… | — | — | نصّ الزر أثناء الطلب | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 533 | `invalidDay` | LOW | **NOT_REVIEWED** | يوم غير صالح | ڕۆژی نادروست | — | — | مُدقّق | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 534 | `month` | LOW | **NOT_REVIEWED** | الشهر | مانگ | — | — | تسمية حقل الشهر | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 535 | `invalidMonth` | LOW | **NOT_REVIEWED** | شهر غير صالح | مانگی نادروست | — | — | مُدقّق | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 536 | `languageAndTheme` | LOW | **NOT_REVIEWED** | اللغة والمظهر | زمان و ڕووکار | — | — | صف الإعدادات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 537 | `notificationSettings` | LOW | **NOT_REVIEWED** | إعدادات الإشعارات | ڕێکخستنی ئاگادارکردنەوەکان | — | — | صف الإعدادات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 538 | `confirmNewPassword` | LOW | **NOT_REVIEWED** | تأكيد كلمة المرور الجديدة | پشتڕاستکردنەوەی وشەی نهێنی نوێ | — | — | حقل | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 539 | `appearance` | LOW | **NOT_REVIEWED** | المظهر | ڕووکار | — | — | عنوان مجموعة المظهر | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 540 | `continueLabel` | LOW | **NOT_REVIEWED** | متابعة | بەردەوامبوون | — | — | personalize زر | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 541 | `ctaContinue` | LOW | **NOT_REVIEWED** | متابعة | بەردەوامبوون | — | نفس العربية «متابعة» مثل continueLabel — نفس الكردية | onboarding زر الشريحة الوسطى | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 542 | `addBirthday` | LOW | **NOT_REVIEWED** | إضافة تاريخ الميلاد | زیادکردنی ڕۆژی لەدایکبوون | — | — | صف في الحساب | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 543 | `socialTiktokSub` | LOW | **NOT_REVIEWED** | جديد المنتجات والعروض | نوێترین بەرهەم و داشکاندنەکان | — | — | سطر فرعي | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 544 | `socialInstagramSub` | LOW | **NOT_REVIEWED** | صور المنتجات ولقطات المتجر | وێنەی بەرهەمەکان و دیمەنی فرۆشگا | — | — | سطر فرعي | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 545 | `socialWhatsappSub` | LOW | **NOT_REVIEWED** | تواصل مباشر مع خدمة العملاء | پەیوەندی ڕاستەوخۆ لەگەڵ خزمەتگوزاری کڕیاران | — | — | سطر فرعي | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 546 | `profilePhoto` | LOW | **NOT_REVIEWED** | الصورة الشخصية | وێنەی پرۆفایل | — | — | عنوان مُنتقي الصورة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 547 | `pickFromGallery` | LOW | **NOT_REVIEWED** | اختيار من المعرض | هەڵبژاردن لە گەلەری | — | — | خيار في المُنتقي | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 548 | `avatarRemoved` | LOW | **NOT_REVIEWED** | أُزيلت الصورة الشخصية | وێنەی پرۆفایل لابرا | — | — | SnackBar | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 549 | `avatarUpdated` | LOW | **NOT_REVIEWED** | تم تحديث الصورة الشخصية | وێنەی پرۆفایل نوێکرایەوە | — | — | SnackBar | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 550 | `linkComingSoon` | LOW | **NOT_REVIEWED** | الرابط يُضاف لاحقاً | بەستەرەکە دواتر زیاد دەکرێت | — | — | SnackBar لرابط غير مضبوط | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 551 | `linkInvalid` | LOW | **NOT_REVIEWED** | الرابط غير صالح | بەستەرەکە دروست نییە | — | — | SnackBar | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 552 | `onbHighQuality` | LOW | **NOT_REVIEWED** | منتجات بجودة عالية | بەرهەم بە کوالیتی بەرز | — | — | شريحة 2 شارة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 553 | `onbFastSafeDelivery` | LOW | **NOT_REVIEWED** | توصيل سريع وآمن. | گەیاندنی خێرا و پارێزراو. | — | — | شريحة 3 شارة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 554 | `updateApp` | LOW | **NOT_REVIEWED** | تحديث التطبيق | نوێکردنەوەی ئەپ | — | — | زر | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 555 | `yourVersion` | LOW | **NOT_REVIEWED** | نسختك {version} | وەشانی تۆ {version} | — | — | رقاقة معلومات | version | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 556 | `requiredVersion` | LOW | **NOT_REVIEWED** | المطلوبة {version} | پێویست {version} | — | — | رقاقة معلومات | version | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 557 | `latestVersion` | LOW | **NOT_REVIEWED** | الأحدث {version} | نوێترین {version} | — | STEP 70 — سطر النسخ في تنبيه التحديث الاختياري، نظير requiredVersion. | رقاقة معلومات | version | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 558 | `updateAvailableTitle` | LOW | **NOT_REVIEWED** | نسخة جديدة متوفّرة | وەشانێکی نوێ بەردەستە | — | STEP 70 — عنوان تنبيه التحديث الاختياري (يُغلق). | عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 559 | `updateLater` | LOW | **NOT_REVIEWED** | لاحقاً | دواتر | — | STEP 70 — يُغلق تنبيه التحديث الاختياري لهذا الإصدار. «دواتر» كما في linkComingSoon. | زر | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 560 | `browseCategory` | LOW | **NOT_REVIEWED** | تصفّح القسم | بەشەکە بگەڕێ | — | — | بطاقة القسم حين لا أقسام فرعية | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 561 | `productPhoto` | LOW | **NOT_REVIEWED** | صورة المنتج | وێنەی بەرهەم | — | — | product_photo_slot تسمية دلالية | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 562 | `accountLevel` | LOW | **NOT_REVIEWED** | مستوى الحساب | ئاستی هەژمار | — | — | forgot_password_screen.dart — عنوان حقل المستوى | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 563 | `chooseAccountLevel` | LOW | **NOT_REVIEWED** | اختر مستوى حسابك | ئاستی هەژمارەکەت هەڵبژێرە | — | — | forgot_password_screen.dart — عنوان ورقة الاختيار والعنصر النائب | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 564 | `accountLevelRequired` | LOW | **NOT_REVIEWED** | يرجى اختيار مستوى الحساب | تکایە ئاستی هەژمار هەڵبژێرە | — | — | forgot_password_screen.dart — رسالة التحقق | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 565 | `accountLevelHint` | LOW | **NOT_REVIEWED** | تجده في صفحة نقاط المجرّة أو الحساب | لە لاپەڕەی خاڵەکانی گەلاکسی یان هەژمار دەیدۆزیتەوە | — | «خاڵەکانی گەلاکسی» من المسرد المقفل. | forgot_password_screen.dart — تلميح تحت الحقل | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 566 | `submitRequest` | LOW | **NOT_REVIEWED** | إرسال الطلب | ناردنی داواکاری | — | — | forgot_password_screen.dart — الزرّ الرئيسي | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 567 | `backToLogin` | LOW | **NOT_REVIEWED** | العودة لتسجيل الدخول | گەڕانەوە بۆ چوونەژوورەوە | — | — | account_pending_screen.dart — الزرّ الرئيسي | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 568 | `photoUploading` | LOW | **NOT_REVIEWED** | جارٍ رفع الصورة… | وێنەکە بار دەکرێت… | — | وصف المصغّرة أثناء الرفع؛ الحذف «…» محرف واحد. | write_review_screen.dart pending local thumbnail (semantics label) | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 569 | `reminderAlreadySet` | LOW | **NOT_REVIEWED** | التذكير مفعَّل مسبقاً | بیرخستنەوەکە پێشتر چالاککراوە | — | — | SnackBar — اشتراك مكرّر | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 570 | `reminderCancelled` | LOW | **NOT_REVIEWED** | أُلغي التذكير | بیرخستنەوەکە هەڵوەشێنرایەوە | — | — | SnackBar — إلغاء التذكير | — | **NEEDS_NATIVE_REVIEW** | PENDING |
-| 571 | `checkApprovalNow` | LOW | **NOT_REVIEWED** | التحقق من الموافقة الآن | ئێستا پەسەندکردنەکە بپشکنە | — | مسوّدة (2026-11-23، الدخول التلقائي بعد الموافقة) — لم يراجعه ناطق. | account_pending_screen.dart — زرّ يسأل الخادم عن الموافقة الآن | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 317 | `notificationsLoadFailed` | MEDIUM | **NOT_REVIEWED** | تعذّر تحميل الإشعارات — حاول مرة أخرى. | بارکردنی ئاگادارکردنەوەکان سەرکەوتوو نەبوو — دووبارە هەوڵ بدەوە. | — | — | حالة خطأ في قائمة الإشعارات (STEP 95) — على نمط levelsLoadFailed | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 318 | `minutesAgo` | MEDIUM | **NOT_REVIEWED** | قبل {count} دقيقة | {count} خولەک لەمەوپێش | — | — | وقت نسبي | count | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 319 | `hoursAgo` | MEDIUM | **NOT_REVIEWED** | قبل {count} ساعة | {count} کاتژمێر لەمەوپێش | — | — | وقت نسبي | count | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 320 | `daysAgo` | MEDIUM | **NOT_REVIEWED** | قبل {count} يوم | {count} ڕۆژ لەمەوپێش | — | — | وقت نسبي | count | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 321 | `prefOrders` | MEDIUM | **NOT_REVIEWED** | الطلبات | داواکارییەکان | — | — | تفضيل إشعارات — key=orders لدى الخادم | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 322 | `prefReviews` | MEDIUM | **NOT_REVIEWED** | التقييمات | هەڵسەنگاندنەکان | — | — | تفضيل إشعارات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 323 | `prefStock` | MEDIUM | **NOT_REVIEWED** | توفر المنتجات | بەردەستبوونی بەرهەمەکان | — | — | تفضيل إشعارات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 324 | `prefOffers` | MEDIUM | **NOT_REVIEWED** | العروض | داشکاندنەکان | — | نفس كردية offers — نفس المفهوم | تفضيل إشعارات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 325 | `prefBirthday` | MEDIUM | **NOT_REVIEWED** | عيد الميلاد | ڕۆژی لەدایکبوون | — | — | تفضيل إشعارات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 326 | `shortDate` | MEDIUM | **NOT_REVIEWED** | {day} {month} | {day}ی {month} | — | السوراني يربط اليوم بالشهر بـ«ی» الإضافة | «15 سبتمبر» — يوم وشهر بلا سنة | day, month | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 327 | `unitMinuteOne` | MEDIUM | **NOT_REVIEWED** | دقيقة | خولەک | — | السوراني بلا مثنّى: خانة «الاثنين» تحمل الرقم صراحةً وإلّا ضاع العدد. التفريع العربي محفوظ كما هو ولم يُحذف | formatRemaining — العدد 1 والعدد >10 | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 328 | `unitMinuteMany` | MEDIUM | **NOT_REVIEWED** | دقائق | خولەک | — | السوراني بلا مثنّى: خانة «الاثنين» تحمل الرقم صراحةً وإلّا ضاع العدد. التفريع العربي محفوظ كما هو ولم يُحذف | formatRemaining — 3..10 داخل countWithUnit | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 329 | `unitHourOne` | MEDIUM | **NOT_REVIEWED** | ساعة | کاتژمێر | — | السوراني بلا مثنّى: خانة «الاثنين» تحمل الرقم صراحةً وإلّا ضاع العدد. التفريع العربي محفوظ كما هو ولم يُحذف | formatRemaining | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 330 | `unitHourMany` | MEDIUM | **NOT_REVIEWED** | ساعات | کاتژمێر | — | السوراني بلا مثنّى: خانة «الاثنين» تحمل الرقم صراحةً وإلّا ضاع العدد. التفريع العربي محفوظ كما هو ولم يُحذف | formatRemaining | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 331 | `unitDayOne` | MEDIUM | **NOT_REVIEWED** | يوم | ڕۆژ | — | السوراني بلا مثنّى: خانة «الاثنين» تحمل الرقم صراحةً وإلّا ضاع العدد. التفريع العربي محفوظ كما هو ولم يُحذف | formatRemaining | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 332 | `unitDayMany` | MEDIUM | **NOT_REVIEWED** | أيام | ڕۆژ | — | السوراني بلا مثنّى: خانة «الاثنين» تحمل الرقم صراحةً وإلّا ضاع العدد. التفريع العربي محفوظ كما هو ولم يُحذف | formatRemaining | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 333 | `galaxyPointsSubtitle` | MEDIUM | **NOT_REVIEWED** | كل نقطة تقربك لمستوى أعلى | هەر خاڵێک نزیکت دەکاتەوە لە ئاستێکی بەرزتر | — | — | ترويسة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 334 | `yourLevels` | MEDIUM | **NOT_REVIEWED** | مستوياتك في المجرّة | ئاستەکانت لە گەلاکسیدا | — | — | عنوان كتلة سُلّم المستويات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 335 | `howPointsWork` | MEDIUM | **NOT_REVIEWED** | كيف تعمل النقاط؟ | خاڵەکان چۆن کار دەکەن؟ | — | — | عنوان كتلة الشرح | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 336 | `noActivityBody` | MEDIUM | **NOT_REVIEWED** | ستظهر هنا نقاطك فور استلام أول طلب أو نشر أول تقييم. | هەرکە یەکەم داواکارییەکەت وەربگریت یان یەکەم هەڵسەنگاندن بڵاو بکەیتەوە خاڵەکانت لێرە دەردەکەون. | — | — | EmptyState سطر | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 337 | `levelsLoadFailed` | MEDIUM | **NOT_REVIEWED** | تعذّر تحميل المستويات — حاول مرة أخرى. | بارکردنی ئاستەکان سەرکەوتوو نەبوو — دووبارە هەوڵ بدەوە. | — | — | حالة خطأ في سُلّم المستويات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 338 | `pointsExplainerIntro` | MEDIUM | **NOT_REVIEWED** | تجمع النقاط من مشترياتك ومن تقييماتك، وكلما زادت ارتفع مستواك. | خاڵ لە کڕینەکانت و لە هەڵسەنگاندنەکانتەوە کۆدەکەیتەوە، و هەرچەندە زیاتر بن ئاستەکەت بەرزتر دەبێت. | — | — | مقدّمة كتلة الشرح | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 339 | `rulePerWrittenReview` | MEDIUM | **NOT_REVIEWED** | عند نشر تقييم مكتوب لمنتج | کاتێک هەڵسەنگاندنێکی نووسراو بۆ بەرهەمێک بڵاو دەکەیتەوە | — | — | قاعدة نقاط التقييم | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 340 | `rulePerPhotoReview` | MEDIUM | **NOT_REVIEWED** | عند إرفاق صور بالتقييم (من صورة إلى خمس) | کاتێک وێنە بە هەڵسەنگاندنەوە هاوپێچ دەکەیت (لە یەک وێنەوە تا پێنج) | — | — | قاعدة نقاط الصور | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 341 | `birthdayTitle` | MEDIUM | **NOT_REVIEWED** | 🎂 تاريخ ميلادك | 🎂 ڕۆژی لەدایکبوونت | — | — | عنوان حوار تاريخ الميلاد | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 342 | `day` | MEDIUM | **NOT_REVIEWED** | اليوم | ڕۆژ | — | حقل تاريخ — يختلف عن today «ئەمڕۆ» الزمنية رغم تطابق العربية | تسمية حقل اليوم في حوار الميلاد | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 343 | `birthdaySaveFailed` | MEDIUM | **NOT_REVIEWED** | تعذّر حفظ تاريخ الميلاد، حاول مرة أخرى | پاشەکەوتکردنی ڕۆژی لەدایکبوون سەرکەوتوو نەبوو، دووبارە هەوڵ بدەوە | — | — | رسالة احتياطية | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 344 | `happyBirthday` | MEDIUM | **NOT_REVIEWED** | 🎂 عيد ميلاد سعيد! | 🎂 ڕۆژی لەدایکبوونت پیرۆز بێت! | — | — | بطاقة عيد الميلاد عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 345 | `orderData` | MEDIUM | **NOT_REVIEWED** | بيانات الطلب | زانیاری داواکاری | — | — | order_data عنوان الشاشة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 346 | `province` | MEDIUM | **NOT_REVIEWED** | المحافظة | پارێزگا | — | — | تسمية المحافظة في الطلب والتفاصيل | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 347 | `deliveryCost` | MEDIUM | **NOT_REVIEWED** | تكلفة التوصيل | تێچووی گەیاندن | — | — | تسمية عامة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 348 | `fullAddress` | MEDIUM | **NOT_REVIEWED** | العنوان الكامل | ناونیشانی تەواو | — | — | تسمية حقل العنوان الكامل | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 349 | `confirmOrder` | MEDIUM | **NOT_REVIEWED** | تأكيد إرسال الطلب | پشتڕاستکردنەوەی ناردنی داواکاری | — | — | تسمية إجراء | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 350 | `orderSentSuccessfully` | MEDIUM | **NOT_REVIEWED** | تم إرسال طلبك بنجاح. | داواکارییەکەت بە سەرکەوتوویی نێردرا. | — | — | رسالة نجاح | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 351 | `prefsLoadFailed` | MEDIUM | **NOT_REVIEWED** | تعذّر تحميل تفضيلاتك، أعد المحاولة. | بارکردنی ڕێکخستنەکانت سەرکەوتوو نەبوو، دووبارە هەوڵ بدەوە. | — | — | ملاحظة خطأ | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 352 | `personalizeTitle` | MEDIUM | **NOT_REVIEWED** | لنُهيّئ تجربتك | با ئەزموونەکەت ڕێک بخەین | — | — | personalize عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 353 | `personalizeBody` | MEDIUM | **NOT_REVIEWED** | اختر لغتك والمظهر المناسب لك. يمكنك تغييرهما في أي وقت من الإعدادات. | زمان و ڕووکاری گونجاو بۆ خۆت هەڵبژێرە. هەر کاتێک بتەوێت لە ڕێکخستنەکانەوە دەیانگۆڕیت. | — | — | personalize سطر | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 354 | `defaultLanguage` | MEDIUM | **NOT_REVIEWED** | اللغة الافتراضية | زمانی بنەڕەت | — | — | سطر فرعي على بطاقة العربية | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 355 | `ctaLetsStart` | MEDIUM | **NOT_REVIEWED** | لنبدأ | با دەست پێبکەین | — | — | onboarding زر الشريحة الأولى | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 356 | `birthdaySavedOn` | MEDIUM | **NOT_REVIEWED** | 🎂 تاريخ ميلادك محفوظ — {date} | 🎂 ڕۆژی لەدایکبوونت پاشەکەوتکرا — {date} | — | — | بطاقة في الحساب | date | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 357 | `birthdayDiscountNote` | MEDIUM | **NOT_REVIEWED** | خصم {percent}٪ على طلب واحد بيوم ميلادك. | داشکاندنی {percent}٪ لەسەر یەک داواکاری لە ڕۆژی لەدایکبوونتدا. | — | — | سطر تحت بطاقة الميلاد | percent | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 358 | `followUs` | MEDIUM | **NOT_REVIEWED** | تابعنا وتواصل معنا | شوێنمان بکەوە و پەیوەندیمان پێوە بکە | — | — | عنوان مجموعة التواصل | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 359 | `socialTiktok` | MEDIUM | **NOT_REVIEWED** | تيك توك | تیک تۆک | — | اسم علامة يُنقَل صوتياً كما نقلته العربية، لا يُترجَم | اسم منصّة — منقول للحروف الكردية | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 360 | `socialInstagram` | MEDIUM | **NOT_REVIEWED** | إنستغرام | ئینستاگرام | — | — | اسم منصّة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 361 | `socialWhatsapp` | MEDIUM | **NOT_REVIEWED** | واتساب | واتسئاپ | — | — | اسم منصّة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 362 | `avatarUploadFailed` | MEDIUM | **NOT_REVIEWED** | تعذّر رفع الصورة، تأكد من اتصالك وحاول مرة أخرى | بارکردنی وێنەکە سەرکەوتوو نەبوو، لە پەیوەندییەکەت دڵنیابەرەوە و دووبارە هەوڵ بدەوە | — | — | رسالة احتياطية | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 363 | `levelNumberAndNameLong` | MEDIUM | **NOT_REVIEWED** | المستوى {number} — {name} | ئاستی {number} — {name} | — | — | بطاقة الحساب — «المستوى» بأل التعريف بخلاف levelNumberAndName | name, number | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 364 | `pointsToNextLevel` | MEDIUM | **NOT_REVIEWED** | باقي {count} نقطة للمستوى التالي | {count} خاڵ ماوە بۆ ئاستی داهاتوو | — | — | بطاقة الحساب | count | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 365 | `onbExclusiveProducts` | MEDIUM | **NOT_REVIEWED** | منتجات حصرية | بەرهەمی تایبەت | — | — | شريحة 1 عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 366 | `onbWorldTitle` | MEDIUM | **NOT_REVIEWED** | كل ما يخص عالمك، بمكان واحد | هەرچی پەیوەندی بە جیهانتەوە هەیە، لە یەک شوێندا | — | — | شريحة 2 عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 367 | `onbWorldBody` | MEDIUM | **NOT_REVIEWED** | منتجات حصرية ومبتكرة تلبي تطلعاتكم | بەرهەمی تایبەت و داهێنەرانە کە چاوەڕوانییەکانتان دەهێنێتە دی | — | — | شريحة 2 سطر | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 368 | `onbCodTitle` | MEDIUM | **NOT_REVIEWED** | اطلب اليوم، وادفع عند الاستلام | ئەمڕۆ داوا بکە، و لە کاتی وەرگرتن پارە بدە | — | — | شريحة 3 عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 369 | `updateLinkUnavailable` | MEDIUM | **NOT_REVIEWED** | رابط التحديث غير متوفر حالياً — حدّث التطبيق من المتجر. | بەستەری نوێکردنەوە لە ئێستادا بەردەست نییە — لە فرۆشگاوە ئەپەکە نوێ بکەرەوە. | — | — | SnackBar | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 370 | `updateRequiredTitle` | MEDIUM | **NOT_REVIEWED** | يلزم تحديث التطبيق | پێویستە ئەپەکە نوێ بکرێتەوە | — | — | عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 371 | `updateAvailableMessage` | MEDIUM | **NOT_REVIEWED** | صدرت نسخة أحدث من مجرة الأوتاكو فيها آخر التحسينات. حدّث الآن أو لاحقاً. | وەشانێکی نوێتری گەلاکسی ئۆتاکو دەرچووە کە دوایین باشترکردنەکانی تێدایە. ئێستا یان دواتر نوێی بکەرەوە. | — | STEP 70 — نصّ تنبيه التحديث الاختياري؛ اسم العلامة كما في updateRequiredMessage. | رسالة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 372 | `pairOffer` | MEDIUM | **NOT_REVIEWED** | قطعتان بـ{price} | دوو دانە بە {price} | — | STEP 70 — عرض القطعتين (085) تحت السعر؛ {price} مبلغٌ منسَّق بـpriceIqd. «دانە» كما في lastPiecesCount. | شارة سعر | price | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 373 | `offlineShort` | MEDIUM | **NOT_REVIEWED** | غير متصل بالإنترنت | پەیوەندی ئینتەرنێت نییە | — | — | شريط علوي مختصر | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 374 | `offlineTitle` | MEDIUM | **NOT_REVIEWED** | لا يوجد اتصال بالإنترنت | هیچ پەیوەندییەکی ئینتەرنێت نییە | — | — | شاشة الحاجز عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 375 | `offlineBody` | MEDIUM | **NOT_REVIEWED** | تحقّق من اتصالك وحاول مرة أخرى. | لە پەیوەندییەکەت دڵنیابەرەوە و دووبارە هەوڵ بدەوە. | — | 2026-09-20: حُذفت الجملة الثانية «يحتاج المتجر إلى اتصال بالإنترنت» بقرار المنتج؛ الكردية اختُصرت تبعاً. | شاشة الحاجز سطر | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 376 | `genericError` | MEDIUM | **NOT_REVIEWED** | حدث خطأ | هەڵەیەک ڕوویدا | — | — | AnimeErrorState عنوان افتراضي | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 377 | `subcategoriesCount` | MEDIUM | **NOT_REVIEWED** | {count} قسم فرعي | {count} بەشی لاوەکی | — | — | بطاقة القسم | count | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 378 | `splashTagline` | MEDIUM | **NOT_REVIEWED** | عالم الأنمي بين يديك | جیهانی ئەنیمە لە نێو دەستەکانتدا | — | — | سطر تحت الشعار | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 379 | `errServerStatus` | MEDIUM | **NOT_REVIEWED** | خطأ من الخادم ({status}) | هەڵە لە ڕاژەکارەوە ({status}) | — | — | api_client — الرمز تشخيصي | status | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 380 | `errTimeout` | MEDIUM | **NOT_REVIEWED** | انتهت مهلة الاتصال — حاول مرة أخرى ({detail}) | ماوەی پەیوەندی تەواو بوو — دووبارە هەوڵ بدەوە ({detail}) | — | — | api_client مهلة | detail | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 381 | `errConnection` | MEDIUM | **NOT_REVIEWED** | تعذر الاتصال بالخادم — تحقق من الإنترنت ({detail}) | پەیوەندیکردن بە ڕاژەکارەوە سەرکەوتوو نەبوو — ئینتەرنێت بپشکنە ({detail}) | — | — | api_client انقطاع | detail | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 382 | `navHome` | MEDIUM | **NOT_REVIEWED** | الرئيسية | سەرەکی | — | من الترجمات الـ17 السابقة — دُقّقت مقابل قفل الأسلوب والمسرد ولم تُعدَّل (القاعدة ٣٥) | التنقّل السفلي | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 383 | `navCategories` | MEDIUM | **NOT_REVIEWED** | الأقسام | بەشەکان | — | من الترجمات الـ17 السابقة — دُقّقت مقابل قفل الأسلوب والمسرد ولم تُعدَّل (القاعدة ٣٥) | التنقّل السفلي | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 384 | `navCommunity` | MEDIUM | **NOT_REVIEWED** | المجتمع | کۆمەڵگا | — | من الترجمات الـ17 السابقة — دُقّقت مقابل قفل الأسلوب والمسرد ولم تُعدَّل (القاعدة ٣٥) | التنقّل السفلي | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 385 | `navFavorites` | MEDIUM | **NOT_REVIEWED** | المفضلة | دڵخوازەکان | — | من الترجمات الـ17 السابقة — دُقّقت مقابل قفل الأسلوب والمسرد ولم تُعدَّل (القاعدة ٣٥) | التنقّل السفلي | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 386 | `navCart` | MEDIUM | **NOT_REVIEWED** | السلة | سەبەتە | — | من الترجمات الـ17 السابقة — دُقّقت مقابل قفل الأسلوب والمسرد ولم تُعدَّل (القاعدة ٣٥) | التنقّل السفلي | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 387 | `navAccount` | MEDIUM | **NOT_REVIEWED** | الحساب | هەژمار | — | من الترجمات الـ17 السابقة — دُقّقت مقابل قفل الأسلوب والمسرد ولم تُعدَّل (القاعدة ٣٥) | التنقّل السفلي | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 388 | `settings` | MEDIUM | **NOT_REVIEWED** | الإعدادات | ڕێکخستنەکان | — | من الترجمات الـ17 السابقة — دُقّقت مقابل قفل الأسلوب والمسرد ولم تُعدَّل (القاعدة ٣٥) | الإعدادات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 389 | `language` | MEDIUM | **NOT_REVIEWED** | اللغة | زمان | — | من الترجمات الـ17 السابقة — دُقّقت مقابل قفل الأسلوب والمسرد ولم تُعدَّل (القاعدة ٣٥) | الإعدادات/التخصيص | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 390 | `theme` | MEDIUM | **NOT_REVIEWED** | المظهر | ڕووکار | — | من الترجمات الـ17 السابقة — دُقّقت مقابل قفل الأسلوب والمسرد ولم تُعدَّل (القاعدة ٣٥) | الإعدادات/التخصيص | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 391 | `themeLight` | MEDIUM | **NOT_REVIEWED** | فاتح | ڕووناک | — | من الترجمات الـ17 السابقة — دُقّقت مقابل قفل الأسلوب والمسرد ولم تُعدَّل (القاعدة ٣٥) | التخصيص | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 392 | `themeDark` | MEDIUM | **NOT_REVIEWED** | داكن | تاریک | — | من الترجمات الـ17 السابقة — دُقّقت مقابل قفل الأسلوب والمسرد ولم تُعدَّل (القاعدة ٣٥) | التخصيص | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 393 | `notifications` | MEDIUM | **NOT_REVIEWED** | الإشعارات | ئاگادارکردنەوەکان | — | من الترجمات الـ17 السابقة — دُقّقت مقابل قفل الأسلوب والمسرد ولم تُعدَّل (القاعدة ٣٥) | الإشعارات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 394 | `galaxyPoints` | MEDIUM | **NOT_REVIEWED** | نقاط المجرّة | خاڵەکانی گەلاکسی | — | من الترجمات الـ17 السابقة — دُقّقت مقابل قفل الأسلوب والمسرد ولم تُعدَّل (القاعدة ٣٥) | نقاط المجرّة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 395 | `myOrders` | MEDIUM | **NOT_REVIEWED** | طلباتي | داواکارییەکانم | — | من الترجمات الـ17 السابقة — دُقّقت مقابل قفل الأسلوب والمسرد ولم تُعدَّل (القاعدة ٣٥) | الطلبات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 396 | `logout` | MEDIUM | **NOT_REVIEWED** | تسجيل الخروج | چوونەدەرەوە | — | من الترجمات الـ17 السابقة — دُقّقت مقابل قفل الأسلوب والمسرد ولم تُعدَّل (القاعدة ٣٥) | الحساب | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 397 | `save` | MEDIUM | **NOT_REVIEWED** | حفظ | پاشەکەوتکردن | — | من الترجمات الـ17 السابقة — دُقّقت مقابل قفل الأسلوب والمسرد ولم تُعدَّل (القاعدة ٣٥) | حوارات عامّة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 398 | `startupFailed` | MEDIUM | **NOT_REVIEWED** | تعذّر تشغيل التطبيق — تحقق من اتصالك ثم أعد المحاولة. | نەتوانرا ئەپەکە دەستپێبکات — پەیوەندییەکەت بپشکنە و دووبارە هەوڵبدەوە. | — | يظهر حين تفشل خطوة إقلاع مطلوبة؛ الصيغة تطلب فعلاً من المستخدم لا تصف عطباً فقط. | splash_screen.dart — حالة تعذّر الإقلاع مع زر إعادة المحاولة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 399 | `gender` | MEDIUM | **NOT_REVIEWED** | الجنس | ڕەگەز | — | اسمُ الحقل لا خطاب. كانت ثابتاً عربياً في GenderedStrings بلا مسار كردي — نُقل إلى AppStrings. | gender_selector.dart — عنوان الحقل · settings_screen.dart — بطاقة الحساب وعنوان الورقة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 400 | `genderRequired` | MEDIUM | **NOT_REVIEWED** | يرجى اختيار الجنس | تکایە ڕەگەز هەڵبژێرە | — | فعل أمر — السوراني لا يصرّفه بالجنس، صيغة واحدة. | register_screen.dart — رسالة التحقق تحت البطاقتين | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 401 | `forgotPasswordIntro` | MEDIUM | **NOT_REVIEWED** | هذه البيانات تساعد الإدارة على التحقّق من أنك صاحب الحساب. | ئەم زانیارییانە یارمەتی بەڕێوەبەرایەتی دەدەن بۆ دڵنیابوون لەوەی کە خاوەنی هەژمارەکەیت. | — | صيغة محايدة عمداً: الزائر بلا جلسة فلا جنس يُعرف. | forgot_password_screen.dart — subtitle | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 402 | `pendingAdminReview` | MEDIUM | **NOT_REVIEWED** | بانتظار مراجعة الإدارة | چاوەڕوانی پێداچوونەوەی بەڕێوەبەرایەتی | — | — | account_pending_screen.dart — كبسولة الحالة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 403 | `stepAdminContactsWhatsapp` | MEDIUM | **NOT_REVIEWED** | تتواصل معك الإدارة عبر واتساب للتحقق | بەڕێوەبەرایەتی لە ڕێگەی واتسئاپەوە پەیوەندیت پێوە دەکات بۆ پشتڕاستکردنەوە | — | — | account_pending_screen.dart — الخطوة ١ | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 404 | `stepAdminApprovesAccount` | MEDIUM | **NOT_REVIEWED** | بعد التحقق يُفعَّل حسابك | دوای پشتڕاستکردنەوە هەژمارەکەت چالاک دەکرێت | — | — | account_pending_screen.dart — الخطوة ٢ (تسجيل) | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 405 | `stepLoginWithPassword` | MEDIUM | **NOT_REVIEWED** | تسجّل الدخول بكلمة المرور التي اخترتها | بە وشەی نهێنییەکەی هەڵتبژاردووە دەچیتە ژوورەوە | — | فعل مضارع مخاطَب — الكردية صيغة واحدة. | account_pending_screen.dart — الخطوة ٣ (تسجيل) | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 406 | `showPassword` | MEDIUM | **NOT_REVIEWED** | إظهار كلمة المرور | پیشاندانی وشەی نهێنی | — | وصف زرّ العين للقارئ الصوتي. | settings_screen.dart change-password eye toggle (tooltip/semantics) | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 407 | `hidePassword` | MEDIUM | **NOT_REVIEWED** | إخفاء كلمة المرور | شاردنەوەی وشەی نهێنی | — | وصف زرّ العين للقارئ الصوتي. | settings_screen.dart change-password eye toggle (tooltip/semantics) | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 408 | `genderGateTitle` | MEDIUM | **NOT_REVIEWED** | خطوة أخيرة قبل المتابعة | هەنگاوێکی کۆتایی پێش بەردەوامبوون | — | حاجز إلزامي بعد الدخول. «بەردەوامبوون» كما في continueLabel. | gender_required_gate.dart — عنوان حاجز إكمال الجنس (D5) لحسابٍ قديم بلا جنس | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 409 | `deleteAccount` | MEDIUM | **NOT_REVIEWED** | حذف الحساب | سڕینەوەی هەژمار | — | — | settings_screen: عنوان مجموعة وصفّ «حذف الحساب» + عنوان حوار التأكيد | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 410 | `deleteAccountContinue` | MEDIUM | **NOT_REVIEWED** | المتابعة إلى الموقع | بەردەوامبوون بۆ ماڵپەڕ | — | — | settings_screen: زرّ التأكيد في حوار حذف الحساب | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 411 | `privacyPolicy` | MEDIUM | **NOT_REVIEWED** | سياسة الخصوصية | سیاسەتی تایبەتمەندی | — | المصطلح نفسه في termsNotice (gender.dart): «سیاسەتی تایبەتمەندی». | login_screen: رابط نصّي أسفل النموذج يفتح صفحة سياسة الخصوصية | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 412 | `remindMe` | MEDIUM | **NOT_REVIEWED** | ذكرني | بیرم بخەرەوە | — | صيغة أمر موجّهة للمتجر؛ «بیرم بخەرەوە» = ذكّرني | product_detail_screen.dart — زرّ «ذكرني» لمنتجٍ لم يُعلن سعره وله موعد قادم | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 413 | `reminderActiveCancel` | MEDIUM | **NOT_REVIEWED** | سنذكّرك — إلغاء التذكير | بیرت دەخەینەوە — هەڵوەشاندنەوەی بیرخستنەوە | — | الشرطة كما في «waitingCancelAlert» | restock_notify_button.dart — الزرّ بعد الاشتراك (يلغي التذكير) | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 414 | `reminderSet` | MEDIUM | **NOT_REVIEWED** | سنذكّرك حين يصبح المنتج متاحاً 🔔 | کاتێک بەرهەمەکە بەردەست بوو بیرت دەخەینەوە 🔔 | — | الإيموجي في موضعه | SnackBar نجاح الاشتراك | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 415 | `stepAutoLoginAfterApproval` | MEDIUM | **NOT_REVIEWED** | بعد الموافقة يتمّ دخولك تلقائياً عند فتح التطبيق | دوای پەسەندکردن، کاتێک ئەپەکە دەکەیتەوە خۆکارانە دەچیتە ژوورەوە | — | مسوّدة (2026-11-23، الدخول التلقائي بعد الموافقة) — لم يراجعه ناطق. | account_pending_screen.dart — الخطوة الثالثة حين حُفظت تذكرة الدخول التلقائي | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 416 | `stillPendingReview` | MEDIUM | **NOT_REVIEWED** | طلبك ما زال قيد المراجعة | داواکارییەکەت هێشتا لە پێداچوونەوەدایە | — | مسوّدة (2026-11-23، الدخول التلقائي بعد الموافقة) — لم يراجعه ناطق. | account_pending_screen.dart — شريطٌ بعد «التحقق من الموافقة» والطلب معلَّق | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 417 | `searchHint` | LOW | **NOT_REVIEWED** | ابحث عن منتج… | بەدوای بەرهەمێکدا بگەڕێ… | — | صيغة أمر كما في العربية؛ الحذف «…» محرف واحد | search_screen.dart — TextField hintText | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 418 | `selectedProducts` | LOW | **NOT_REVIEWED** | منتجات مختارة | بەرهەمی هەڵبژێردراو | — | — | home_screen.dart:159 — ProductSection title | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 419 | `price` | LOW | **NOT_REVIEWED** | السعر | نرخ | — | — | product_detail — تسمية | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 420 | `description` | LOW | **NOT_REVIEWED** | الوصف | وەسف | — | — | product_detail:371 — عنوان قسم | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 421 | `quantity` | LOW | **NOT_REVIEWED** | الكمية | بڕ | — | — | product_detail:404 — عنوان مُنتقي الكمية | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 422 | `welcomeTo` | LOW | **NOT_REVIEWED** | أهلاً بك في | بەخێربێیت بۆ | — | — | home_screen:258 — سطر فوق اسم المتجر مباشرة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 423 | `seeAll` | LOW | **NOT_REVIEWED** | عرض الكل | هەموویان ببینە | — | — | home_compositions:36 — رابط بجانب عنوان القسم | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 424 | `promoActiveDiscounts` | LOW | **NOT_REVIEWED** | خصومات فعّالة | داشکاندنی چالاک | — | — | home_compositions:312 — عنوان بطاقة الخصومات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 425 | `addToFavorites` | LOW | **NOT_REVIEWED** | إضافة إلى المفضلة | زیادکردن بۆ دڵخوازەکان | — | — | تسمية إجراء | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 426 | `editProfile` | LOW | **NOT_REVIEWED** | تعديل الملف الشخصي | دەستکاری پرۆفایل | — | — | تسمية إجراء في الحساب | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 427 | `all` | LOW | **NOT_REVIEWED** | الكل | هەموو | — | — | community_screen:214 — رقاقة «الكل» في مرشّح الأقسام | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 428 | `retry` | LOW | **NOT_REVIEWED** | إعادة المحاولة | دووبارە هەوڵدانەوە | — | — | زر إعادة المحاولة في حالات الخطأ | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 429 | `back` | LOW | **NOT_REVIEWED** | العودة | گەڕانەوە | — | — | order_detail:114 — actionLabel لحالة الخطأ | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 430 | `login` | LOW | **NOT_REVIEWED** | تسجيل الدخول | چوونەژوورەوە | — | — | login_screen العنوان والزر | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 431 | `register` | LOW | **NOT_REVIEWED** | إنشاء حساب | دروستکردنی هەژمار | — | — | register_screen العنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 432 | `phoneNumber` | LOW | **NOT_REVIEWED** | رقم الهاتف | ژمارەی مۆبایل | — | — | حقل الهاتف في الدخول/التسجيل/الاستعادة/الطلب | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 433 | `password` | LOW | **NOT_REVIEWED** | كلمة المرور | وشەی نهێنی | — | — | حقل كلمة المرور | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 434 | `username` | LOW | **NOT_REVIEWED** | اسم المستخدم | ناوی بەکارهێنەر | — | — | حقل الاسم في التسجيل والإعدادات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 435 | `verifyCode` | LOW | **NOT_REVIEWED** | رمز التحقق | کۆدی پشتڕاستکردنەوە | — | — | otp_verification عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 436 | `sendCode` | LOW | **NOT_REVIEWED** | إرسال رمز التحقق | ناردنی کۆدی پشتڕاستکردنەوە | — | — | زر إرسال الرمز | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 437 | `sendVerifyCode` | LOW | **NOT_REVIEWED** | إرسال رمز التحقق | ناردنی کۆدی پشتڕاستکردنەوە | — | — | register_screen:230 زر | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 438 | `confirmPhone` | LOW | **NOT_REVIEWED** | تأكيد رقم الهاتف | پشتڕاستکردنەوەی ژمارەی مۆبایل | — | — | تسمية إجراء | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 439 | `phoneRequired` | LOW | **NOT_REVIEWED** | يرجى إدخال رقم الهاتف | تکایە ژمارەی مۆبایل بنووسە | — | — | order_data مُدقّق الحقل | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 440 | `phoneRequiredShort` | LOW | **NOT_REVIEWED** | يرجى إدخال رقم الهاتف | تکایە ژمارەی مۆبایل بنووسە | — | — | مُدقّق حقل الهاتف في شاشات المصادقة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 441 | `phoneInvalid` | LOW | **NOT_REVIEWED** | رقم الهاتف غير صحيح | ژمارەی مۆبایل هەڵەیە | — | — | مُدقّق الحقل | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 442 | `passwordRequired` | LOW | **NOT_REVIEWED** | يرجى إدخال كلمة المرور | تکایە وشەی نهێنی بنووسە | — | — | مُدقّق الحقل | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 443 | `currentPassword` | LOW | **NOT_REVIEWED** | كلمة المرور الحالية | وشەی نهێنی ئێستا | — | — | settings_screen:329 حقل | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 444 | `newPassword` | LOW | **NOT_REVIEWED** | كلمة المرور الجديدة | وشەی نهێنی نوێ | — | — | حقل | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 445 | `confirmPassword` | LOW | **NOT_REVIEWED** | تأكيد كلمة المرور | پشتڕاستکردنەوەی وشەی نهێنی | — | — | reset_password حقل | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 446 | `required` | LOW | **NOT_REVIEWED** | مطلوب | پێویستە | — | — | مُدقّق مختصر لحقل فارغ | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 447 | `usernameRequired` | LOW | **NOT_REVIEWED** | يرجى إدخال اسم المستخدم | تکایە ناوی بەکارهێنەر بنووسە | — | — | مُدقّق | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 448 | `usernameTooShort` | LOW | **NOT_REVIEWED** | اسم المستخدم قصير جداً | ناوی بەکارهێنەر زۆر کورتە | — | — | مُدقّق | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 449 | `forgotPasswordTitle` | LOW | **NOT_REVIEWED** | نسيت كلمة المرور | وشەی نهێنی لەبیرچوو | — | بلا استفهام — عنوان لا سؤال، بخلاف forgotPassword | forgot_password عنوان الشاشة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 450 | `sendCodeShort` | LOW | **NOT_REVIEWED** | إرسال الرمز | ناردنی کۆد | — | — | forgot_password:146 زر | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 451 | `confirmCode` | LOW | **NOT_REVIEWED** | تأكيد الرمز | پشتڕاستکردنەوەی کۆد | — | — | otp زر التأكيد | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 452 | `resendCode` | LOW | **NOT_REVIEWED** | إعادة إرسال الرمز | دووبارە ناردنی کۆد | — | — | otp زر بعد انتهاء العدّاد | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 453 | `devOtp` | LOW | **NOT_REVIEWED** | رمز التجربة: {code} | کۆدی تاقیکردنەوە: {code} | — | — | otp — يظهر في بيئة التطوير فقط | code | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 454 | `verifying` | LOW | **NOT_REVIEWED** | جاري التحقق… | پشتڕاست دەکرێتەوە… | — | — | otp_code_field أثناء التحقق | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 455 | `nameUpdated` | LOW | **NOT_REVIEWED** | تم تحديث الاسم | ناو نوێکرایەوە | — | — | SnackBar بعد تعديل الاسم | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 456 | `choiceUpdated` | LOW | **NOT_REVIEWED** | تم تحديث الاختيار | هەڵبژاردن نوێکرایەوە | — | — | SnackBar بعد تعديل الجنس | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 457 | `account` | LOW | **NOT_REVIEWED** | الحساب | هەژمار | — | — | settings_screen:120 عنوان مجموعة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 458 | `editDisplayName` | LOW | **NOT_REVIEWED** | تعديل اسم الحساب | دەستکاری ناوی هەژمار | — | — | settings صف وعنوان حوار | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 459 | `noCategoriesTitle` | LOW | **NOT_REVIEWED** | لا توجد أقسام بعد | هێشتا هیچ بەشێک نییە | — | — | AnimeEmptyState عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 460 | `search` | LOW | **NOT_REVIEWED** | بحث | گەڕان | — | — | category_products tooltip لأيقونة البحث | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 461 | `noProductsInCategoryTitle` | LOW | **NOT_REVIEWED** | لا توجد منتجات في هذا القسم | هیچ بەرهەمێک لەم بەشەدا نییە | — | — | EmptyState عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 462 | `backToCategories` | LOW | **NOT_REVIEWED** | رجوع للأقسام | گەڕانەوە بۆ بەشەکان | — | — | EmptyState actionLabel | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 463 | `noProductsHereTitle` | LOW | **NOT_REVIEWED** | لا توجد منتجات هنا | هیچ بەرهەمێک لێرە نییە | — | — | EmptyState داخل قسم فرعي | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 464 | `recentSearches` | LOW | **NOT_REVIEWED** | عمليات البحث الأخيرة | گەڕانە دواییەکان | — | — | search_screen عنوان مجموعة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 465 | `clearAll` | LOW | **NOT_REVIEWED** | مسح الكل | سڕینەوەی هەموو | — | — | زر بجانب عمليات البحث الأخيرة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 466 | `suggestedForYou` | LOW | **NOT_REVIEWED** | مقترحة لك | پێشنیار بۆ تۆ | — | — | عنوان مجموعة الاقتراحات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 467 | `noResultsTitle` | LOW | **NOT_REVIEWED** | لا توجد نتائج | هیچ ئەنجامێک نییە | — | — | EmptyState عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 468 | `browseCategories` | LOW | **NOT_REVIEWED** | تصفّح الأقسام | بەشەکان بگەڕێ | — | — | EmptyState actionLabel | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 469 | `renameCollection` | LOW | **NOT_REVIEWED** | إعادة تسمية المجموعة | گۆڕینی ناوی کۆمەڵە | — | — | حوار إعادة التسمية عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 470 | `collectionName` | LOW | **NOT_REVIEWED** | اسم المجموعة | ناوی کۆمەڵە | — | — | حقل الاسم في حواري الإنشاء والتسمية | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 471 | `deleteCollection` | LOW | **NOT_REVIEWED** | حذف المجموعة | سڕینەوەی کۆمەڵە | — | — | خيار في المُنتقي + عنوان حوار | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 472 | `delete` | LOW | **NOT_REVIEWED** | حذف | سڕینەوە | — | — | زر تأكيد الحذف | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 473 | `rename` | LOW | **NOT_REVIEWED** | إعادة تسمية | گۆڕینی ناو | — | — | خيار في مُنتقي المجموعة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 474 | `newCollection` | LOW | **NOT_REVIEWED** | مجموعة جديدة | کۆمەڵەی نوێ | — | — | زر وعنوان حوار الإنشاء | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 475 | `create` | LOW | **NOT_REVIEWED** | إنشاء | دروستکردن | — | — | زر تأكيد الإنشاء | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 476 | `addToCollection` | LOW | **NOT_REVIEWED** | إضافة إلى مجموعة | زیادکردن بۆ کۆمەڵە | — | — | عنوان الورقة السفلية | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 477 | `add` | LOW | **NOT_REVIEWED** | إضافة | زیادکردن | — | — | زر التبديل في ورقة الإضافة (مقابل إزالة) | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 478 | `collectionEmpty` | LOW | **NOT_REVIEWED** | المجموعة فارغة | کۆمەڵەکە بەتاڵە | — | — | EmptyState عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 479 | `removeFromCollection` | LOW | **NOT_REVIEWED** | إزالة من المجموعة | لابردن لە کۆمەڵە | — | — | حوار تأكيد الإزالة عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 480 | `discountPercentBadge` | LOW | **NOT_REVIEWED** | −{percent}٪ | −{percent}٪ | — | رموز فقط — مطابقة للعربية | شارة الخصم على بطاقة المنتج والتفاصيل | percent | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 481 | `noDescriptionYet` | LOW | **NOT_REVIEWED** | لا يوجد وصف لهذا المنتج بعد. | هێشتا وەسفێک بۆ ئەم بەرهەمە نییە. | — | — | product_detail قسم الوصف | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 482 | `availableOptions` | LOW | **NOT_REVIEWED** | الخيارات المتاحة | هەڵبژاردنە بەردەستەکان | — | — | product_detail:387 عنوان قسم الخيارات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 483 | `product` | LOW | **NOT_REVIEWED** | المنتج | بەرهەم | — | — | product_detail:619 عنوان الشاشة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 484 | `selectedBadge` | LOW | **NOT_REVIEWED** | مختار | هەڵبژێردراو | — | — | شارة «مختار» على بطاقة المنتج | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 485 | `favorites` | LOW | **NOT_REVIEWED** | المفضلة | دڵخوازەکان | — | — | favorites_screen عنوان + تبويب | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 486 | `myCollections` | LOW | **NOT_REVIEWED** | مجموعاتي | کۆمەڵەکانم | — | — | تبويب بجانب المفضلة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 487 | `favoritesEmptyTitle` | LOW | **NOT_REVIEWED** | مفضلتك فارغة | دڵخوازەکانت بەتاڵن | — | — | EmptyState عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 488 | `cartEmptyTitle` | LOW | **NOT_REVIEWED** | السلة فارغة | سەبەتەکە بەتاڵە | — | — | EmptyState عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 489 | `removeProduct` | LOW | **NOT_REVIEWED** | إزالة المنتج | لابردنی بەرهەم | — | — | حوار تأكيد الإزالة عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 490 | `remove` | LOW | **NOT_REVIEWED** | إزالة | لابردن | — | — | زر تأكيد الإزالة + تبديل في ورقة المجموعات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 491 | `viewCart` | LOW | **NOT_REVIEWED** | عرض السلة | سەبەتە ببینە | — | — | إجراء داخل SnackBar الإضافة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 492 | `recipientInfo` | LOW | **NOT_REVIEWED** | معلومات المستلم | زانیاری وەرگر | — | — | order_data عنوان بطاقة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 493 | `phoneHintExample` | LOW | **NOT_REVIEWED** | أدخل رقم الهاتف | ژمارەی مۆبایل بنووسە | — | أُلغيت بادئة 07 الثابتة من الحقل (2026-09-27): الزبون يكتب رقم الموبايل العراقي كاملاً بصيغته المحلية (07XXXXXXXXX، و07 بيده)، فصار النصّ النائب «أدخل رقم الهاتف» بطلب المنتج. الكردية تتبع تسمية الحقل «ژمارەی مۆبایل» وصيغة «تکایە ژمارەی مۆبایل بنووسە». | hint داخل حقل الهاتف (الدخول، إنشاء الحساب، استعادة كلمة المرور، بيانات الطلب) — الرقم كاملاً بلا بادئة مفروضة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 494 | `deliveryAddress` | LOW | **NOT_REVIEWED** | عنوان التوصيل | ناونیشانی گەیاندن | — | — | order_data عنوان بطاقة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 495 | `provinceRequired` | LOW | **NOT_REVIEWED** | يرجى اختيار المحافظة | تکایە پارێزگا هەڵبژێرە | — | — | مُدقّق | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 496 | `chooseZone` | LOW | **NOT_REVIEWED** | اختر المنطقة | ناوچە هەڵبژێرە | — | — | placeholder المُنتقي | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 497 | `fullAddressRequired` | LOW | **NOT_REVIEWED** | يرجى إدخال العنوان الكامل | تکایە ناونیشانی تەواو بنووسە | — | — | مُدقّق | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 498 | `addressTooShort` | LOW | **NOT_REVIEWED** | العنوان قصير جداً | ناونیشانەکە زۆر کورتە | — | — | مُدقّق | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 499 | `quantityCount` | LOW | **NOT_REVIEWED** | الكمية: {count} | بڕ: {count} | — | — | سطر تحت اسم المنتج في الملخّص | count | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 500 | `quantityValue` | LOW | **NOT_REVIEWED** | الكمية {count} | بڕ {count} | — | — | order_review — بلا نقطتين، بخلاف quantityCount | count | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 501 | `delivery` | LOW | **NOT_REVIEWED** | التوصيل | گەیاندن | — | — | سطر التوصيل في ملخّص الأسعار | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 502 | `noProvincesTitle` | LOW | **NOT_REVIEWED** | لا توجد محافظات | هیچ پارێزگایەک نییە | — | — | EmptyState عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 503 | `deliveryInfo` | LOW | **NOT_REVIEWED** | معلومات التوصيل | زانیاری گەیاندن | — | — | order_review عنوان بطاقة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 504 | `priceSummary` | LOW | **NOT_REVIEWED** | ملخّص الأسعار | کورتەی نرخەکان | — | — | order_review عنوان قسم | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 505 | `nextSteps` | LOW | **NOT_REVIEWED** | الخطوات التالية | هەنگاوەکانی داهاتوو | — | — | order_success عنوان قائمة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 506 | `stepPrepareDeliver` | LOW | **NOT_REVIEWED** | التجهيز والتوصيل | ئامادەکردن و گەیاندن | — | — | خطوة 3 | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 507 | `stepNumeral1` | LOW | **NOT_REVIEWED** | ١ | 1 | — | رقم غربيّ في الكردية | رقم الخطوة في دائرة صغيرة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 508 | `stepNumeral2` | LOW | **NOT_REVIEWED** | ٢ | 2 | — | — | رقم الخطوة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 509 | `stepNumeral3` | LOW | **NOT_REVIEWED** | ٣ | 3 | — | — | رقم الخطوة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 510 | `noOrdersTitle` | LOW | **NOT_REVIEWED** | لا توجد طلبات بعد | هێشتا هیچ داواکارییەکت نییە | — | — | EmptyState عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 511 | `orderDetails` | LOW | **NOT_REVIEWED** | تفاصيل الطلب | وردەکاری داواکاری | — | — | order_detail عنوان الشاشة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 512 | `orderNotFoundTitle` | LOW | **NOT_REVIEWED** | الطلب غير موجود | داواکارییەکە نەدۆزرایەوە | — | — | حالة خطأ عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 513 | `orderInfo` | LOW | **NOT_REVIEWED** | معلومات الطلب | زانیاری داواکاری | — | — | order_detail عنوان بطاقة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 514 | `priceSummaryShort` | LOW | **NOT_REVIEWED** | ملخص الأسعار | کورتەی نرخەکان | — | — | order_detail عنوان قسم | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 515 | `photoAdded` | LOW | **NOT_REVIEWED** | تمت إضافة الصورة | وێنەکە زیادکرا | — | — | SnackBar نجاح | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 516 | `editReview` | LOW | **NOT_REVIEWED** | تعديل التقييم | دەستکاری هەڵسەنگاندن | — | — | عنوان الشاشة عند التعديل | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 517 | `sendReview` | LOW | **NOT_REVIEWED** | إرسال التقييم | ناردنی هەڵسەنگاندن | — | — | زر الإرسال | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 518 | `addPhoto` | LOW | **NOT_REVIEWED** | إضافة صورة | زیادکردنی وێنە | — | — | زر مُنتقي الصور | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 519 | `photoCountOfMax` | LOW | **NOT_REVIEWED** | {count} من {max} | {count} لە {max} | — | — | عدّاد الصور | count, max | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 520 | `removePhoto` | LOW | **NOT_REVIEWED** | إزالة الصورة | لابردنی وێنە | — | — | tooltip على المصغّرة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 521 | `noPhotosInCategoryTitle` | LOW | **NOT_REVIEWED** | لا توجد صور في هذا القسم بعد | هێشتا هیچ وێنەیەک لەم بەشەدا نییە | — | — | EmptyState عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 522 | `allCategories` | LOW | **NOT_REVIEWED** | كل الأقسام | هەموو بەشەکان | — | — | EmptyState actionLabel | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 523 | `viewProduct` | LOW | **NOT_REVIEWED** | عرض المنتج | بەرهەمەکە ببینە | — | — | زر داخل عارض الصور | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 524 | `today` | LOW | **NOT_REVIEWED** | اليوم | ئەمڕۆ | — | «اليوم» زمنيّة — تختلف عن key=day «الیوم» حقل التاريخ | مجموعة زمنية في قائمة الإشعارات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 525 | `thisWeek` | LOW | **NOT_REVIEWED** | هذا الأسبوع | ئەم هەفتەیە | — | — | مجموعة زمنية | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 526 | `older` | LOW | **NOT_REVIEWED** | أقدم | کۆنتر | — | — | مجموعة زمنية | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 527 | `noNotificationsTitle` | LOW | **NOT_REVIEWED** | لا توجد إشعارات | هیچ ئاگادارکردنەوەیەک نییە | — | — | EmptyState عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 528 | `justNow` | LOW | **NOT_REVIEWED** | الآن | ئێستا | — | — | وقت نسبي < دقيقة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 529 | `lessThanAMinute` | LOW | **NOT_REVIEWED** | أقل من دقيقة | کەمتر لە خولەکێک | — | — | formatRemaining | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 530 | `countWithUnit` | LOW | **NOT_REVIEWED** | {count} {unit} | {count} {unit} | — | — | تركيب العدد بالوحدة | count, unit | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 531 | `pointsLog` | LOW | **NOT_REVIEWED** | سجل النقاط | تۆماری خاڵەکان | — | — | عنوان كتلة السجل | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 532 | `noActivityTitle` | LOW | **NOT_REVIEWED** | لا توجد حركات بعد | هێشتا هیچ جووڵەیەک نییە | — | — | EmptyState عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 533 | `claiming` | LOW | **NOT_REVIEWED** | جاري التسجيل… | تۆمار دەکرێت… | — | — | نصّ الزر أثناء الطلب | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 534 | `invalidDay` | LOW | **NOT_REVIEWED** | يوم غير صالح | ڕۆژی نادروست | — | — | مُدقّق | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 535 | `month` | LOW | **NOT_REVIEWED** | الشهر | مانگ | — | — | تسمية حقل الشهر | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 536 | `invalidMonth` | LOW | **NOT_REVIEWED** | شهر غير صالح | مانگی نادروست | — | — | مُدقّق | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 537 | `languageAndTheme` | LOW | **NOT_REVIEWED** | اللغة والمظهر | زمان و ڕووکار | — | — | صف الإعدادات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 538 | `notificationSettings` | LOW | **NOT_REVIEWED** | إعدادات الإشعارات | ڕێکخستنی ئاگادارکردنەوەکان | — | — | صف الإعدادات | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 539 | `confirmNewPassword` | LOW | **NOT_REVIEWED** | تأكيد كلمة المرور الجديدة | پشتڕاستکردنەوەی وشەی نهێنی نوێ | — | — | حقل | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 540 | `appearance` | LOW | **NOT_REVIEWED** | المظهر | ڕووکار | — | — | عنوان مجموعة المظهر | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 541 | `continueLabel` | LOW | **NOT_REVIEWED** | متابعة | بەردەوامبوون | — | — | personalize زر | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 542 | `ctaContinue` | LOW | **NOT_REVIEWED** | متابعة | بەردەوامبوون | — | نفس العربية «متابعة» مثل continueLabel — نفس الكردية | onboarding زر الشريحة الوسطى | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 543 | `addBirthday` | LOW | **NOT_REVIEWED** | إضافة تاريخ الميلاد | زیادکردنی ڕۆژی لەدایکبوون | — | — | صف في الحساب | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 544 | `socialTiktokSub` | LOW | **NOT_REVIEWED** | جديد المنتجات والعروض | نوێترین بەرهەم و داشکاندنەکان | — | — | سطر فرعي | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 545 | `socialInstagramSub` | LOW | **NOT_REVIEWED** | صور المنتجات ولقطات المتجر | وێنەی بەرهەمەکان و دیمەنی فرۆشگا | — | — | سطر فرعي | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 546 | `socialWhatsappSub` | LOW | **NOT_REVIEWED** | تواصل مباشر مع خدمة العملاء | پەیوەندی ڕاستەوخۆ لەگەڵ خزمەتگوزاری کڕیاران | — | — | سطر فرعي | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 547 | `profilePhoto` | LOW | **NOT_REVIEWED** | الصورة الشخصية | وێنەی پرۆفایل | — | — | عنوان مُنتقي الصورة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 548 | `pickFromGallery` | LOW | **NOT_REVIEWED** | اختيار من المعرض | هەڵبژاردن لە گەلەری | — | — | خيار في المُنتقي | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 549 | `avatarRemoved` | LOW | **NOT_REVIEWED** | أُزيلت الصورة الشخصية | وێنەی پرۆفایل لابرا | — | — | SnackBar | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 550 | `avatarUpdated` | LOW | **NOT_REVIEWED** | تم تحديث الصورة الشخصية | وێنەی پرۆفایل نوێکرایەوە | — | — | SnackBar | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 551 | `linkComingSoon` | LOW | **NOT_REVIEWED** | الرابط يُضاف لاحقاً | بەستەرەکە دواتر زیاد دەکرێت | — | — | SnackBar لرابط غير مضبوط | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 552 | `linkInvalid` | LOW | **NOT_REVIEWED** | الرابط غير صالح | بەستەرەکە دروست نییە | — | — | SnackBar | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 553 | `onbHighQuality` | LOW | **NOT_REVIEWED** | منتجات بجودة عالية | بەرهەم بە کوالیتی بەرز | — | — | شريحة 2 شارة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 554 | `onbFastSafeDelivery` | LOW | **NOT_REVIEWED** | توصيل سريع وآمن. | گەیاندنی خێرا و پارێزراو. | — | — | شريحة 3 شارة | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 555 | `updateApp` | LOW | **NOT_REVIEWED** | تحديث التطبيق | نوێکردنەوەی ئەپ | — | — | زر | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 556 | `yourVersion` | LOW | **NOT_REVIEWED** | نسختك {version} | وەشانی تۆ {version} | — | — | رقاقة معلومات | version | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 557 | `requiredVersion` | LOW | **NOT_REVIEWED** | المطلوبة {version} | پێویست {version} | — | — | رقاقة معلومات | version | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 558 | `latestVersion` | LOW | **NOT_REVIEWED** | الأحدث {version} | نوێترین {version} | — | STEP 70 — سطر النسخ في تنبيه التحديث الاختياري، نظير requiredVersion. | رقاقة معلومات | version | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 559 | `updateAvailableTitle` | LOW | **NOT_REVIEWED** | نسخة جديدة متوفّرة | وەشانێکی نوێ بەردەستە | — | STEP 70 — عنوان تنبيه التحديث الاختياري (يُغلق). | عنوان | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 560 | `updateLater` | LOW | **NOT_REVIEWED** | لاحقاً | دواتر | — | STEP 70 — يُغلق تنبيه التحديث الاختياري لهذا الإصدار. «دواتر» كما في linkComingSoon. | زر | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 561 | `browseCategory` | LOW | **NOT_REVIEWED** | تصفّح القسم | بەشەکە بگەڕێ | — | — | بطاقة القسم حين لا أقسام فرعية | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 562 | `productPhoto` | LOW | **NOT_REVIEWED** | صورة المنتج | وێنەی بەرهەم | — | — | product_photo_slot تسمية دلالية | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 563 | `accountLevel` | LOW | **NOT_REVIEWED** | مستوى الحساب | ئاستی هەژمار | — | — | forgot_password_screen.dart — عنوان حقل المستوى | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 564 | `chooseAccountLevel` | LOW | **NOT_REVIEWED** | اختر مستوى حسابك | ئاستی هەژمارەکەت هەڵبژێرە | — | — | forgot_password_screen.dart — عنوان ورقة الاختيار والعنصر النائب | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 565 | `accountLevelRequired` | LOW | **NOT_REVIEWED** | يرجى اختيار مستوى الحساب | تکایە ئاستی هەژمار هەڵبژێرە | — | — | forgot_password_screen.dart — رسالة التحقق | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 566 | `accountLevelHint` | LOW | **NOT_REVIEWED** | تجده في صفحة نقاط المجرّة أو الحساب | لە لاپەڕەی خاڵەکانی گەلاکسی یان هەژمار دەیدۆزیتەوە | — | «خاڵەکانی گەلاکسی» من المسرد المقفل. | forgot_password_screen.dart — تلميح تحت الحقل | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 567 | `submitRequest` | LOW | **NOT_REVIEWED** | إرسال الطلب | ناردنی داواکاری | — | — | forgot_password_screen.dart — الزرّ الرئيسي | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 568 | `backToLogin` | LOW | **NOT_REVIEWED** | العودة لتسجيل الدخول | گەڕانەوە بۆ چوونەژوورەوە | — | — | account_pending_screen.dart — الزرّ الرئيسي | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 569 | `photoUploading` | LOW | **NOT_REVIEWED** | جارٍ رفع الصورة… | وێنەکە بار دەکرێت… | — | وصف المصغّرة أثناء الرفع؛ الحذف «…» محرف واحد. | write_review_screen.dart pending local thumbnail (semantics label) | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 570 | `reminderAlreadySet` | LOW | **NOT_REVIEWED** | التذكير مفعَّل مسبقاً | بیرخستنەوەکە پێشتر چالاککراوە | — | — | SnackBar — اشتراك مكرّر | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 571 | `reminderCancelled` | LOW | **NOT_REVIEWED** | أُلغي التذكير | بیرخستنەوەکە هەڵوەشێنرایەوە | — | — | SnackBar — إلغاء التذكير | — | **NEEDS_NATIVE_REVIEW** | PENDING |
+| 572 | `checkApprovalNow` | LOW | **NOT_REVIEWED** | التحقق من الموافقة الآن | ئێستا پەسەندکردنەکە بپشکنە | — | مسوّدة (2026-11-23، الدخول التلقائي بعد الموافقة) — لم يراجعه ناطق. | account_pending_screen.dart — زرّ يسأل الخادم عن الموافقة الآن | — | **NEEDS_NATIVE_REVIEW** | PENDING |

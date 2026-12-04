@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/design_system/design_system.dart';
+import '../../../../core/errors/app_exception.dart';
 import '../../../../core/router/app_router.dart';
 import '../../domain/entities/app_notification.dart';
 import '../cubit/notifications_cubit.dart';
@@ -78,7 +79,23 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       // ١٣٦٦ بكسل تصير صفوفاً فارغة الوسط. لا أثر له على الهاتف.
       body: ResponsiveContentFrame(
         maxWidth: kReadingMaxWidth,
-        child: BlocBuilder<NotificationsCubit, NotificationsState>(
+        child: BlocConsumer<NotificationsCubit, NotificationsState>(
+          // تحديثٌ فشل فوق قائمةٍ معروضة: تبقى القائمة، وتقول رسالةٌ قصيرة
+          // لماذا لم تتجدّد — لا شاشة خطأ تمحو ما يراه الزبون.
+          listenWhen: (previous, current) =>
+              current.error != null &&
+              !identical(previous.error, current.error) &&
+              current.items.isNotEmpty,
+          listener: (context, state) {
+            ScaffoldMessenger.of(context)
+              ..hideCurrentSnackBar()
+              ..showSnackBar(
+                SnackBar(
+                  content: Text(notificationsErrorMessage(context, state.error!)),
+                  behavior: SnackBarBehavior.floating,
+                ),
+              );
+          },
           builder: (context, state) {
             return Column(
               children: [
@@ -111,8 +128,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       return const OtakuListSkeleton(count: 5, height: 92);
     }
     if (state.error != null && state.items.isEmpty) {
+      final offline = isConnectionError(state.error!);
+      // [STEP 95] نصٌّ مترجَم دائماً — لا نصّ استثناءٍ خام (كان يظهر
+      // «No enum value with that name…» إنجليزياً مقلوب الترقيم في سياقٍ RTL).
       return AnimeErrorState(
-        message: state.error!,
+        title: offline ? context.strings('offlineTitle') : null,
+        message: notificationsErrorMessage(context, state.error!),
+        icon: offline ? Icons.wifi_off_rounded : null,
         onAction: () => context.read<NotificationsCubit>().load(),
       );
     }
@@ -126,20 +148,32 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       );
     }
 
-    final groups = _group(state.items);
+    // صفوفٌ مسطّحة (عنوان مجموعة / إشعار) ثم ذيلٌ للصفحة التالية — تُبنى
+    // كسولاً، فبناءُ الذيل نفسه هو ما يطلب الصفحة التالية (يكفي قصرُ القائمة
+    // عن ملء الشاشة أيضاً).
+    final rows = <Object>[];
+    for (final entry in _group(state.items).entries) {
+      rows
+        ..add(entry.key)
+        ..addAll(entry.value);
+    }
+    final showFooter = state.hasMore || state.loadMoreError != null;
     return RefreshIndicator(
       onRefresh: () => context.read<NotificationsCubit>().load(),
-      child: ListView(
+      child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: context.scrollPadding(
           const EdgeInsets.fromLTRB(18, 6, 18, 26),
         ),
-        children: [
-          for (final entry in groups.entries) ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(0, 6, 0, 11),
+        itemCount: rows.length + (showFooter ? 1 : 0),
+        itemBuilder: (context, index) {
+          if (index == rows.length) return _LoadMoreFooter(state: state);
+          final row = rows[index];
+          if (row is String) {
+            return Padding(
+              padding: EdgeInsets.fromLTRB(0, index == 0 ? 6 : 16, 0, 11),
               child: Text(
-                entry.key,
+                row,
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
                   fontSize: 11.5,
                   fontWeight: AppDimens.weightBold,
@@ -147,17 +181,77 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
+            );
+          }
+          final item = row as AppNotification;
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: _NotificationRow(
+              key: ValueKey(item.id),
+              notification: item,
+              onTap: () => _openNotification(item),
             ),
-            for (final item in entry.value) ...[
-              _NotificationRow(
-                notification: item,
-                onTap: () => _openNotification(item),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// نصّ فشل تحميل الإشعارات للزبون — مترجَمٌ دائماً (STEP 95).
+///
+/// انقطاع الشبكة/المهلة ⇒ «تحقّق من اتصالك»؛ أيّ شيءٍ آخر ⇒ «تعذّر تحميل
+/// الإشعارات». نصّ الاستثناء نفسه لا يُعرض أبداً.
+String notificationsErrorMessage(BuildContext context, Object error) {
+  if (isConnectionError(error)) return context.strings('offlineBody');
+  return context.strings('notificationsLoadFailed');
+}
+
+/// فشلٌ في الطريق (لا اتصال، مهلة) لا في الخادم.
+bool isConnectionError(Object error) =>
+    error is AppException &&
+    (error.messageKey == 'errConnection' || error.messageKey == 'errTimeout');
+
+/// ذيل القائمة: يطلب الصفحة التالية حين يُبنى، أو يعرض «إعادة المحاولة».
+class _LoadMoreFooter extends StatelessWidget {
+  const _LoadMoreFooter({required this.state});
+
+  final NotificationsState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final cubit = context.read<NotificationsCubit>();
+    if (state.loadMoreError != null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Column(
+          children: [
+            Text(
+              notificationsErrorMessage(context, state.loadMoreError!),
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
-              const SizedBox(height: 10),
-            ],
-            const SizedBox(height: 10),
+            ),
+            const SizedBox(height: 6),
+            AnimeTextButton(
+              label: context.strings('retry'),
+              onPressed: cubit.loadMore,
+            ),
           ],
-        ],
+        ),
+      );
+    }
+    if (!state.loadingMore && state.hasMore) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => cubit.loadMore());
+    }
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 16),
+      child: Center(
+        child: SizedBox.square(
+          dimension: 22,
+          child: CircularProgressIndicator(strokeWidth: 2.4),
+        ),
       ),
     );
   }
@@ -165,7 +259,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
 /// صفّ إشعار — أيقونة مربّعة ملوّنة ونص متدرّج الأهمية.
 class _NotificationRow extends StatelessWidget {
-  const _NotificationRow({required this.notification, required this.onTap});
+  const _NotificationRow({
+    super.key,
+    required this.notification,
+    required this.onTap,
+  });
 
   final AppNotification notification;
   final VoidCallback onTap;

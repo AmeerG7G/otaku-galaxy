@@ -282,7 +282,14 @@ void _initEngagementFeatures() {
     ..registerLazySingleton<PushTapRouter>(
       () => PushTapRouter(
         (route) => sl<AppRouter>().push(route),
-        onOpened: (id) => unawaited(sl<TrackingSignals>().notificationOpened(id)),
+        onOpened: (id) {
+          unawaited(sl<TrackingSignals>().notificationOpened(id));
+          // [STEP 95] فتحُ الإشعار من الهاتف قراءةٌ له: يُعلَّم مقروءاً فتنزل
+          // شارة الجرس بلا انتظار فتح المركز.
+          if (sl<AuthCubit>().isLoggedIn) {
+            unawaited(sl<NotificationsCubit>().markRead(id));
+          }
+        },
       ),
     )
     ..registerLazySingleton<PushTokenRepository>(

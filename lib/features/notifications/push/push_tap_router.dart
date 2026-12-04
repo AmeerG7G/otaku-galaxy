@@ -17,6 +17,11 @@ PageRouteInfo<Object?>? routeForPushData(Map<String, Object?> data) {
   if (orderId != null) return OrderDetailRoute(orderId: orderId);
   final productId = read('productId');
   if (productId != null) return ProductDetailRoute(productId: productId);
+  // [STEP 95] إشعارٌ بلا وجهة (بثّ، تقييم): يفتح مركز الإشعارات حيث نصُّه
+  // كاملاً — لا لمسةً لا تفعل شيئاً. ورسالةٌ بلا أيّ مفتاحٍ منّا لا تُوجَّه.
+  if (read('notificationId') != null || read('type') != null) {
+    return const NotificationsRoute();
+  }
   return null;
 }
 

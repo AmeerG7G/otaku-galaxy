@@ -126,6 +126,7 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 Future<bool> initPushNotifications({
   required PushTapRouter tapRouter,
   FirebasePushConfig config = FirebasePushConfig.fromEnvironment,
+  void Function()? onForegroundMessage,
 }) async {
   if (kIsWeb || !config.isConfigured) return false;
   try {
@@ -166,6 +167,8 @@ Future<bool> initPushNotifications({
           sound: true,
         );
     FirebaseMessaging.onMessage.listen((message) {
+      // [STEP 95] إشعارٌ وصل والتطبيق مفتوح: الجرس وشارته يتجدّدان فوراً.
+      onForegroundMessage?.call();
       if (defaultTargetPlatform != TargetPlatform.android) return;
       final shown = foregroundNotificationFor(message);
       if (shown == null) return;

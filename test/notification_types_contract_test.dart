@@ -97,7 +97,7 @@ void main() {
           row('5', 'someFutureType'),
         ]),
       );
-      final items = await repo.fetchAll();
+      final items = (await repo.fetchPage()).items;
       expect(items.map((n) => n.id), ['1', '2', '5']);
       expect(items[1].type, NotificationType.restockScheduled);
       expect(items[2].type, NotificationType.unknown);

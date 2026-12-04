@@ -11,9 +11,18 @@ class ApiNotificationRepository implements NotificationRepository {
 
   final ApiClient _api;
 
+  /// حجم الصفحة — الخادم يقبل حتى ١٠٠.
+  static const int pageSize = 30;
+
   @override
-  Future<List<AppNotification>> fetchAll() async {
-    final data = await _api.get(ApiEndpoints.notifications);
+  Future<NotificationPage> fetchPage({
+    String? before,
+    int limit = pageSize,
+  }) async {
+    final data = await _api.get(
+      ApiEndpoints.notifications,
+      query: {'limit': limit, 'before': ?before},
+    );
     final map = (data as Map<String, dynamic>?) ?? const {};
     final items = <AppNotification>[];
     for (final raw in map['items'] as List? ?? const []) {
@@ -25,7 +34,13 @@ class ApiNotificationRepository implements NotificationRepository {
         log('Skipped unreadable notification: $error');
       }
     }
-    return items;
+    final unread = map['unread'];
+    final cursor = map['nextCursor'];
+    return NotificationPage(
+      items: items,
+      unread: unread is num ? unread.toInt() : null,
+      nextCursor: cursor is String && cursor.isNotEmpty ? cursor : null,
+    );
   }
 
   @override
@@ -34,7 +49,9 @@ class ApiNotificationRepository implements NotificationRepository {
   }
 
   @override
-  Future<void> markRead(String id) async {
-    await _api.post('${ApiEndpoints.notifications}/$id/read');
+  Future<int?> markRead(String id) async {
+    final data = await _api.post('${ApiEndpoints.notifications}/$id/read');
+    final unread = data is Map ? data['unread'] : null;
+    return unread is num ? unread.toInt() : null;
   }
 }

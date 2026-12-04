@@ -8,6 +8,8 @@ import 'package:flutter/services.dart';
 import 'core/config/app_config.dart';
 import 'core/di/injection_container.dart' as di;
 import 'core/design_system/design_system.dart';
+import 'features/auth/presentation/cubit/auth_cubit.dart';
+import 'features/notifications/presentation/cubit/notifications_cubit.dart';
 import 'features/notifications/push/firebase_push.dart';
 import 'features/notifications/push/push_tap_router.dart';
 
@@ -38,7 +40,14 @@ Future<void> bootstrap(
 
       // الإشعارات الفورية (STEP 64 §13): مضبوطةٌ بـ`--dart-define` أو معطّلة
       // بهدوء — لا ترمي ولا تطلب إذناً هنا.
-      await initPushNotifications(tapRouter: di.sl<PushTapRouter>());
+      await initPushNotifications(
+        tapRouter: di.sl<PushTapRouter>(),
+        onForegroundMessage: () {
+          if (di.sl<AuthCubit>().isLoggedIn) {
+            unawaited(di.sl<NotificationsCubit>().load());
+          }
+        },
+      );
 
       // تشغيل التطبيق داخل نفس المنطقة.
       runApp(await builder());

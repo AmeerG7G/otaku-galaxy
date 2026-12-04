@@ -447,15 +447,19 @@ class FixtureCollections implements CollectionRepository {
 
 class FixtureNotifications implements NotificationRepository {
   @override
-  Future<List<AppNotification>> fetchAll() async => [
-    AppNotification(
-      id: 'n1',
-      type: NotificationType.orderAccepted,
-      title: 'تم قبول طلبك',
-      body: 'طلبك قيد التجهيز الآن',
-      createdAt: DateTime(2026, 9, 1),
-    ),
-  ];
+  Future<NotificationPage> fetchPage({String? before, int limit = 30}) async =>
+      NotificationPage(
+        items: [
+          AppNotification(
+            id: 'n1',
+            type: NotificationType.orderAccepted,
+            title: 'تم قبول طلبك',
+            body: 'طلبك قيد التجهيز الآن',
+            createdAt: DateTime(2026, 9, 1),
+          ),
+        ],
+        unread: 1,
+      );
   @override
   dynamic noSuchMethod(Invocation invocation) => Completer<Object?>().future;
 }
