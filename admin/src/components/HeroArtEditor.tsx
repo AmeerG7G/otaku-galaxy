@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent, PointerEvent } from 'react'
 import {
   Alert,
@@ -6,7 +6,6 @@ import {
   Descriptions,
   Flex,
   InputNumber,
-  Segmented,
   Slider,
   Space,
   Tag,
@@ -33,13 +32,28 @@ import {
   textColumnFor,
 } from './heroArtGeometry'
 
-/** عروض شاشات معاينة — هواتف شائعة ولوحٌ/هاتفٌ عرضي. */
-const DEVICES = [
-  { label: 'هاتف صغير ٣٢٠', value: 320 },
-  { label: 'هاتف ٣٧٥', value: 375 },
-  { label: 'هاتف ٤١٢', value: 412 },
-  { label: 'عرضي ٨٠٠', value: 800 },
-] as const
+/**
+ * عرض البطاقة المرجعي — هاتف ٤١٢. المعاينة تأخذه حين تتّسع له المساحة، وإلا
+ * عرض المساحة نفسها (STEP 93: لا اختيار جهاز، ولا تمرير أفقي على الهاتف).
+ */
+const REFERENCE_CARD_WIDTH = cardWidthFor(412)
+
+/** عرض الحاوية الفعلي — `0` قبل القياس (وفي jsdom). */
+function useContainerWidth() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(0)
+  useEffect(() => {
+    const node = ref.current
+    if (!node) return
+    const update = () => setWidth(node.getBoundingClientRect().width)
+    update()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(update)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+  return [ref, width] as const
+}
 
 /** خطوة الأسهم: ١٪، ومع Shift ‏١٠٪. */
 const KEY_STEP = 0.01
@@ -73,13 +87,13 @@ function samePlacement(a: BannerArtPlacement | null, b: BannerArtPlacement | nul
 export default function HeroArtEditor({ banner, saving, onSave, onCancel }: HeroArtEditorProps) {
   const initial = banner.artPlacement ?? null
   const [placement, setPlacement] = useState<BannerArtPlacement | null>(initial)
-  const [device, setDevice] = useState<number>(412)
+  const [wrapRef, wrapWidth] = useContainerWidth()
   const [aspect, setAspect] = useState(1)
   const drag = useRef<{ pointerX: number; pointerY: number; left: number; top: number } | null>(
     null,
   )
 
-  const cardWidth = cardWidthFor(device)
+  const cardWidth = wrapWidth > 0 ? Math.min(wrapWidth, REFERENCE_CARD_WIDTH) : REFERENCE_CARD_WIDTH
   const cardHeight = PREVIEW_CARD_HEIGHT
   const box = useMemo(() => artBoxFor(cardWidth, cardHeight), [cardWidth, cardHeight])
   const rect = placement ? placedRect(box, aspect, placement) : legacyRect(box, aspect)
@@ -153,14 +167,7 @@ export default function HeroArtEditor({ banner, saving, onSave, onCancel }: Hero
         يُقصّ كما في التطبيق. الموضع يُحفظ نِسَباً فيصدق على كل الشاشات.
       </Typography.Paragraph>
 
-      <Segmented
-        aria-label="عرض الشاشة"
-        value={device}
-        onChange={(value) => setDevice(Number(value))}
-        options={DEVICES.map((d) => ({ label: d.label, value: d.value }))}
-      />
-
-      <div style={{ overflowX: 'auto', paddingBlock: 4 }}>
+      <div ref={wrapRef} style={{ width: '100%', minWidth: 0, paddingBlock: 4, display: 'flex', justifyContent: 'center' }}>
         <div
           data-testid="hero-art-card"
           dir="rtl"
@@ -311,7 +318,7 @@ export default function HeroArtEditor({ banner, saving, onSave, onCancel }: Hero
         />
       </Flex>
 
-      <Descriptions size="small" column={3} bordered>
+      <Descriptions size="small" column={{ xs: 1, sm: 3 }} bordered>
         <Descriptions.Item label="أفقياً">
           <span data-testid="hero-art-x">{percent(shown.x)}</span>
         </Descriptions.Item>

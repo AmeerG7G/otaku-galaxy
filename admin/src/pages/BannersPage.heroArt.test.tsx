@@ -218,16 +218,28 @@ describe('محرّر موضع صورة اللوحة الكبيرة', () => {
     expect(lastPayload()[1]).toEqual({ artPlacement: { x: 0.5, y: 0.5, scale: 1.02 } })
   })
 
-  it('عروض الشاشات تغيّر البطاقة والإطار لا النِّسَب', async () => {
+  it('لا اختيار جهاز (STEP 93): المعاينة بعرض الهاتف المرجعي، وتضيق مع مساحتها', async () => {
     saved = { x: 0.5, y: 0.5, scale: 1 }
     const user = userEvent.setup({ delay: null })
     renderPage()
-    const dialog = await openArtEditor(user)
-    const card = within(dialog).getByTestId('hero-art-card')
-    expect(card.style.width).toBe(`${cardWidthFor(412)}px`)
-    await user.click(within(dialog).getByText('عرضي ٨٠٠'))
-    expect(card.style.width).toBe(`${cardWidthFor(800)}px`)
-    expect(within(dialog).getByTestId('hero-art-x')).toHaveTextContent('50٪')
-    expect(within(dialog).getByTestId('hero-art-scale')).toHaveTextContent('×1.00')
+    let dialog = await openArtEditor(user)
+    expect(within(dialog).queryByText(/هاتف|عرضي/)).toBeNull()
+    // jsdom لا يقيس (عرض ٠) ← العرض المرجعي (هاتف ٤١٢).
+    expect(within(dialog).getByTestId('hero-art-card').style.width).toBe(`${cardWidthFor(412)}px`)
+    await user.click(within(dialog).getByText('إلغاء', { selector: 'button span' }))
+    await waitFor(() => expect(screen.queryByTestId('hero-art-card')).toBeNull())
+
+    // حاويةٌ بعرض ٢٨٠ (هاتفٌ ضيّق): البطاقة تأخذ عرضها فلا تمرير أفقي.
+    const spy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue({ width: 280, height: 0, top: 0, left: 0, right: 280, bottom: 0, x: 0, y: 0, toJSON: () => ({}) })
+    try {
+      dialog = await openArtEditor(user)
+      await waitFor(() => expect(within(dialog).getByTestId('hero-art-card').style.width).toBe('280px'))
+      expect(within(dialog).getByTestId('hero-art-x')).toHaveTextContent('50٪')
+      expect(within(dialog).getByTestId('hero-art-scale')).toHaveTextContent('×1.00')
+    } finally {
+      spy.mockRestore()
+    }
   })
 })

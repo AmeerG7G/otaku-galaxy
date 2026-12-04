@@ -1,0 +1,458 @@
+{
+  "_comment": "STEP 93 banner layout contract, shared by backend/tests/banner-layout.test.ts, admin geometry.test.ts and test/banner_layout_test.dart. Owner decision 2026-12-03 (second revision): text may overlap or cover the image; stacking follows z. Only shape and canvas bounds are validated.",
+  "canvas": {
+    "hero": {
+      "width": 376,
+      "height": 197
+    },
+    "promo": {
+      "width": 196,
+      "height": 112
+    }
+  },
+  "cases": [
+    {
+      "name": "hero: text in front of the character (overlapping, higher layer) is allowed",
+      "placement": "hero",
+      "valid": true,
+      "layout": {
+        "version": 1,
+        "elements": [
+          {
+            "kind": "image",
+            "x": 20,
+            "y": 10,
+            "w": 160,
+            "h": 180,
+            "z": 0,
+            "fit": "contain",
+            "aspect": 0.8
+          },
+          {
+            "kind": "title",
+            "x": 60,
+            "y": 40,
+            "w": 200,
+            "h": 60,
+            "z": 2,
+            "fontSize": 24,
+            "align": "right"
+          }
+        ]
+      }
+    },
+    {
+      "name": "hero: text behind the image (overlapping, lower layer) is allowed",
+      "placement": "hero",
+      "valid": true,
+      "layout": {
+        "version": 1,
+        "elements": [
+          {
+            "kind": "image",
+            "x": 20,
+            "y": 10,
+            "w": 160,
+            "h": 180,
+            "z": 3,
+            "fit": "contain",
+            "aspect": 0.8
+          },
+          {
+            "kind": "title",
+            "x": 60,
+            "y": 40,
+            "w": 200,
+            "h": 60,
+            "z": 0,
+            "fontSize": 24,
+            "align": "right"
+          }
+        ]
+      }
+    },
+    {
+      "name": "hero: text entirely inside the image box is allowed",
+      "placement": "hero",
+      "valid": true,
+      "layout": {
+        "version": 1,
+        "elements": [
+          {
+            "kind": "image",
+            "x": 20,
+            "y": 10,
+            "w": 160,
+            "h": 180,
+            "z": 0,
+            "fit": "contain",
+            "aspect": 0.8
+          },
+          {
+            "kind": "title",
+            "x": 40,
+            "y": 60,
+            "w": 120,
+            "h": 40,
+            "z": 1,
+            "fontSize": 24,
+            "align": "right"
+          },
+          {
+            "kind": "cta",
+            "x": 50,
+            "y": 120,
+            "w": 100,
+            "h": 36,
+            "z": 2,
+            "fontSize": 12.5,
+            "align": "center"
+          }
+        ]
+      }
+    },
+    {
+      "name": "hero: hidden elements are kept and stay valid",
+      "placement": "hero",
+      "valid": true,
+      "layout": {
+        "version": 1,
+        "elements": [
+          {
+            "kind": "image",
+            "x": 20,
+            "y": 10,
+            "w": 160,
+            "h": 180,
+            "z": 0,
+            "fit": "contain",
+            "aspect": 0.8,
+            "hidden": true
+          },
+          {
+            "kind": "title",
+            "x": 60,
+            "y": 40,
+            "w": 200,
+            "h": 60,
+            "z": 1,
+            "fontSize": 24,
+            "align": "right",
+            "hidden": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "hero: aspect is optional (an editor hint only)",
+      "placement": "hero",
+      "valid": true,
+      "layout": {
+        "version": 1,
+        "elements": [
+          {
+            "kind": "image",
+            "x": 0,
+            "y": 0,
+            "w": 100,
+            "h": 100,
+            "z": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "hero: a large image may extend past the canvas edge (clipped by the card)",
+      "placement": "hero",
+      "valid": true,
+      "layout": {
+        "version": 1,
+        "elements": [
+          {
+            "kind": "image",
+            "x": -200,
+            "y": -150,
+            "w": 900,
+            "h": 600,
+            "z": 0,
+            "fit": "contain",
+            "aspect": 0.8
+          },
+          {
+            "kind": "title",
+            "x": 60,
+            "y": 40,
+            "w": 200,
+            "h": 60,
+            "z": 1,
+            "fontSize": 24,
+            "align": "right"
+          }
+        ]
+      }
+    },
+    {
+      "name": "hero: text may not leave the canvas",
+      "placement": "hero",
+      "valid": false,
+      "reason": "bounds",
+      "layout": {
+        "version": 1,
+        "elements": [
+          {
+            "kind": "title",
+            "x": 300,
+            "y": 40,
+            "w": 200,
+            "h": 60,
+            "z": 1,
+            "fontSize": 24,
+            "align": "right"
+          }
+        ]
+      }
+    },
+    {
+      "name": "hero: an image entirely outside the canvas is rejected",
+      "placement": "hero",
+      "valid": false,
+      "reason": "bounds",
+      "layout": {
+        "version": 1,
+        "elements": [
+          {
+            "kind": "image",
+            "x": 400,
+            "y": 10,
+            "w": 160,
+            "h": 180,
+            "z": 0,
+            "fit": "contain",
+            "aspect": 0.8
+          }
+        ]
+      }
+    },
+    {
+      "name": "hero: an image larger than four canvases is rejected",
+      "placement": "hero",
+      "valid": false,
+      "reason": "bounds",
+      "layout": {
+        "version": 1,
+        "elements": [
+          {
+            "kind": "image",
+            "x": -10,
+            "y": 10,
+            "w": 1524,
+            "h": 180,
+            "z": 0,
+            "fit": "contain",
+            "aspect": 0.8
+          }
+        ]
+      }
+    },
+    {
+      "name": "promo: overlapping text and image are allowed on the promo canvas",
+      "placement": "promo",
+      "valid": true,
+      "layout": {
+        "version": 1,
+        "elements": [
+          {
+            "kind": "image",
+            "x": 100,
+            "y": 4,
+            "w": 90,
+            "h": 104,
+            "z": 1,
+            "aspect": 0.7
+          },
+          {
+            "kind": "title",
+            "x": 60,
+            "y": 20,
+            "w": 110,
+            "h": 50,
+            "z": 2,
+            "fontSize": 17,
+            "align": "left"
+          }
+        ]
+      }
+    },
+    {
+      "name": "promo: a hero-sized text box does not fit the promo canvas",
+      "placement": "promo",
+      "valid": false,
+      "reason": "bounds",
+      "layout": {
+        "version": 1,
+        "elements": [
+          {
+            "kind": "title",
+            "x": 100,
+            "y": 40,
+            "w": 200,
+            "h": 60,
+            "z": 1,
+            "fontSize": 24,
+            "align": "right"
+          }
+        ]
+      }
+    },
+    {
+      "name": "duplicate element kinds are rejected",
+      "placement": "hero",
+      "valid": false,
+      "reason": "shape",
+      "layout": {
+        "version": 1,
+        "elements": [
+          {
+            "kind": "title",
+            "x": 60,
+            "y": 40,
+            "w": 200,
+            "h": 60,
+            "z": 1,
+            "fontSize": 24,
+            "align": "right"
+          },
+          {
+            "kind": "title",
+            "x": 0,
+            "y": 40,
+            "w": 200,
+            "h": 60,
+            "z": 1,
+            "fontSize": 24,
+            "align": "right"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an unknown version is rejected",
+      "placement": "hero",
+      "valid": false,
+      "reason": "shape",
+      "layout": {
+        "version": 2,
+        "elements": [
+          {
+            "kind": "title",
+            "x": 60,
+            "y": 40,
+            "w": 200,
+            "h": 60,
+            "z": 1,
+            "fontSize": 24,
+            "align": "right"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the retired content key is rejected (unknown key)",
+      "placement": "hero",
+      "valid": false,
+      "reason": "shape",
+      "layout": {
+        "version": 1,
+        "elements": [
+          {
+            "kind": "image",
+            "x": 20,
+            "y": 10,
+            "w": 160,
+            "h": 180,
+            "z": 0,
+            "fit": "contain",
+            "aspect": 0.8,
+            "content": {
+              "left": 0,
+              "top": 0,
+              "right": 1,
+              "bottom": 1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "an unknown element kind is rejected",
+      "placement": "hero",
+      "valid": false,
+      "reason": "shape",
+      "layout": {
+        "version": 1,
+        "elements": [
+          {
+            "kind": "logo",
+            "x": 0,
+            "y": 0,
+            "w": 20,
+            "h": 20,
+            "z": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "a fractional layer is rejected",
+      "placement": "hero",
+      "valid": false,
+      "reason": "shape",
+      "layout": {
+        "version": 1,
+        "elements": [
+          {
+            "kind": "title",
+            "x": 60,
+            "y": 40,
+            "w": 200,
+            "h": 60,
+            "z": 1.5,
+            "fontSize": 24,
+            "align": "right"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an element smaller than 8 units is rejected",
+      "placement": "hero",
+      "valid": false,
+      "reason": "shape",
+      "layout": {
+        "version": 1,
+        "elements": [
+          {
+            "kind": "title",
+            "x": 60,
+            "y": 40,
+            "w": 200,
+            "h": 6,
+            "z": 1,
+            "fontSize": 24,
+            "align": "right"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an empty element list is rejected",
+      "placement": "hero",
+      "valid": false,
+      "reason": "shape",
+      "layout": {
+        "version": 1,
+        "elements": []
+      }
+    }
+  ]
+}
