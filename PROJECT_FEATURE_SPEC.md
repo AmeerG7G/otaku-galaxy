@@ -13405,3 +13405,89 @@ Ratios, not pixels, relative to the art box (`_BannerArt`: inset r·(1−1/√2)
 
 - Flutter: `Banner.artPlacement` (`BannerArtPlacement.tryParse` — a malformed value falls back to the legacy drawing). `HomeHeroCard` passes it to `_BannerArt`; when set, `BannerArtLayout` (a `SingleChildLayoutDelegate`) positions a `FittedBox`-wrapped image. Promo cards ignore it.
 - Dashboard: «موضع الصورة» on hero rows opens `HeroArtEditor`. The preview mirrors the Flutter geometry (`admin/src/components/heroArtGeometry.ts`, the same formulas as `BannerArtLayout`) at 320 / 375 / 412 / 800 widths. Approximations: card height fixed at 197 (Arabic, normal text scale) and the text column reserved at its maximum (190), so `x = 0` and `x = 1` match the app exactly and values in between are proportional. Save sends `{ artPlacement }` only.
+
+# STEP 93 — FREE-LAYOUT BANNER EDITOR: POSITION, SIZE AND LAYER OF EVERY ELEMENT, HERO AND PROMO (2026-12-03)
+
+> Number coordinated with the session-revocation work (STEP 94 / migration 104). Migration numbering: 103 = `103_retire_whatsapp_tables.sql` (on Production), 104 reserved for `104_auth_sessions.sql`, so this is **105**. No 104+ existed on any branch, remote or worktree on 2026-12-03.
+
+## 93.1 Owner decisions (2026-12-03)
+
+- Option A, full free layout, for **both** the hero and the promo-strip banners: the admin controls the position, size and stacking order of the image and of each text element. No templates, no preset positions, no device-size presets.
+- **Full creative control (owner, 2026-12-03, second revision — supersedes the first-day decision that kept the 2026-10-12 rule here):** text may overlap, cover or sit in front of or behind the character/image wherever the admin puts it. The stacking order (`z`) decides what is in front. Only shape, canvas bounds and layer order are validated. The 2026-10-12 «no text over the character» rule still applies to the **existing drawing** (banners without a layout), unchanged.
+- Older installed app versions keep the existing layout; newer versions render the free layout. Dashboard preview and Flutter must render the same composition.
+- The rejected 1.5× banner art (`8d92dbb`) stays out.
+
+## 93.2 Why the old editor was restrictive (root causes)
+
+- Only the hero image was editable (`x/y/scale`, migration 101). Title, subtitle and «تسوّق الآن» were laid out by the app in a fixed column (≤ 190 px, 22 px from the start edge); promo banners had no editor at all.
+- `x` was a fraction of the free width *beside* the text column and the image was shrunk to that width (`FittedBox` / `fittedSize`), so the image could never come closer to or larger than the art box; `scale` was capped at 0.5–2 in the DB CHECK, the validator and Flutter's `tryParse`; `y` kept the centre inside the dashed box.
+- There was no fixed banner canvas: the hero card height follows its text (197 Arabic at ×1.0, more at larger text scales/Kurdish), so absolute positions had nothing stable to refer to.
+- Mobile: the preview card had a fixed pixel width (`cardWidthFor(device)`, 376 at the default 412) inside an `overflowX: auto` box of a ~295 px modal body → part of the card hidden, drag fighting the scroll; the 4-option device `Segmented` did not wrap; `Descriptions column={3}`; modal `width={880}`.
+
+## 93.3 Model (migration 105)
+
+`banners.layout JSONB NULL` + CHECK `banners_layout_shape` (object, `version = 1`, `elements` array). NULL = no free layout = the existing drawing, unchanged. No backfill. 101's `art_*` columns are untouched and remain what older apps read. Rollback: `backend/scripts/rollback/105_banner_layout.down.sql` (layouts are lost, banners fall back to the existing drawing).
+
+```
+{ "version": 1, "elements": [
+  { "kind": "image"|"title"|"subtitle"|"cta", "x", "y", "w", "h", "z": 0..99, "hidden"?,
+    image: "fit": "contain"|"fill", "aspect"? (natural w/h, 0.05..20 — an editor hint only),
+    text:  "fontSize" 6..96, "align": "left"|"center"|"right" } ] }
+```
+
+- **Canvas per placement, in design units:** hero 376 × 197 (the 412-wide phone card, Arabic, ×1.0), promo 196 × 112 (reference card). Physical coordinates (left/top), never mirrored. The app draws the card at the canvas aspect ratio scaled uniformly to its real width (hero: screen − 36; promo: the rail's text-scale-dependent card height), so every screen sees the same composition.
+- Each kind at most once; paint order = `z`, ties by kind order.
+- Text boxes stay inside the canvas; the image may extend past the card edge (clipped by the card) up to 4× the canvas per side with ≥ 4 units visible on each axis. Minimum side 8.
+- Text is wrapped to its box width and scaled down proportionally if taller than the box (`FittedBox(scaleDown)` in Flutter, measured `transform: scale` in the dashboard). Text never leaves its box. The device text scale does not enlarge layout text (it would move text away from where the admin designed it); the whole card scales with the screen instead.
+- Styles copy the existing banner: title Tajawal 900 / line 1.3; hero subtitle = black 26 % pill, promo subtitle = plain white 88 %; CTA = white pill, `#25123F`, label from `AppStrings('shopNow')` in the customer's language. Pill padding = min(h/2, w/5).
+
+## 93.4 Composition: overlap and layers (owner, 2026-12-03, second revision)
+
+No collision rule. Any element may overlap any other, including text over the character and the image over text. Paint order = `z` ascending, ties by kind order image, title, subtitle, cta — identical in the dashboard (`paintOrder`), the backend and Flutter. The editor's layer controls («في المقدّمة», one step up/down, «في الخلفية») are how the admin puts text in front of or behind the image.
+
+What is still validated, with one shared vector table (`test/fixtures/banner_layout_vectors.json`, 18 cases: valid text-in-front, text-behind, text inside the image box, hidden, no aspect, large image, promo overlap; invalid out-of-canvas text, image fully outside, image > 4×, hero-sized promo, duplicate kind, version 2, retired `content` key, unknown kind, fractional `z`, side < 8, empty):
+- **Shape:** version 1, 1–4 elements, known kinds each at most once, strict keys (unknown keys rejected, `content` included), integer `z` 0..99, `fit` contain|fill, `aspect` 0.05..20 when present, `fontSize` 6..96, `align` left|center|right, sides ≥ 8.
+- **Bounds:** text boxes inside the canvas (ε 0.01); the image up to 4× the canvas per side with ≥ 4 units visible on each axis.
+
+Enforced in:
+- **Dashboard** (`admin/src/components/bannerLayout/geometry.ts`): `resolveRect` only clamps to the bounds — drags, handles, numbers and arrows move freely over the image. `layoutViolation` (shape + bounds) gates Save; the outgoing layout is `roundLayout(layout)` and that exact object is what is checked and sent. A new text element is placed at the free side and put above every layer (z = max + 1), never hidden.
+- **Backend** (`backend/src/utils/bannerLayout.ts`, `adminService.updateBanner`): zod (strict) + `layoutViolation` (bounds) against the banner's final placement → 400 `BANNER_LAYOUT_INVALID`, Arabic message, nothing written.
+- **Flutter** (`BannerLayout.tryParse`): shape or bounds invalid → `null` → existing drawing.
+
+## 93.4a History: server image measurement built, then removed (2026-12-03)
+
+- Pre-commit security audit: the first version enforced the no-text-over-character rule against `aspect`/`content` **sent by the client**, so a hand-crafted PATCH could bypass it. The fix measured the stored upload on the server (`utils/imageGeometry.ts`: PNG alpha via zlib, JPEG/WebP headers, external URLs never fetched) behind `GET /api/admin/banners/:id/image-geometry`, with 400 `BANNER_LAYOUT_IMAGE_UNVERIFIED`.
+- The owner then removed the rule (93.1). Reassessed: the measurement existed only to enforce it. `aspect` is now only a hint for the editor's proportion lock and starting layout, the dashboard reads natural width/height from the browser (`new Image()`; no CORS needed for dimensions), and the apps always draw the real image. Nothing server-side depends on pixels, so `imageGeometry.ts`, its endpoint, permissions-map/authz-matrix rows, error code and tests were deleted. No dependency was ever added.
+- `content` is retired: not in the schema, rejected as an unknown key everywhere. The editor's rounding nudge (`toSavedLayout`, which kept rounded boxes from touching the zone) is gone with the rule.
+- If the image cannot be loaded in the browser, the editor shows «تعذّر تحميل صورة البنر — نسبتها مفترضةٌ مربّعة.» and still works with aspect 1.
+
+## 93.5 API and lifecycle
+
+- DTO (admin and `/api/catalog/home`): `layout: {…} | null` added; all existing keys unchanged (`admin-dashboard.test.ts` key lists updated).
+- `PATCH /api/admin/banners/:id` accepts `layout` (object) or `null`; absent = unchanged. `can('banners')` guard as before. The stored layout is exactly what was validated (no server rewriting).
+- Changing `placement` **without** a new `layout` in the same request clears the layout (back to the existing drawing): the canvas belongs to the old placement. Changing `imageUrl` **keeps** the layout (nothing in it is derived from pixels; the new image is drawn in the same box). The edit form warns about the placement case.
+
+## 93.6 Clients
+
+- Flutter: `BannerLayout`/`BannerLayoutElement` (`lib/features/products/domain/entities/banner_layout.dart`), `Banner.layout`, `BannerComposition` (`lib/features/home/presentation/widgets/banner_composition.dart`). `HomeHeroCard` with a layout = whole-card tap → «تسوّق الآن»; promo layout cards keep the rail height. No layout → code path identical to before.
+- Dashboard: «التصميم الحرّ» on every banner row opens `BannerLayoutEditor` in a modal sized `min(1200px, 100vw − 16px)`. It measures its own width: two columns (canvas | 340 px panel) from 880 px, otherwise a single column with the canvas sticky at the top while properties and layers scroll underneath. The canvas scale fills the available width, capped by the viewport height. It offers drag, 8 handles (corners only for an aspect-locked image or a small element; larger hit targets on touch), X/Y/W/H inputs, a proportion lock (`contain` ↔ `fill`), font size, alignment, layers (front/back/one step/visibility), add missing element, undo/redo (Ctrl+Z / Ctrl+Y), «البدء من الشكل الحالي» (the existing drawing as a starting point, including a saved 101 placement), save and «إزالة التصميم الحرّ». The parts of the image outside the card show as a 22 % ghost.
+- The 101 editor (`HeroArtEditor`, «موضع الصورة») stays for older apps; its device `Segmented` (320/375/412/800) is removed. The preview uses the 412 reference card width or the container width when narrower; `Descriptions` stack on xs; the modal is `min(880px, 100vw − 16px)`.
+
+## 93.7 Known limitations
+
+- Any overlap is allowed (the admin decides); readability of text over the image is the admin's responsibility.
+- Font metrics differ slightly between browser and Flutter, so wrap points can differ by a word. Text always stays inside its box on both sides, so the composition holds.
+- After an image change the old `aspect` hint stays until the layout is next saved; a `contain` image is still drawn letterboxed inside its box at the real ratio.
+- The web store does not render home banners (none before this step either).
+- Found, not changed: moving an **active** banner between placements returns 409 when the target placement has a row with the same `sort_order` (unique index hit before renumbering) — pre-existing, independent of this step.
+
+## 93.8 Compatibility: what each banner shows in each app version
+
+| Banner | App without STEP 93 (installed before this release) | App with STEP 93 |
+|---|---|---|
+| Existing banner, `layout = NULL` (every banner right after migration 105) | Existing drawing, unchanged (101 `art_*` or the default position; text column clear of the character, 2026-10-12 rule) | Identical: the same code path, nothing changes |
+| Banner with a saved free layout | Ignores `layout`; draws the existing drawing from 101 `art_*` and the banner's title/subtitle | The free layout exactly as designed (overlap and layers as the admin set them) |
+| Free layout that fails Flutter's `tryParse` (should never pass the server) | Existing drawing | Existing drawing (safety net) |
+| Layout removed («إزالة التصميم الحرّ») or placement changed without a new layout | Existing drawing | Existing drawing |
+
+The 2026-10-12 «no text over the character» rule therefore still governs every banner drawn the existing way, and no longer applies to free layouts. Migration 105 changes no row; rolling it back drops only saved layouts.
