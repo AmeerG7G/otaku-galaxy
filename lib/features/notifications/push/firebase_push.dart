@@ -127,8 +127,18 @@ Future<bool> initPushNotifications({
   required PushTapRouter tapRouter,
   FirebasePushConfig config = FirebasePushConfig.fromEnvironment,
   void Function()? onForegroundMessage,
+  String? expectedEnv,
 }) async {
   if (kIsWeb || !config.isConfigured) return false;
+  // [STEP 95] إعدادٌ لبيئةٍ أخرى ⇒ معطّل مع سجلٍّ صريح (بوابة Gradle تمنعه في
+  // الإصدارات؛ هذا لِبناءات التطوير و`flutter run`).
+  if (expectedEnv != null && !config.isConfiguredFor(expectedEnv)) {
+    log(
+      'Push disabled: Firebase config is for "${config.env}", '
+      'this build is "$expectedEnv".',
+    );
+    return pushNotificationsReady = false;
+  }
   try {
     await Firebase.initializeApp(options: config.toOptions());
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);

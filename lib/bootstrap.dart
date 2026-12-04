@@ -42,6 +42,7 @@ Future<void> bootstrap(
       // بهدوء — لا ترمي ولا تطلب إذناً هنا.
       await initPushNotifications(
         tapRouter: di.sl<PushTapRouter>(),
+        expectedEnv: config.envName,
         onForegroundMessage: () {
           if (di.sl<AuthCubit>().isLoggedIn) {
             unawaited(di.sl<NotificationsCubit>().load());

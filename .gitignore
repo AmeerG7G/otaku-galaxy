@@ -97,3 +97,7 @@ postgres-data/
 *.g.dart
 *.freezed.dart
 /api/
+# ===== Firebase app config (STEP 95) =====
+# Per-environment values live outside Git; templates are firebase/*.json.example.
+firebase/*.json
+!firebase/*.json.example
