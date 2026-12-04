@@ -48,20 +48,28 @@ export const adminPushRepo = {
    */
   async register(
     tx: pg.PoolClient,
-    input: { userId: string; token: string; platform: AdminDevicePlatform; sessionExpiresAt: Date | null },
+    input: {
+      userId: string;
+      token: string;
+      platform: AdminDevicePlatform;
+      sessionExpiresAt: Date | null;
+      sessionId?: string | null;
+    },
   ): Promise<{ created: boolean }> {
     await tx.query('DELETE FROM device_tokens WHERE token = $1', [input.token]);
+    // [STEP 94] `session_id` الجلسة التي سجّلته الآن — خروجُها وحده يعطّله.
     const { rows } = await tx.query<{ created: boolean }>(
-      `INSERT INTO admin_push_devices (user_id, token, platform, session_expires_at)
-       VALUES ($1, $2, $3, $4)
+      `INSERT INTO admin_push_devices (user_id, token, platform, session_expires_at, session_id)
+       VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT (token) DO UPDATE
          SET user_id = EXCLUDED.user_id,
              platform = EXCLUDED.platform,
              session_expires_at = EXCLUDED.session_expires_at,
+             session_id = EXCLUDED.session_id,
              is_active = TRUE,
              last_seen_at = now()
        RETURNING (xmax = 0) AS created`,
-      [input.userId, input.token, input.platform, input.sessionExpiresAt],
+      [input.userId, input.token, input.platform, input.sessionExpiresAt, input.sessionId ?? null],
     );
     return { created: rows[0]?.created ?? false };
   },
@@ -88,6 +96,16 @@ export const adminPushRepo = {
     const { rowCount } = await db.query(
       'UPDATE admin_push_devices SET is_active = FALSE WHERE user_id = $1 AND is_active',
       [userId],
+    );
+    return rowCount ?? 0;
+  },
+
+  /** خروج جلسة: أجهزتها وحدها (STEP 94) — `user_id` و`session_id` معاً. */
+  async deactivateSession(db: pg.Pool | pg.PoolClient, userId: string, sessionId: string): Promise<number> {
+    const { rowCount } = await db.query(
+      `UPDATE admin_push_devices SET is_active = FALSE
+        WHERE user_id = $1 AND session_id = $2 AND is_active`,
+      [userId, sessionId],
     );
     return rowCount ?? 0;
   },

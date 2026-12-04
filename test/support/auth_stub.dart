@@ -66,6 +66,9 @@ class StubAuthRepository implements AuthRepository {
 
   @override
 
+  @override
+  Future<void> endServerSession() async {}
+
   Future<SessionRenewal> renewSession() async =>
 
       const SessionRenewal(renewed: false);
@@ -122,6 +125,9 @@ AuthCubit buildStubAuthCubit({
   required AuthLocalStorage storage,
   Future<SessionRenewal> Function()? renewSession,
   DateTime Function()? clock,
+  Future<void> Function()? beforeLogout,
+  Future<void> Function()? endServerSession,
+  Duration endServerSessionTimeout = const Duration(seconds: 5),
 }) {
   final repo = StubAuthRepository(stubUser());
   return AuthCubit(
@@ -134,5 +140,8 @@ AuthCubit buildStubAuthCubit({
     changePasswordUsecase: ChangePasswordUsecase(repo),
     renewSession: renewSession,
     clock: clock,
+    beforeLogout: beforeLogout,
+    endServerSession: endServerSession,
+    endServerSessionTimeout: endServerSessionTimeout,
   );
 }

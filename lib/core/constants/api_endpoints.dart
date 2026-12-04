@@ -12,6 +12,8 @@ class ApiEndpoints {
   static const String changePassword = '/auth/me/password';
   /// تجديد جلسة الزبون عند نشاطٍ حقيقي (فتح التطبيق أو عودته للواجهة).
   static const String renewSession = '/auth/session/renew';
+  /// خروج هذا الجهاز — يُبطل جلسته على الخادم وحدها (STEP 94).
+  static const String logout = '/auth/logout';
 
   // الكتالوج.
   static const String homeData = '/catalog/home';

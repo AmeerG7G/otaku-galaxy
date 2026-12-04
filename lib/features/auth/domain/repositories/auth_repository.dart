@@ -63,4 +63,8 @@ abstract class AuthRepository {
   /// تجديد جلسة الزبون — نافذة الأيام التسعين تبدأ من جديد. يُستدعى من حدث
   /// نشاطٍ حقيقي فقط، لا من مؤقّتٍ ولا من إعادة محاولة.
   Future<SessionRenewal> renewSession();
+
+  /// خروج هذا الجهاز من الخادم (`POST /auth/logout`، STEP 94) — يُبطل جلسته وحدها.
+  /// يرمي عند أي فشل؛ المستدعي ([AuthCubit.logout]) يمسح الجلسة المحلية مهما حدث.
+  Future<void> endServerSession();
 }

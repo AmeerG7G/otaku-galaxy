@@ -30,6 +30,7 @@ import { canAccess } from '../types/adminPermissions'
 import AdminPushDrawer from '../components/AdminPushDrawer'
 import { disableWebPush, onForegroundPush, onWebPushResync, syncWebPush } from '../push/webPush'
 import { useAuthStore } from '../stores/authStore'
+import { endServerSession } from '../api/authApi'
 import { ENV_BADGE } from '../config/env'
 import { useTheme } from '../theme/ThemeProvider'
 
@@ -159,6 +160,9 @@ export default function AppLayout() {
         // يرتدّ بـ401 فيبقى المتصفّح يستقبل إشعارات اللوحة لمن يستعمله بعدك
         // (القاعدة نفسها في `PushRegistrar.onLogout` بالتطبيق).
         await disableWebPush().catch(() => undefined)
+        // [STEP 94] ثم إبطال جلسة هذا المتصفّح على الخادم — فلا يبقى توكنه صالحاً
+        // لمن نسخه. أفضلُ جهد بمهلة قصيرة: المسح المحلي يمضي مهما حدث.
+        await endServerSession().catch(() => undefined)
         clear()
         navigate('/login', { replace: true })
       },

@@ -595,6 +595,8 @@ describe('لوحة التحكم — البنرات', () => {
     'titleAr', 'subtitleAr',
     'destinationType', 'destinationValue', 'sortOrder', 'isActive',
     'artPlacement',
+    // التصميم الحرّ (105، STEP 93) — `null` لبنرٍ بلا تصميم.
+    'layout',
   ].sort();
   // اللوحة وحدها (100): حال منتج الوجهة — في الإنشاء والتعديل والقائمة سواء،
   // ولا يخرج في الرئيسية العامة.
