@@ -64,3 +64,56 @@ describe('مؤلّف البثّ — مفتاح عدم التكرار (CA-7)', ()
     expect(await screen.findByText('هذا البثّ أُرسل مسبقاً — لم يُكرَّر')).toBeInTheDocument()
   })
 })
+
+describe('مؤلّف البثّ — صدق حالة الدفع (STEP 95)', () => {
+  it('push not configured: a warning before sending, and the success message says no phone gets it', async () => {
+    vi.mocked(previewAudience).mockResolvedValue({
+      recipients: 4,
+      push: { configured: false, delivers: false, provider: 'not_configured', withDevice: 0, eligible: 0 },
+    })
+    vi.mocked(broadcastNotification).mockResolvedValue({
+      recipients: 4,
+      push: { provider: 'not_configured', configured: false, queued: 4, eligible: 0 },
+      campaignId: 'c1',
+      replayed: false,
+    })
+    renderComposer()
+    expect(await screen.findByText(/الإشعارات الفورية غير مُعدّة في هذه البيئة/)).toBeInTheDocument()
+    await userEvent.type(screen.getByPlaceholderText('عرض خاص لنهاية الأسبوع'), 'عرض')
+    const send = () => screen.getByRole('button', { name: /إرسال/ })
+    await waitFor(() => expect(send()).toBeEnabled())
+    await userEvent.click(send())
+    expect(await screen.findByText(/لن يصل أيّ إشعار إلى الهواتف/)).toBeInTheDocument()
+  })
+
+  it('push configured: in-app and push-reachable are separate figures, with the offers/no-device breakdown', async () => {
+    vi.mocked(previewAudience).mockResolvedValue({
+      recipients: 10,
+      push: { configured: true, delivers: true, provider: 'fcm', withDevice: 6, eligible: 2 },
+    })
+    renderComposer()
+    expect(await screen.findByText('داخل التطبيق')).toBeInTheDocument()
+    expect(await screen.findByText('قد يصله إشعارٌ فوري')).toBeInTheDocument()
+    expect(await screen.findByText(/2 من 10\. 4 أطفؤوا العروض، و4 بلا جهاز مسجّل/)).toBeInTheDocument()
+  })
+})
+
+describe('broadcastSuccessText — never claims delivery', () => {
+  it('words every outcome without «وصل» to phones', async () => {
+    const { broadcastSuccessText } = await import('../utils/pushNotices')
+    const base = { recipients: 3, campaignId: 'c', replayed: false }
+    const texts = [
+      broadcastSuccessText({ ...base, push: { provider: 'fcm', configured: true, queued: 3, eligible: 2 } }),
+      broadcastSuccessText({ ...base, push: { provider: 'fcm', configured: true, queued: 3, eligible: 0 } }),
+      broadcastSuccessText({ ...base, push: { provider: 'not_configured', configured: false, queued: 3, eligible: 0 } }),
+      broadcastSuccessText({ ...base, push: { provider: 'fcm', queued: 3 } }), // خادمٌ أقدم
+    ]
+    expect(texts[0]).toContain('طابور الإرسال لـ2')
+    expect(texts[1]).toContain('لا أحد منهم يستقبل')
+    expect(texts[2]).toContain('غير مُعدّة')
+    for (const text of texts) {
+      expect(text).toContain('داخل التطبيق')
+      expect(text).not.toMatch(/وصل إلى|وصلت|سُلّم/)
+    }
+  })
+})
