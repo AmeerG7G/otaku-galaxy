@@ -18,6 +18,7 @@ import {
   Tag,
 } from 'antd'
 import {
+  BgColorsOutlined,
   DragOutlined,
   EditOutlined,
   PlusOutlined,
@@ -37,6 +38,7 @@ import type {
   BannerArtPlacement,
   BannerContent,
   BannerDestinationType,
+  BannerLayout,
   BannerPlacement,
 } from '../types/banners'
 import { PLACEMENT_HINTS, PLACEMENT_LABELS } from '../types/banners'
@@ -44,6 +46,7 @@ import type { AdminCategory } from '../types/categories'
 import type { Product } from '../types/products'
 import EmptyState from '../components/EmptyState'
 import HeroArtEditor from '../components/HeroArtEditor'
+import BannerLayoutEditor from '../components/bannerLayout/BannerLayoutEditor'
 import ImageUploadField from '../components/ImageUploadField'
 import { MediaThumb } from '../components/ui/MediaThumb'
 import { PageHeader } from '../components/ui/PageHeader'
@@ -122,6 +125,8 @@ export default function BannersPage() {
   const [editor, setEditor] = useState<{ banner?: AdminBanner } | null>(null)
   /** بنر البطل المفتوح في محرّر موضع الصورة. */
   const [artEditor, setArtEditor] = useState<AdminBanner | null>(null)
+  /** البنر المفتوح في محرّر التصميم الحرّ (STEP 93). */
+  const [layoutEditor, setLayoutEditor] = useState<AdminBanner | null>(null)
 
   const bannersQuery = useQuery({
     queryKey: ['banners'],
@@ -212,6 +217,20 @@ export default function BannersPage() {
     },
   })
 
+  // التصميم الحرّ وحده — PATCH لا يحمل غير `layout` (هجرة ١٠٥).
+  const layoutMutation = useMutation({
+    mutationFn: (input: { id: string; layout: BannerLayout | null }) =>
+      updateBanner(input.id, { layout: input.layout }),
+    onSuccess: (result) => {
+      message.success(result.message)
+      setLayoutEditor(null)
+      invalidateBanners()
+    },
+    onError: (error) => {
+      message.error(error instanceof ApiError ? error.message : 'حدث خطأ غير متوقع')
+    },
+  })
+
   const deleteMutation = useMutation({
     mutationFn: deleteBanner,
     onSuccess: (messageText) => {
@@ -249,9 +268,16 @@ export default function BannersPage() {
       key: 'placement',
       width: 140,
       render: (_: unknown, banner: AdminBanner) => (
-        <Tag color={banner.placement === 'hero' ? 'purple' : 'blue'}>
-          {PLACEMENT_LABELS[banner.placement]}
-        </Tag>
+        <Space direction="vertical" size={2}>
+          <Tag color={banner.placement === 'hero' ? 'purple' : 'blue'}>
+            {PLACEMENT_LABELS[banner.placement]}
+          </Tag>
+          {banner.layout && (
+            <Tag color="magenta" data-testid={`banner-layout-tag-${banner.id}`}>
+              تصميم حرّ
+            </Tag>
+          )}
+        </Space>
       ),
     },
     {
@@ -311,11 +337,14 @@ export default function BannersPage() {
     {
       title: 'الإجراءات',
       key: 'actions',
-      width: 300,
+      width: 320,
       render: (_: unknown, banner: AdminBanner) => (
         <Space size={4} wrap>
           <Button icon={<EditOutlined />} onClick={() => setEditor({ banner })}>
             تعديل
+          </Button>
+          <Button icon={<BgColorsOutlined />} onClick={() => setLayoutEditor(banner)}>
+            التصميم الحرّ
           </Button>
           {/* الموضع والحجم يخصّان صورة اللوحة الكبيرة وحدها — التطبيق لا
               يطبّقهما على الشريط الترويجي. */}
@@ -424,6 +453,14 @@ export default function BannersPage() {
         destroyOnHidden
         footer={null}
       >
+        {editor?.banner?.layout && (
+          <Alert
+            type="info"
+            showIcon
+            style={{ marginBottom: 12 }}
+            title="لهذا البنر تصميمٌ حرّ: تغيير الموضع يزيله (يعود للشكل القائم) لأن لوحة كل موضعٍ مختلفة، وتغيير الصورة يُبقيه. أعد فتح «التصميم الحرّ» بعد تغيير الموضع."
+          />
+        )}
         {editor?.banner && (
           <BannerForm
             initialValues={{
@@ -459,7 +496,8 @@ export default function BannersPage() {
         onCancel={() => setArtEditor(null)}
         destroyOnHidden
         footer={null}
-        width={880}
+        width="min(880px, calc(100vw - 16px))"
+        style={{ top: 8, paddingBottom: 8 }}
       >
         {artEditor && (
           <HeroArtEditor
@@ -468,6 +506,34 @@ export default function BannersPage() {
             saving={artMutation.isPending}
             onSave={(artPlacement) => artMutation.mutate({ id: artEditor.id, artPlacement })}
             onCancel={() => setArtEditor(null)}
+          />
+        )}
+      </Modal>
+
+      <Modal
+        open={layoutEditor !== null}
+        title={
+          layoutEditor
+            ? `التصميم الحرّ — ${PLACEMENT_LABELS[layoutEditor.placement]}`
+            : 'التصميم الحرّ'
+        }
+        onCancel={() => setLayoutEditor(null)}
+        destroyOnHidden
+        footer={null}
+        // يتكيّف مع الشاشة: عرضها كاملاً تقريباً على الهاتف، وحتى ١٢٠٠ على
+        // الحاسوب. لا اختيار جهاز — المحرّر يقيس مساحته بنفسه.
+        width="min(1200px, calc(100vw - 16px))"
+        style={{ top: 8, paddingBottom: 8, maxWidth: 'calc(100vw - 16px)' }}
+        styles={{ body: { minWidth: 0 } }}
+        maskClosable={false}
+      >
+        {layoutEditor && (
+          <BannerLayoutEditor
+            key={layoutEditor.id}
+            banner={layoutEditor}
+            saving={layoutMutation.isPending}
+            onSave={(layout) => layoutMutation.mutate({ id: layoutEditor.id, layout })}
+            onCancel={() => setLayoutEditor(null)}
           />
         )}
       </Modal>

@@ -137,4 +137,10 @@ class AuthRepositoryImpl implements AuthRepository {
     final data = await _api.post(ApiEndpoints.renewSession) as Map<String, dynamic>;
     return SessionRenewal.fromJson(data);
   }
+
+  @override
+  Future<void> endServerSession() async {
+    // الردّ `{ loggedOut, revoked }` لا يغيّر شيئاً هنا: الخروج المكرَّر ٢٠٠ أيضاً.
+    await _api.postEndingSession(ApiEndpoints.logout);
+  }
 }

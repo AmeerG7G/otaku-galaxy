@@ -35,6 +35,9 @@ authRoutes.post('/forgot-password', floodGuard, accountRequestRateLimiter(), aut
 
 // تجديد جلسة الزبون عند نشاطٍ حقيقي — انظر `domain/session.ts`.
 authRoutes.post('/session/renew', authenticate, authController.renewSession);
+// خروج هذا الجهاز وحده — يُبطل جلسة التوكن المرسَل (STEP 94). بلا `authenticate`
+// عمداً: التحقق من التوقيع في الخدمة، والردّ ٢٠٠ للتوكن المنتهي أو الذي خرج.
+authRoutes.post('/logout', authController.logout);
 
 authRoutes.get('/me', authenticate, authController.me);
 authRoutes.patch('/me', authenticate, authController.updateProfile);

@@ -912,9 +912,11 @@ describe('Phase 6 — sensitive field exposure', () => {
     expect(Object.keys(forgot.body.data.request).sort()).toEqual(['createdAt', 'id', 'status']);
   });
 
-  it('the JWT payload carries only sub, role, phone, tv, iat, exp', async () => {
+  it('the JWT payload carries only sub, role, phone, tv, sid, iat, exp', async () => {
     const decoded = jwt.decode(A.token) as Record<string, unknown>;
-    expect(Object.keys(decoded).sort()).toEqual(['exp', 'iat', 'phone', 'role', 'sub', 'tv']);
+    // `sid` (STEP 94) is an opaque random session id — the row in auth_sessions.
+    expect(Object.keys(decoded).sort()).toEqual(['exp', 'iat', 'phone', 'role', 'sid', 'sub', 'tv']);
+    expect(decoded.sid).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(JSON.stringify(decoded)).not.toMatch(BCRYPT_PATTERN);
   });
 
