@@ -7,6 +7,7 @@ import '../../../../core/design_system/design_system.dart';
 import '../../../visuals/domain/visual_slot.dart';
 import '../../../visuals/presentation/character_artwork.dart';
 import '../../../products/domain/entities/banner.dart' as model;
+import 'banner_composition.dart';
 
 /// عنوان قسم بتصميم v2: عنوان عريض بخط Tajawal + رابط «عرض الكل» اختياري.
 class SectionHeader extends StatelessWidget {
@@ -258,8 +259,13 @@ class HomeHeroCard extends StatelessWidget {
   static double textColumnFor(double cardWidth) =>
       math.max(0, math.min(textColumnMax, cardWidth - 2 * textStart));
 
+  /// مفتاح بطاقة البطل حين تُرسم بالتصميم الحرّ — للاختبارات.
+  static const Key layoutCardKey = Key('home-hero-layout-card');
+
   @override
   Widget build(BuildContext context) {
+    final layout = banner.layout;
+    if (layout != null) return _buildLayout(context, layout);
     // نصّ البنر عربيٌّ في كل واجهة (محتوى تجاري، 2026-11-23).
     final title = banner.title;
     final subtitle = banner.subtitle;
@@ -425,6 +431,75 @@ class HomeHeroCard extends StatelessWidget {
     );
   }
 
+  /// التصميم الحرّ (STEP 93): البطاقة بنسبة لوحة البطل الثابتة على عرضها
+  /// الفعلي، والعناصر حيث وضعها المسؤول. البطاقة كلّها تفتح «تسوّق الآن» — قد
+  /// يُخفي المسؤول الزرّ أو يصغّره، فلا تبقى البطاقة بلا هدف لمس.
+  ///
+  /// [PRODUCT] ارتفاعها لا يتبع النصّ ولا مقياس الخطّ (كما في الشكل القائم):
+  /// التركيب ثابت النسبة كي يرى الزبون ما صمّمه المسؤول، والنصّ يُصغَّر داخل
+  /// صندوقه بدل أن يكبر على الشخصية.
+  Widget _buildLayout(BuildContext context, model.BannerLayout layout) {
+    const canvas = model.BannerLayout.heroCanvas;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 0),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final s = width / canvas.width;
+          return GestureDetector(
+            key: layoutCardKey,
+            behavior: HitTestBehavior.opaque,
+            onTap: onShop,
+            child: Container(
+              width: width,
+              height: canvas.height * s,
+              decoration: BoxDecoration(
+                gradient: AppColors.animeHeroGradient,
+                borderRadius: BorderRadius.circular(AppDimens.radiusXl),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.primary.withValues(alpha: 0.30),
+                    blurRadius: 40,
+                    offset: const Offset(0, 20),
+                  ),
+                ],
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Stack(
+                children: [
+                  // الدائرة الزخرفية — يميناً فيزيائياً كما في المعاينة.
+                  Positioned(
+                    top: -40 * s,
+                    right: -30 * s,
+                    child: Container(
+                      width: 170 * s,
+                      height: 170 * s,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white.withValues(alpha: 0.12),
+                      ),
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: BannerComposition(
+                      layout: layout,
+                      canvas: canvas,
+                      placement: 'hero',
+                      imageUrl: banner.imageUrl,
+                      title: banner.title,
+                      subtitle: banner.subtitle,
+                      ctaLabel: context.strings('shopNow'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   /// أعرض ما يأخذه زرّ «تسوّق الآن» بأيّ ترجمة في عمودٍ بعرض [column].
   static double _ctaWidth(
     BuildContext context,
@@ -548,6 +623,9 @@ class HomePromoRail extends StatelessWidget {
               slot: index == 0 ? null : VisualSlots.homePromoSecondary,
               imageUrl: banner.imageUrl,
               height: cardHeight,
+              layout: banner.layout,
+              layoutTitle: banner.title,
+              layoutSubtitle: banner.subtitle,
               colors: _palettes[index % _palettes.length],
               onTap: () => banner.isTappable && onOpenBanner != null
                   ? onOpenBanner!(banner)
@@ -569,10 +647,23 @@ class _PromoCard extends StatelessWidget {
     required this.colors,
     required this.onTap,
     required this.height,
+    this.layout,
+    this.layoutTitle,
+    this.layoutSubtitle,
   });
 
   /// ارتفاع البطاقة — يحسبه الصفّ مرة واحدة من مقياس الخط.
   final double height;
+
+  /// التصميم الحرّ (STEP 93) — حين يُعطى تُرسم البطاقة عليه: لوحة ١٩٦×١١٢
+  /// مكبَّرةً بنسبةٍ واحدة إلى [height]، فتبقى بارتفاع جاراتها في الصفّ.
+  /// نصّه نصّ البنر الفعلي وحده (لا «عرض» بديلاً حين لا عنوان).
+  final model.BannerLayout? layout;
+  final String? layoutTitle;
+  final String? layoutSubtitle;
+
+  /// مفتاح بطاقةٍ ترويجية مرسومة بالتصميم الحرّ — للاختبارات.
+  static const Key layoutCardKey = Key('home-promo-layout-card');
 
   final String title;
   final String subtitle;
@@ -587,6 +678,38 @@ class _PromoCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final layout = this.layout;
+    if (layout != null) {
+      const canvas = model.BannerLayout.promoCanvas;
+      final s = height / canvas.height;
+      return GestureDetector(
+        key: layoutCardKey,
+        onTap: onTap,
+        child: Container(
+          width: canvas.width * s,
+          height: height,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: colors,
+              begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+            ),
+            borderRadius: BorderRadius.circular(AppDimens.radiusLg),
+            boxShadow: context.themeColors.shadowSoft,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: BannerComposition(
+            layout: layout,
+            canvas: canvas,
+            placement: 'promo',
+            imageUrl: imageUrl,
+            title: layoutTitle,
+            subtitle: layoutSubtitle,
+            ctaLabel: context.strings('shopNow'),
+          ),
+        ),
+      );
+    }
     return GestureDetector(
       onTap: onTap,
       child: Container(

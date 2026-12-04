@@ -226,6 +226,8 @@ export type BannerRow = {
   art_x: number | null;
   art_y: number | null;
   art_scale: number | null;
+  /** التصميم الحرّ (105) — `NULL` = الرسم القائم. يتحقّق منه `utils/bannerLayout`. */
+  layout: unknown | null;
   created_at: Date;
   updated_at: Date;
 };

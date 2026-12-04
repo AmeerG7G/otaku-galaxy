@@ -26,6 +26,11 @@ import { processProductSchedules } from '../jobs/productScheduleJob.js';
 import type { ProductNames } from '../utils/locale.js';
 import { orderService } from './orderService.js';
 import { restockService } from './restockService.js';
+import {
+  layoutViolation,
+  type BannerLayout,
+  type BannerLayoutPlacement,
+} from '../utils/bannerLayout.js';
 import { renumberPlacement, type AssignedOrder, type PlacementRow } from '../utils/bannerOrder.js';
 import { franchiseRepo } from '../repositories/franchisesRepo.js';
 import { adminAuditRepo } from '../repositories/adminAuditRepo.js';
@@ -1047,12 +1052,31 @@ export const adminService = {
 
   async updateBanner(id: string, input: Record<string, unknown>) {
     return withTransaction(async (tx) => {
-      const { rows } = await tx.query<{ id: string; placement: string; is_active: boolean }>(
-        'SELECT id, placement, is_active FROM banners WHERE id = $1 FOR UPDATE',
+      const { rows } = await tx.query<{
+        id: string;
+        placement: BannerLayoutPlacement;
+        is_active: boolean;
+        has_layout: boolean;
+      }>(
+        `SELECT id, placement, is_active, layout IS NOT NULL AS has_layout
+           FROM banners WHERE id = $1 FOR UPDATE`,
         [id],
       );
       if (rows.length === 0) throw Errors.notFound('البنر غير موجود');
       const before = rows[0]!;
+
+      // التصميم الحرّ (105، STEP 93): حدود لوحة الموضع النهائي — تعتمد على
+      // الموضع، فتُفحص هنا لا في المخطط. التداخل بين النصّ والصورة مسموح.
+      const finalPlacement = (input.placement as BannerLayoutPlacement | undefined) ?? before.placement;
+      if (input.layout !== undefined && input.layout !== null) {
+        const violation = layoutViolation(input.layout as BannerLayout, finalPlacement);
+        if (violation) throw Errors.badRequest(violation.message, 'BANNER_LAYOUT_INVALID');
+      } else if (input.layout === undefined && before.has_layout && finalPlacement !== before.placement) {
+        // التصميم مرسومٌ على لوحة موضعه (البطل ٣٧٦×١٩٧، الترويجي ١٩٦×١١٢):
+        // نقل البنر دون تصميمٍ جديد يُسقطه (عودةٌ للرسم القائم). تغيير الصورة
+        // وحدها يُبقيه — لا شيء في التصميم محسوبٌ من بكسلاتها.
+        input = { ...input, layout: null };
+      }
 
       // الترتيب يُحسم بإعادة الترقيم الذرّية لا كحقل تحديثٍ قد يصطدم
       // بصفٍّ آخر على نفس الموضع وهو لا يزال واقفاً في مكانه.
