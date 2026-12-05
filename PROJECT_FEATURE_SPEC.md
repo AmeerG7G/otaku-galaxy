@@ -13557,3 +13557,213 @@ A repeated logout therefore always looks like success to every client.
 - Web store: `/bff/session/logout` calls the API with the cookie's token (3 s), ignores any failure, then clears the cookie.
 - Dashboard: logout = web-push unregister → `endServerSession()` (3 s, marked `endsOwnSession` so a 401 does not trigger the global redirect; a config property, not a header, to avoid a CORS preflight) → clear.
 - Old installed app builds keep working (they never send logout; their logout stays local-only).
+
+# STEP 95 — NOTIFICATIONS: BELL, PAGING, HONEST PUSH STATUS, REAL FCM DELIVERY (2026-12-04)
+
+Audit 2026-12-04 (owner-reported): the bell failed with `No enum value with that name: "restockScheduled"`, and dashboard notifications never reached phones.
+
+## 95.1 Root causes
+
+- **Bell:** the backend has written `restockScheduled` since migration 044; the app enum never had it and `values.byName` threw, so one row failed the whole list and the raw exception was shown. CD-7 covered DB == server == dashboard, not Flutter.
+- **Push:** production AABs were built without the Firebase `--dart-define`s, so the app never registered a device (`UnconfiguredPushTokenSource`); no Firebase project existed. Broadcasts are `promotion`, governed by `offers` (off by default).
+
+## 95.2 Owner decisions (2026-12-04)
+
+- No server-side `restockScheduled` → `backInStock` workaround: the fix ships in the next Android release.
+- Preferences are respected. Turning off `offers` silences `promotion` **only**.
+
+## 95.3 Preference mapping (push only; in-app rows are always written)
+
+| Type | Preference |
+|---|---|
+| orderAccepted, orderRejected, deliveryUpdate, receiptReminder | orders |
+| reviewApproved, reviewRejected | reviews |
+| backInStock, restockScheduled | stock |
+| promotion | offers (default off) |
+| rewardClaimed | points |
+
+`PREF_FOR_TYPE` is `Record<NotificationType, …>`: a new type cannot compile without a preference. `birthday` governs no type (birthday-segment broadcasts are `promotion`). `receiptReminder` covers both «order completed» and the rating reminder. Both points are UNRESOLVED product questions, not changed here.
+
+## 95.4 Contract changes (backward compatible, no migration)
+
+- `GET /notifications?limit=1..100&before=<notification id>` → `{ items, unread, nextCursor }`. No parameters = the old newest-100 shape. Order `(created_at, id) DESC`; a cursor that is not the caller's = 400 `INVALID_CURSOR`. `unread` counts the whole list (badge).
+- `POST /admin/notifications/audience` → `{ recipients, push: { configured, delivers, provider, withDevice, eligible } }`.
+- Broadcast reply `push` adds `configured`, `eligible` (live device + offers on at send time). Never a delivered count.
+- `GET /admin/push/status` adds `projectId` (non-secret), `delivers`, `reason` (variable names only).
+
+## 95.5 Delivery safety
+
+- FCM `SENDER_ID_MISMATCH`, `THIRD_PARTY_AUTH_ERROR`, bare 404/403/400 (non-token) = permanent configuration/payload rejection: row `failed` with `provider_rejected:<code>`, tokens kept. Only `UNREGISTERED` / invalid-registration-token deactivate a token.
+- A customer device bound to a revoked or expired session is not sent to; session prune deactivates its devices before `ON DELETE SET NULL`.
+
+## 95.6 App
+
+- Unknown types read as `NotificationType.unknown`; rows parse independently.
+- Badge = server `unread`; paged list with load-more; optimistic mark read / mark all; localized errors only (`notificationsLoadFailed`, offline strings).
+- Push tap without order/product opens the notification centre and marks the row read; foreground messages and app resume refresh the bell.
+- Release builds of staging/prod require `--dart-define-from-file=firebase/<flavor>.json` with `FIREBASE_ENV` = flavor (Gradle gate); a config for another environment disables push at runtime.
+
+## 95.7 Dashboard
+
+Readiness banner (configured / provider / Firebase project), push-reach preview in the composer, success messages that say «created in-app / queued for N», campaign-detail stage explanation. Nothing says «delivered».
+
+# STEP 96 — BIRTHDAY NOTIFICATION + REWARD RECORD, OLD-CLIENT SAFE NOTIFICATION TYPES (2026-12-05)
+
+Owner request 2026-12-05: keep the birthday preference visible; on the customer's birthday send «اليوم عيد ميلادك! 🎉 …» that opens an in-app birthday reward screen; the reward must be real and redeemable; never break older installed app versions; no invented financial terms.
+
+## 96.1 What already existed (unchanged)
+
+The birthday discount (migration 013, `domain/birthday.ts`, owner-fixed): **5 % of the products total, on the customer's birthday by the store calendar (`STORE_TIMEZONE`, default `Asia/Baghdad`), once per calendar year**, only after one received order and a saved date (set once, admin-correctable). Applied automatically at order creation (`orderDiscounts`, birthday first, 250 IQD rounding); `birthday_discount_usage UNIQUE (user_id, used_year)` prevents a second use. STEP 96 changes none of this.
+
+## 96.2 Grant + notification (migration 106, `jobs/birthdayRewardJob.ts`)
+
+- New notification type `birthday`; preference `birthday` (existing since 036) now governs it (`PREF_FOR_TYPE.birthday = 'birthday'`). Prefs gate push only; the in-app row is always written.
+- `birthday_rewards (user_id, reward_year UNIQUE, birthday_on, discount_percent snapshot, notification_id)` — one grant per customer and year. Status is derived, never stored: redeemed = a usage row for that year; expired = `birthday_on` passed with no usage; else available.
+- Scheduler every 10 min (`BIRTHDAY_REWARD_INTERVAL_MS`), batch 200 (`BIRTHDAY_REWARD_BATCH`), not before 09:00 store time (`BIRTHDAY_NOTIFY_FROM_HOUR`, default 9 — a UX default, adjustable). Eligibility = exactly `birthdayRepo.status().rewardAvailable` plus approved, active customer. Grant + notification + link in one transaction; the unique key makes re-runs and parallel instances no-ops.
+- Arabic text is the owner's wording; Kurdish is a draft pending native review.
+- Eligibility for the discount does **not** depend on the grant row: a stopped job never costs a customer the discount.
+
+## 96.3 Reward screen and navigation
+
+- `GET /birthday` adds `validUntil` (end of the store day, only on the day) and `usedThisYear {orderId, amount, usedAt}`.
+- App: `BirthdayRewardScreen` (`/birthday-reward`): available today / used (link to the order) / locked / no date (add) / saved date; error state with retry. Web store: `birthday` notifications link to `/account/birthday`.
+- One tap rule for bell and push (`routeForNotification`): order → product → `birthday` → reward screen, `rewardClaimed` → Galaxy Points; otherwise the bell (push) / nothing (bell).
+
+## 96.4 Old installed apps (≤ 1.0.1) never receive an unknown type
+
+App ≤ 1.0.1 parses types with `values.byName`: one unknown row kills its whole bell. The fallback in 1.0.2 does not protect installed apps. Clients now **declare** what they read: `X-Notification-Schema: 2` (app 1.0.2+, web store BFF). Without the header the API lists, counts and returns unread for the 9 legacy types only (`domain/notificationSchema.ts`) — so `restockScheduled` and `birthday` rows are hidden from old apps (they are still stored, and appear after the upgrade). Not version-sniffed: the web store and dashboard send no `X-App-Version`, and a silent client is exactly the old one. Push data is unaffected (old apps have no Firebase config and their tap router ignores `type`). A future new type needs schema 3.
+
+## 96.5 Dashboard
+
+- Birthdays page: «مكافآت عيد الميلاد» history (status filter, summary counts, redemption amount/time, in-app read + push queue state; never «delivered»). Read-only; `GET /api/admin/birthday-rewards` behind the `birthdays` permission.
+- Composer: if some recipients turned offers off, a **warning** that they will get no push (their choice is respected, never bypassed) while the in-app notification is still created. `POST /admin/notifications` (single customer) returns `push {configured, delivers, eligible, reason}`.
+
+## 96.6 Open owner decisions (not implemented)
+
+1. 29 February birthdays: the discount requires an exact day match, so non-leap years grant nothing (the dashboard «today» list uses 28 Feb). Proposal: grant on 28 Feb in non-leap years — a financial rule, needs approval.
+2. Rejected orders keep the birthday discount consumed (no release on rejection). Proposal: release the usage when an order that used it is rejected/cancelled before completion — needs approval.
+3. Validity is the birthday itself only (existing rule). Any wider window (e.g. 7 days) is a new financial term — not implemented.
+
+---
+
+# STEP 97 — PER-DEVICE PUSH RETRY, ON-DEVICE DE-DUPLICATION, CUSTOMER PUSH PANEL (2026-12-05)
+
+Owner (2026-12-05): complete the notification system end to end, including real FCM delivery on
+physical Android devices; multiple devices per customer handled correctly; dashboard device and
+preference visibility; never claim delivery.
+
+## 97.1 Per-device retry (migration 107)
+
+- Before: a row with ≥1 device accepted was settled `sent` at once; a second device that failed
+  transiently (network, 5xx, 429) never got the push — re-sending the row would have duplicated it
+  on the first device.
+- Now: the FCM provider reports `acceptedTokens` / `transientTokens`. If any device accepted and any
+  failed transiently and attempts remain, the row is retried for the failed devices **only**;
+  `push_outbox.accepted_token_hashes` (SHA-256 hex, never the token) records who already accepted.
+  After the last attempt the row is `sent` (accepted count across attempts) with `partial:N`.
+  A failed device that disappears before the retry (logout, deactivation) ⇒ `sent` with what was
+  accepted. Providers that do not report per-token results keep the previous behaviour.
+
+## 97.2 De-duplication on the device
+
+- Customer FCM messages carry `android.notification.tag = notificationId`: any re-send of the same
+  notification to the same device (retry, refreshed token) replaces the shown one.
+- Foreground (app-drawn) notifications use a stable id derived from `notificationId` (FNV-1a), not
+  the per-message FCM id, for the same reason.
+
+## 97.3 Dashboard — one customer's push state (read-only)
+
+- `GET /api/admin/customers/:id/push` (`customers` permission; authz-matrix + permission map):
+  push readiness, the customer's six preferences (as stored, never editable by admins), devices
+  (row id, platform, reachable / `inactive` / `session_ended`, last seen — **no token or token
+  fragment**), and the last 10 pushes with their outbox status (`sent` = accepted by FCM).
+- Customer page card «الإشعارات الفورية» shows it; each preference lists the types it governs.
+
+## 97.4 Not changed
+
+- Preferences, mapping and the birthday reward (STEP 95/96). No new notification type ⇒ the
+  old-client gate (`X-Notification-Schema`) is unchanged.
+- Real delivery remains UNVERIFIED until the owner creates the Firebase projects (deploy/README §١٧)
+  and the device matrix in §١٩ is run on physical phones.
+
+
+# STEP 98 — APPROVED BIRTHDAY REWARD RULES; ARABIC-ONLY ADMIN MESSAGES (2026-12-05)
+
+Owner decisions (2026-12-05), closing the questions left open in STEP 96.
+
+## 98.1 Birthday reward — approved
+
+- 5% (`BIRTHDAY_DISCOUNT_PERCENT`) on one order per year, unlocked by the first received
+  (`COMPLETED`) order, applied automatically at checkout, valid only on the birthday in the store
+  calendar (`Asia/Baghdad`). Notification from 09:00 Baghdad (`BIRTHDAY_NOTIFY_FROM_HOUR` = 9).
+- **February 29** ⇒ February 28 in non-leap years. `birthdayRepo.status` and the grant job decide
+  "today" with `safe_birthday_date(year, month, day) = store today` — the same function the
+  dashboard's next-birthday lists use (migration 026). Previously both compared day/month exactly
+  and Feb 29 customers got nothing in non-leap years.
+- **Rejection forfeits the reward permanently** (anti-abuse, intentional): the redemption row in
+  `birthday_discount_usage` is written inside the order-creation transaction and nothing releases
+  it — not a pending rejection, not a post-approval rejection, not the customer (the birthday is
+  set once; no customer route writes the reward). No server code deletes or updates a redemption
+  or deletes an order (guard test).
+- **Concurrency:** `UNIQUE (user_id, used_year)` + `ON CONFLICT DO NOTHING` in the order
+  transaction; the loser's whole order is rolled back (`BIRTHDAY_DISCOUNT_USED`). Parallel submits
+  of one cart create one order; an `Idempotency-Key` replay returns the same order.
+- `status()` / the job accept an optional reference instant for tests only (`at`); production
+  passes none ⇒ `now()`.
+
+## 98.2 Admin-written notifications — Arabic only
+
+- Messages an admin writes (one customer, selected customers, broadcast) are Arabic only and are
+  delivered as written, in-app and push, also to Kurdish-interface customers. No Kurdish composer
+  field; sending is never blocked for missing Kurdish text.
+- Automatic system notifications keep their ar/ckb templates by `preferred_language`.
+
+## 98.3 Tests
+
+`backend/tests/birthday-step98.test.ts`: approved values; Feb 28 status/validity and job grant
+(not 08:59, not Mar 1, not Feb 28 of a leap year); rejection (pending and post-approval) keeps the
+reward used across status, quote, next order and job; customer cannot reset; source guard;
+parallel/duplicate/idempotent checkouts and concurrent `consume()`; Arabic admin message to a
+`ckb` customer in the list and the push payload.
+
+# STEP 99 — PRODUCTION PUSH IN TWO STAGES: TEST ACCOUNTS, THEN EVERYONE (2026-12-05)
+
+Owner (2026-12-05): production Firebase project `otaku-galaxy-prod` exists (Android app
+`com.otakugalaxy.otaku_galaxy`); goal = fully operational production push after verification on
+physical devices. Enabling real-customer delivery, production migrations/restarts, deploy/merge and the
+Play upload each need separate explicit approval.
+
+## 99.1 Customer push audience
+
+- Before: setting `FCM_*` on the production server would have pushed to every customer with the new
+  app at once — configuring Firebase and enabling customer delivery were one step.
+- `PUSH_CUSTOMER_AUDIENCE` = `test_accounts` | `all`; default `test_accounts` when `APP_ENV=prod`,
+  `all` elsewhere. `PUSH_TEST_USER_IDS` = comma-separated user UUIDs (invalid ⇒ fatal config error,
+  count only, no values logged).
+- In `test_accounts`, a customer row whose user is not listed is settled `skipped: test_mode` —
+  every type, transactional included; in-app rows unchanged. Admin (staff) pushes are not affected.
+  Final per row: switching to `all` never re-sends earlier rows.
+- `test_mode` is counted in the existing «not configured» bucket of daily stats and campaigns
+  (equation of migration 075 unchanged, no migration).
+- Dashboard: readiness banner shows «وضع الاختبار» (warning, never success) with the project and the
+  number of test accounts; audience preview counts only test accounts as eligible; customer push
+  card labels `test_mode`; `/api/admin/push/status` returns `customerAudience`, `testAccounts`.
+
+## 99.2 Credential self-check — `backend/scripts/pushCheck.ts`
+
+Signs the service-account JWT, exchanges it for an access token, and calls
+`messages:send` with `validate_only: true` to an unused topic: proves the key, the role, that the
+FCM HTTP v1 API is enabled and the project — sends nothing. Prints project, masked email, mode and
+the test-account count; never the key, token or error text. `--expect-project=` refuses a mixed
+environment.
+
+## 99.3 Least privilege
+
+Dedicated service account with the single role «Firebase Cloud Messaging API Admin» (scope
+`firebase.messaging` is all the server requests); the default `firebase-adminsdk` account is not used.
+
+## 99.4 Client config
+
+`firebase/prod.json` (ignored) holds the four client values + `FIREBASE_ENV=prod`, extracted from the
+console download without printing; `google-services.json`, `GoogleService-Info.plist` and
+`*-firebase-adminsdk-*.json` are ignored everywhere. No Gradle change (no google-services plugin).

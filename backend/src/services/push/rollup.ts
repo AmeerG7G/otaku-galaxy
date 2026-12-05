@@ -63,7 +63,8 @@ async function rollUpDay(client: Client, day: string, tz: string): Promise<numbe
             count(*),
             count(*) FILTER (WHERE status = 'sent'),
             count(*) FILTER (WHERE status = 'failed'),
-            count(*) FILTER (WHERE status = 'skipped' AND last_error = 'push_not_configured'),
+            -- test_mode (STEP 99) = الدفع للزبائن غير مفعّل بعد ⇒ عمود «غير مُعدّ» نفسه، فتبقى معادلة 075.
+            count(*) FILTER (WHERE status = 'skipped' AND last_error IN ('push_not_configured', 'test_mode')),
             count(*) FILTER (WHERE status = 'skipped' AND last_error = 'pref_disabled'),
             count(*) FILTER (WHERE status = 'skipped' AND last_error = 'no_devices'),
             COALESCE(sum(devices_accepted), 0), COALESCE(sum(devices_invalid), 0), COALESCE(sum(devices_transient), 0)

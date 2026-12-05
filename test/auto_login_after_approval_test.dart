@@ -19,7 +19,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:otaku_galaxy/core/design_system/themes/app_theme.dart';
+import 'package:otaku_galaxy/core/design_system/design_system.dart';
 import 'package:otaku_galaxy/core/l10n/app_strings.dart';
 import 'package:otaku_galaxy/core/network/api_client.dart';
 import 'package:otaku_galaxy/core/router/app_router.dart';
@@ -485,7 +485,8 @@ void main() {
   });
 
   group('شاشة الانتظار', () {
-    testWidgets('مع تذكرة: الخطوة الثالثة «دخولٌ تلقائي» وزرّ «التحقق من الموافقة» يُدخل', (tester) async {
+    /// شاشة الانتظار بعد تسجيلٍ حفظ تذكرةً على هذا الجهاز، بمقاس هاتفٍ معيّن.
+    Future<_Harness> pumpPending(WidgetTester tester, Size size) async {
       SharedPreferences.setMockInitialValues({'app_language_code': 'ar'});
       final prefs = await SharedPreferences.getInstance();
       final locale = LocaleCubit(prefs)..loadPreference();
@@ -496,7 +497,7 @@ void main() {
         await h.auth.loadSession();
         await h.register();
       });
-      tester.view.physicalSize = const Size(412, 1100);
+      tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
       final router = _Router();
@@ -515,25 +516,24 @@ void main() {
       await tester.runAsync(pumpEventQueue);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 700));
+      return h;
+    }
+
+    // [2026-12-05] لقطة المالك: زرّ «التحقق من الموافقة الآن» لم يُطلب — متطلَّب
+    // STEP 89 دخولٌ تلقائي عند فتح التطبيق أو العودة إليه، بلا خطوة يدوية.
+    testWidgets('مع تذكرة: الخطوة الثالثة «دخولٌ تلقائي» ولا زرّ تحقّقٍ يدوي', (tester) async {
+      await pumpPending(tester, const Size(412, 1100));
 
       String ar(String key) => AppStrings.across(key).first;
       expect(find.text(ar('stepAutoLoginAfterApproval')), findsOneWidget);
       expect(find.text(ar('stepLoginWithPassword')), findsNothing);
-      final check = find.byKey(const ValueKey('check-approval-now'));
-      expect(check, findsOneWidget);
-
-      h.server.verdict = _Verdict.approved;
-      await tester.ensureVisible(check);
-      await tester.tap(check);
-      await tester.runAsync(() async {
-        for (var i = 0; i < 20 && !h.auth.isLoggedIn; i++) {
-          await Future<void>.delayed(const Duration(milliseconds: 10));
-        }
-      });
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 700));
-      expect(h.auth.state, isA<AuthAuthenticated>());
-      expect(router.current.name, 'MainNavigationRoute');
+      expect(find.byKey(const ValueKey('check-approval-now')), findsNothing);
+      expect(find.text('التحقق من الموافقة الآن'), findsNothing);
+      expect(AppStrings.keys, isNot(contains('checkApprovalNow')));
+      // الأزرار السفلية كما قبل STEP 89: العودة لتسجيل الدخول ومتابعة التسوق فقط.
+      expect(find.text(ar('backToLogin')), findsOneWidget);
+      expect(find.text(ar('continueShopping')), findsOneWidget);
+      expect(find.byType(TextButton), findsOneWidget);
     });
   });
 }

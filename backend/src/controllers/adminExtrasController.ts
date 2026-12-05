@@ -48,6 +48,8 @@ import {
   REVIEW_POINTS_CAP_PER_ORDER,
 } from '../domain/galaxyPoints.js';
 import { loyaltyRewardsService } from '../services/loyaltyRewardsService.js';
+import { birthdayService } from '../services/birthdayService.js';
+import { birthdayRewardListSchema } from '../validators/community.js';
 import { config } from '../config/index.js';
 import type { Audience, AudienceSegment } from '../repositories/audienceRepo.js';
 
@@ -270,6 +272,10 @@ export const adminExtrasController = {
     return ok(res, await notificationsService.listCampaigns(parse(campaignListSchema, req.query)));
   }) as RequestHandler,
 
+  birthdayRewards: (async (req, res) => {
+    return ok(res, await birthdayService.listRewardsForAdmin(parse(birthdayRewardListSchema, req.query)));
+  }) as RequestHandler,
+
   campaignDetail: (async (req, res) => {
     const { id } = parse(campaignIdParamSchema, req.params);
     return ok(res, await notificationsService.campaignDetail(id));
@@ -278,7 +284,7 @@ export const adminExtrasController = {
   /** حجم الجمهور قبل الإرسال — يمنع بثّاً أعمى. */
   audiencePreview: (async (req, res) => {
     const body = parse(audiencePreviewSchema, req.body);
-    return ok(res, { recipients: await notificationsService.audienceSize(toAudience(body)) });
+    return ok(res, await notificationsService.audiencePreview(toAudience(body)));
   }) as RequestHandler,
 
   // ── إعدادات الأعمال ──
