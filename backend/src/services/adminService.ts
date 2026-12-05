@@ -1,3 +1,6 @@
+import { notificationPrefsRepo } from '../repositories/notificationPrefsRepo.js';
+import { pushOutboxRepo } from '../repositories/pushOutboxRepo.js';
+import { pushReadiness } from './notificationsService.js';
 import type pg from 'pg';
 import { db, withTransaction } from '../database/pool.js';
 import {
@@ -1512,6 +1515,28 @@ export const adminService = {
    * ملفّ الزبون الكامل من مكانٍ واحد: هوية، نقاط ومستوى، طلبات الشراء،
    * وتاريخ طلبات الحساب. لا تجزئة ولا توكن ولا نسخة توكن — أبداً.
    */
+  /**
+   * [STEP 97] حالة الإشعارات الفورية لزبونٍ واحد — قراءةٌ فقط.
+   *
+   * التفضيلات تُعرض ولا تُعدَّل من اللوحة: هي اختيار الزبون. والأجهزة بلا رموزها.
+   */
+  async customerPushOverview(customerId: string) {
+    const user = await userRepo.findById(db, customerId);
+    if (!user || user.role !== 'customer') throw Errors.notFound('الزبون غير موجود');
+    const [prefs, devices, recent] = await Promise.all([
+      notificationPrefsRepo.getAll(db, user.id),
+      pushOutboxRepo.customerDevices(db, user.id),
+      pushOutboxRepo.recentCustomerPushes(db, user.id),
+    ]);
+    return {
+      push: pushReadiness(),
+      prefs,
+      devices,
+      reachableDevices: devices.filter((d) => d.reachable).length,
+      recent,
+    };
+  },
+
   async getCustomerDetail(customerId: string) {
     const user = await userRepo.findById(db, customerId);
     if (!user || user.role !== 'customer') throw Errors.notFound('الزبون غير موجود');

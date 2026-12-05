@@ -142,6 +142,7 @@ adminRoutes.patch('/users/:id/active', can('customers'), adminController.setUser
 // «طلبات الحساب» وحدها تحسم إعادة تعيينٍ **بطلبٍ معلَّق** فقط — يفرضه
 // `adminService.setCustomerPassword` (`requireRequest`).
 adminRoutes.get('/customers/:id', can('customers'), adminController.customerDetail);
+adminRoutes.get('/customers/:id/push', can('customers'), adminController.customerPush);
 adminRoutes.patch('/customers/:id/password', can('customers', 'account_requests'), adminController.setCustomerPassword);
 // [D5] إكمال جنس حسابٍ قديم (مرة واحدة، بعد تحقّق واتساب) — لا يغيّر جنساً مضبوطاً.
 adminRoutes.patch('/customers/:id/gender', can('customers'), adminController.completeCustomerGender);

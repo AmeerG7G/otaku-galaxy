@@ -257,6 +257,21 @@ void main() {
       });
     });
 
+    // [STEP 97] إعادة الخادم إرسالَ الإشعار نفسه = رسالة FCM جديدة بمعرّفٍ جديد.
+    test('إعادة إرسال الإشعار نفسه تستبدل المعروض لا تكرّره (المعرّف من notificationId)', () {
+      RemoteMessage msg(String messageId) => RemoteMessage(
+        messageId: messageId,
+        notification: const RemoteNotification(title: 'طلبك في الطريق', body: 'سيصلك اليوم'),
+        data: const {'notificationId': 'n-42', 'type': 'deliveryUpdate'},
+      );
+      final first = foregroundNotificationFor(msg('m-1'))!;
+      final retry = foregroundNotificationFor(msg('m-2'))!;
+      expect(retry.id, first.id);
+      expect(first.id, stableNotificationId('n-42'));
+      expect(stableNotificationId('n-42'), isNot(stableNotificationId('n-43')));
+      expect(stableNotificationId('n-42'), inInclusiveRange(0, 0x7fffffff));
+    });
+
     test('رسالة بلا نصّ لا تُعرض إشعاراً فارغاً', () {
       expect(
         foregroundNotificationFor(

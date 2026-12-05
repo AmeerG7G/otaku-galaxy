@@ -52,7 +52,7 @@ function describeAudience(audience: Audience) {
 }
 
 /** جاهزية الدفع لِلَوحة — بلا سرّ: اسم المزوّد أو سبب غيابه المقروء. */
-function pushReadiness() {
+export function pushReadiness() {
   const status = pushStatus();
   return {
     configured: status.configured,
@@ -69,6 +69,7 @@ function providerName(): string {
 }
 
 export const notificationsService = {
+
   /**
    * صفحة من إشعارات الزبون، الأحدث أولاً.
    *
