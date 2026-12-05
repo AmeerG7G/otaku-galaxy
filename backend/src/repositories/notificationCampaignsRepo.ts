@@ -75,7 +75,7 @@ const CAMPAIGN_SELECT = `
       SELECT count(*) FILTER (WHERE o.status = 'pending') AS pending,
              count(*) FILTER (WHERE o.status = 'sent') AS accepted,
              count(*) FILTER (WHERE o.status = 'failed') AS failed,
-             count(*) FILTER (WHERE o.status = 'skipped' AND o.last_error = 'push_not_configured') AS skipped_not_configured,
+             count(*) FILTER (WHERE o.status = 'skipped' AND o.last_error IN ('push_not_configured', 'test_mode')) AS skipped_not_configured,
              count(*) FILTER (WHERE o.status = 'skipped' AND o.last_error = 'pref_disabled') AS skipped_pref,
              count(*) FILTER (WHERE o.status = 'skipped' AND o.last_error = 'no_devices') AS skipped_no_devices,
              COALESCE(sum(o.devices_accepted), 0) AS devices_accepted,

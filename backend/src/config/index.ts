@@ -242,6 +242,40 @@ if (bffSharedSecret !== null && bffSharedSecret.length < MIN_JWT_SECRET_LENGTH) 
   );
 }
 
+/**
+ * من يتلقّى الدفع من الزبائن (STEP 99).
+ *
+ * [CRITICAL] ضبطُ `FCM_*` على خادم الإنتاج وحده كان سيُطلق الدفع لكل زبونٍ
+ * يحمل التطبيق الجديد فوراً — أي أن «إعداد Firebase» و«تفعيل الدفع للزبائن»
+ * كانا خطوةً واحدة. الآن هما خطوتان: في `prod` الافتراضيّ `test_accounts` —
+ * يُدفع لحسابات الاختبار في `PUSH_TEST_USER_IDS` وحدها، والبقية `skipped:
+ * test_mode` (الإشعار داخل التطبيق يُكتب كالعادة). `all` قرارٌ صريح من المالك.
+ * staging/dev: الافتراضي `all` (حساباتها كلها اختبارية). لا يمسّ دفع المسؤولين.
+ */
+export const PUSH_CUSTOMER_AUDIENCES = ['all', 'test_accounts'] as const;
+export type PushCustomerAudience = (typeof PUSH_CUSTOMER_AUDIENCES)[number];
+/** القيمة الخام بعد الافتراضي: الإنتاج يبدأ `test_accounts` ما لم يُكتب غيره. */
+export function resolvePushCustomerAudience(raw: string | undefined, env: AppEnv): string {
+  return raw?.trim().toLowerCase() || (env === 'prod' ? 'test_accounts' : 'all');
+}
+const rawPushAudience = resolvePushCustomerAudience(process.env.PUSH_CUSTOMER_AUDIENCE, appEnv);
+if (!(PUSH_CUSTOMER_AUDIENCES as readonly string[]).includes(rawPushAudience)) {
+  fatalConfigErrors.push(
+    `PUSH_CUSTOMER_AUDIENCE: «${rawPushAudience}» غير معروف — القيم: ${PUSH_CUSTOMER_AUDIENCES.join(', ')}.`,
+  );
+}
+const pushCustomerAudience = rawPushAudience as PushCustomerAudience;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const pushTestUserIds = (process.env.PUSH_TEST_USER_IDS ?? '')
+  .split(',')
+  .map((id) => id.trim().toLowerCase())
+  .filter((id) => id.length > 0);
+const badTestIds = pushTestUserIds.filter((id) => !UUID_PATTERN.test(id));
+if (badTestIds.length > 0) {
+  // العدد لا القيم — المعرّفات ليست سرّاً لكنها لا تُطبع في السجلّ بلا داعٍ.
+  fatalConfigErrors.push(`PUSH_TEST_USER_IDS: ${badTestIds.length} قيمة ليست معرّف مستخدم (UUID).`);
+}
+
 if (fatalConfigErrors.length > 0) {
   throw new Error(
     `فشل التحقق من إعدادات الإنتاج:\n  - ${fatalConfigErrors.join('\n  - ')}\n` +
@@ -308,6 +342,10 @@ export const config = {
     /** دورة صندوق الدفع الصادر (`jobs/pushOutboxJob.ts`) وحجم دفعتها. */
     outboxIntervalMs: Number(process.env.PUSH_OUTBOX_INTERVAL_MS ?? 5_000),
     outboxBatchSize: Number(process.env.PUSH_OUTBOX_BATCH ?? 50),
+    /** STEP 99 — `test_accounts` (افتراضيّ prod) أو `all`. */
+    customerAudience: pushCustomerAudience,
+    /** حسابات الاختبار التي يُدفع لها في وضع `test_accounts`. */
+    testUserIds: new Set(pushTestUserIds),
   },
 
   /**

@@ -396,6 +396,19 @@ export function resetPushProvider(): void {
 }
 
 /**
+ * STEP 99 — هل يُدفع لهذا الزبون في وضع الجمهور الحالي؟ في `test_accounts`
+ * (افتراضيّ الإنتاج) لحسابات `PUSH_TEST_USER_IDS` وحدها.
+ */
+export function customerPushAllowed(userId: string): boolean {
+  return config.push.customerAudience === 'all' || config.push.testUserIds.has(userId.toLowerCase());
+}
+
+/** STEP 99 — قيد «المؤهَّلين» لمعاينات اللوحة: حسابات الاختبار في وضعه، وإلا `null`. */
+export function customerPushRestriction(): string[] | null {
+  return config.push.customerAudience === 'all' ? null : [...config.push.testUserIds];
+}
+
+/**
  * حالة الدفع لهذه البيئة — للمهمّة ولوحة التحكم.
  *
  * لا ترمي: اعتمادٌ ناقص يعني `configured: false` وسبباً مقروءاً، لا انهيار

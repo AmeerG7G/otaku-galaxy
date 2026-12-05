@@ -36,6 +36,15 @@ export function pushReachNotice(preview: AudiencePreview | undefined): {
         : 'الإشعارات الفورية غير مُعدّة في هذه البيئة — سيظهر الإشعار داخل التطبيق فقط، ولن يصل إلى الهواتف.',
     }
   }
+  // [STEP 99] وضع الاختبار: الهواتف التي يصلها الدفع هي حسابات الاختبار وحدها.
+  if (push.customerAudience === 'test_accounts') {
+    return {
+      type: 'warning',
+      message:
+        `وضع الاختبار: الإشعار الفوري يُرسل إلى حسابات الاختبار وحدها (${push.eligible} من ${preview!.recipients} هنا). ` +
+        'بقية الزبائن يرونه داخل التطبيق فقط حتى يُفعَّل الإرسال للجميع.',
+    }
+  }
   const offersOff = push.withDevice - push.eligible
   const noDevice = preview!.recipients - push.withDevice
   const counts =
@@ -85,6 +94,16 @@ export function pushReadinessText(status: AdminPushStatus): {
       type: 'warning',
       message: `مزوّد الإشعارات «${status.provider ?? '—'}» لا يرسل إلى هواتف حقيقية`,
       description: 'هذه بيئة تطوير: لا يصل أيّ إشعار إلى الهواتف.',
+    }
+  }
+  if (status.customerAudience === 'test_accounts') {
+    return {
+      type: 'warning',
+      message: 'وضع الاختبار: الإشعار الفوري يصل حسابات الاختبار وحدها',
+      description:
+        (status.projectId ? `مشروع Firebase: ${status.projectId}. ` : '') +
+        `حسابات الاختبار المسموح لها: ${status.testAccounts ?? 0}. ` +
+        'بقية الزبائن يرون الإشعارات داخل التطبيق ولا تصل هواتفهم حتى يُفعَّل الإرسال للجميع على الخادم.',
     }
   }
   return {

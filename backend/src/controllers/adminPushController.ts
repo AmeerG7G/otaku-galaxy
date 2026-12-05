@@ -31,6 +31,9 @@ export const adminPushController = {
       projectId: status.configured ? config.push.projectId || null : null,
       delivers: status.configured && status.provider?.name === 'fcm',
       reason: status.configured ? null : status.reason,
+      // [STEP 99] للزبائن: `test_accounts` (حسابات الاختبار وحدها) أو `all`.
+      customerAudience: config.push.customerAudience,
+      testAccounts: config.push.testUserIds.size,
       devices: await adminPushRepo.activeCount(db, req.auth!.id),
     });
   }) as RequestHandler,

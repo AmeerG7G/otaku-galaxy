@@ -140,6 +140,9 @@ export interface AudiencePreview {
     provider: string
     withDevice: number
     eligible: number
+    /** [STEP 99] وضع الاختبار: `eligible` يُحسب من حسابات الاختبار وحدها. */
+    customerAudience?: 'all' | 'test_accounts'
+    testAccounts?: number
   }
 }
 
