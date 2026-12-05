@@ -165,7 +165,7 @@ void main() {
   });
 
   group('وجهة اللمس — بقاعدة قائمة الإشعارات', () {
-    test('الطلب أولاً ثم المنتج، ولا وجهة لما سواهما', () {
+    test('الطلب أولاً ثم المنتج، ثم مركز الإشعارات لإشعارٍ منّا بلا وجهة', () {
       final order = routeForPushData({
         'orderId': 'o-1',
         'productId': 'p-1',
@@ -181,9 +181,18 @@ void main() {
       expect(product, isA<ProductDetailRoute>());
       expect((product! as ProductDetailRoute).args!.productId, 'p-2');
 
+      // [STEP 95] بثٌّ أو تقييم: مركز الإشعارات بدل لمسةٍ لا تفعل شيئاً.
+      expect(
+        routeForPushData({'type': 'promotion', 'notificationId': 'n-1'}),
+        isA<NotificationsRoute>(),
+      );
+      expect(
+        routeForPushData({'type': 'reviewApproved', 'orderId': ''}),
+        isA<NotificationsRoute>(),
+      );
+
       for (final none in <Map<String, Object?>>[
         {},
-        {'type': 'promotion', 'notificationId': 'n-1'},
         {'orderId': '', 'productId': '  '},
         {'orderId': 42},
       ]) {
@@ -217,8 +226,12 @@ void main() {
         expect(pushed, hasLength(1));
         router.handle({'orderId': 'o-2'});
         expect(pushed, hasLength(2), reason: 'بعد الجاهزية: فوراً');
+        // [STEP 95] بلا وجهة ⇒ مركز الإشعارات، لا لا-شيء.
         router.handle({'type': 'promotion'});
-        expect(pushed, hasLength(2));
+        expect(pushed, hasLength(3));
+        expect(pushed.last, isA<NotificationsRoute>());
+        router.handle(const {});
+        expect(pushed, hasLength(3), reason: 'رسالةٌ ليست منّا لا تُوجَّه');
       },
     );
   });
@@ -242,6 +255,21 @@ void main() {
         'orderId': 'o-1',
         'type': 'orderShipped',
       });
+    });
+
+    // [STEP 97] إعادة الخادم إرسالَ الإشعار نفسه = رسالة FCM جديدة بمعرّفٍ جديد.
+    test('إعادة إرسال الإشعار نفسه تستبدل المعروض لا تكرّره (المعرّف من notificationId)', () {
+      RemoteMessage msg(String messageId) => RemoteMessage(
+        messageId: messageId,
+        notification: const RemoteNotification(title: 'طلبك في الطريق', body: 'سيصلك اليوم'),
+        data: const {'notificationId': 'n-42', 'type': 'deliveryUpdate'},
+      );
+      final first = foregroundNotificationFor(msg('m-1'))!;
+      final retry = foregroundNotificationFor(msg('m-2'))!;
+      expect(retry.id, first.id);
+      expect(first.id, stableNotificationId('n-42'));
+      expect(stableNotificationId('n-42'), isNot(stableNotificationId('n-43')));
+      expect(stableNotificationId('n-42'), inInclusiveRange(0, 0x7fffffff));
     });
 
     test('رسالة بلا نصّ لا تُعرض إشعاراً فارغاً', () {

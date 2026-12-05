@@ -6,6 +6,7 @@ import { startPushOutboxScheduler } from './jobs/pushOutboxJob.js';
 import { trackingService } from './services/trackingService.js';
 import { startRatingReminderScheduler } from './jobs/ratingReminderJob.js';
 import { startProductScheduleScheduler } from './jobs/productScheduleJob.js';
+import { startBirthdayRewardScheduler } from './jobs/birthdayRewardJob.js';
 import { probeUploadsWritable } from './storage/index.js';
 import { loginThrottleRepo } from './repositories/loginThrottleRepo.js';
 import { db } from './database/pool.js';
@@ -51,6 +52,8 @@ purgeLoginThrottle.unref();
 // جدولة ظهور المنتجات وبيعها (100): تسجيل الانتقالات، تنبيه «تعذّر فتح البيع»،
 // وتبليغ المنتظرين — الدورة الأولى فوراً فتلتقط ما فات أثناء التوقّف.
 const stopProductSchedule = startProductScheduleScheduler();
+// عيد الميلاد (106): منح المكافأة وإشعار صاحبها مرةً في السنة، بتقويم المتجر.
+const stopBirthdayRewards = startBirthdayRewardScheduler();
 // مجلّدات الرفع قابلة للكتابة؟ تحذيرٌ في السجلّ وحده، لا يمنع الإقلاع.
 void probeUploadsWritable(MEDIA_PURPOSES).catch((error) => console.error('[uploads] probe failed', error));
 // حقبة التتبّع تتبع الإعداد عند كل إقلاع (D3: مطفأ افتراضياً) — من أي يومٍ بدأ القياس.
@@ -74,6 +77,7 @@ async function shutdown(reason: string, exitCode = 0) {
   stopAnalytics();
   clearInterval(purgeLoginThrottle);
   stopProductSchedule();
+  stopBirthdayRewards();
   server.close(async () => {
     await closePools();
     process.exit(exitCode);

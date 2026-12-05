@@ -5,6 +5,7 @@ import { notificationsService } from '../services/notificationsService.js';
 import { loyaltyRewardsService } from '../services/loyaltyRewardsService.js';
 import { pointsService } from '../services/pointsService.js';
 import { reviewsService } from '../services/reviewsService.js';
+import { NOTIFICATION_SCHEMA_HEADER, visibleNotificationTypes } from '../domain/notificationSchema.js';
 import { ok, created } from '../utils/response.js';
 import { parse } from '../utils/zod.js';
 import {
@@ -14,6 +15,7 @@ import {
   collectionProductParamSchema,
   findReviewQuerySchema,
   notificationIdParamSchema,
+  notificationListQuerySchema,
   productIdParamSchema,
   productReviewsQuerySchema,
   resubmitReviewSchema,
@@ -133,12 +135,13 @@ export const communityController = {
   // ── الإشعارات ──
 
   listNotifications: (async (req, res) => {
-    return ok(res, await notificationsService.listMine(req.auth!.id));
+    const query = parse(notificationListQuerySchema, req.query);
+    return ok(res, await notificationsService.listMine(req.auth!.id, query, clientTypes(req)));
   }) as RequestHandler,
 
   markNotificationRead: (async (req, res) => {
     const { id } = parse(notificationIdParamSchema, req.params);
-    return ok(res, await notificationsService.markRead(req.auth!.id, id));
+    return ok(res, await notificationsService.markRead(req.auth!.id, id, clientTypes(req)));
   }) as RequestHandler,
 
   markAllNotificationsRead: (async (req, res) => {
@@ -157,3 +160,8 @@ export const communityController = {
     return ok(res, status, 'تم حفظ تاريخ ميلادك');
   }) as RequestHandler,
 };
+
+/** ما يعلن العميل أنه يقرؤه من أنواع الإشعارات — الغياب = تطبيقٌ قديم (STEP 96). */
+function clientTypes(req: Parameters<RequestHandler>[0]) {
+  return visibleNotificationTypes(req.get(NOTIFICATION_SCHEMA_HEADER));
+}

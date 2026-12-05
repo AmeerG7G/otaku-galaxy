@@ -38,6 +38,9 @@ export const ERASED_TABLES = [
   // جلسات الدخول (١٠٤) — ميّتةٌ أصلاً بحذف الحساب (النسخة والدور)؛ لا سبب لبقائها.
   // أعمدة `session_id` في جدولَي الأجهزة `ON DELETE SET NULL`، فالترتيب لا يهمّ.
   'auth_sessions',
+  // منح مكافأة الميلاد (١٠٦) — سجلُّ «بلغ يومُه فأُشعر»، لا مالَ فيه: الاستعمال
+  // الفعلي في `birthday_discount_usage` الباقي مع طلبه.
+  'birthday_rewards',
 ] as const;
 
 /**

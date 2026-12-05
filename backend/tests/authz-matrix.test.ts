@@ -326,6 +326,7 @@ describe('Phase 3 — vertical privilege escalation (every admin endpoint)', () 
     ['patch', () => `/api/admin/customers/${customer.userId}/birthday`, { day: 1, month: 1, reason: 'تصحيح' }],
     ['patch', () => `/api/admin/users/${customer.userId}/active`],
     ['get', () => `/api/admin/customers/${customer.userId}`],
+    ['get', () => `/api/admin/customers/${customer.userId}/push`],
     ['patch', () => `/api/admin/customers/${customer.userId}/password`, { newPassword: 'hijacked-pass-1' }],
     ['get', () => '/api/admin/account-requests'],
     ['get', () => `/api/admin/account-requests/${pendingRequestId}`],
@@ -375,6 +376,7 @@ describe('Phase 3 — vertical privilege escalation (every admin endpoint)', () 
     ['post', () => `/api/admin/products/${U}/costs`, { unitCost: 1000 }],
     ['get', () => '/api/admin/notifications/campaigns'],
     ['get', () => `/api/admin/notifications/campaigns/${U}`],
+    ['get', () => '/api/admin/birthday-rewards'],
     // STEP 67 — التحليلات (قراءةٌ فقط).
     ['get', () => '/api/admin/analytics/periods'],
     ['get', () => '/api/admin/analytics/overview'],
@@ -938,6 +940,7 @@ describe('Phase 6 — sensitive field exposure', () => {
     for (const path of [
       `/api/admin/customers/${A.userId}`,
       `/api/admin/customers/${A.userId}/points`,
+      `/api/admin/customers/${A.userId}/push`,
       `/api/admin/orders/${aOrderId}`,
       `/api/admin/account-requests/${pendingRequestId}`,
       `/api/admin/account-requests/${resetRequestId}`,

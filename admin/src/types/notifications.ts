@@ -10,6 +10,7 @@ export const NOTIFICATION_TYPES = [
   'promotion',
   'rewardClaimed',
   'restockScheduled',
+  'birthday',
 ] as const
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number]
@@ -19,13 +20,15 @@ export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {
   orderAccepted: 'قبول طلب',
   orderRejected: 'رفض طلب',
   deliveryUpdate: 'تحديث توصيل',
-  receiptReminder: 'تذكير تقييم',
+  // نوعٌ واحد لرسالتين: «تم استلام طلبك» وتذكير التقييم بعد يوم (كلاهما «الطلبات»).
+  receiptReminder: 'استلام / تذكير تقييم',
   reviewApproved: 'اعتماد تقييم',
   reviewRejected: 'رفض تقييم',
   backInStock: 'عاد للمخزون',
   promotion: 'إعلان',
   rewardClaimed: 'ميزة مستوى',
   restockScheduled: 'موعد توفر',
+  birthday: 'عيد الميلاد',
 }
 
 export interface AdminNotification {
@@ -114,10 +117,33 @@ export type BroadcastPayload = BroadcastAudience & {
  */
 export interface BroadcastResult {
   recipients: number
-  push: { provider: string; queued: number }
+  /**
+   * [STEP 95] `configured`: مزوّد الدفع جاهز. `eligible`: المستلمون الذين لهم جهازٌ
+   * حيّ وفعّلوا «العروض» — الحدّ الأعلى لما قد يرنّ، لا ما وصل. اختياريّان: خادمٌ
+   * أقدم لا يرسلهما.
+   */
+  push: { provider: string; queued: number; configured?: boolean; eligible?: number }
   campaignId: string
   /** أُعيد طلبٌ بالمفتاح نفسه — لم يُنشأ شيءٌ جديد. */
   replayed: boolean
+}
+
+/**
+ * معاينة الجمهور قبل الإرسال (STEP 95): داخل التطبيق يصل الجميع؛ الدفع يصل فقط
+ * من له جهازٌ حيّ وفعّل «العروض»، وفقط إن كان المزوّد يرسل فعلاً (`delivers`).
+ */
+export interface AudiencePreview {
+  recipients: number
+  push?: {
+    configured: boolean
+    delivers: boolean
+    provider: string
+    withDevice: number
+    eligible: number
+    /** [STEP 99] وضع الاختبار: `eligible` يُحسب من حسابات الاختبار وحدها. */
+    customerAudience?: 'all' | 'test_accounts'
+    testAccounts?: number
+  }
 }
 
 /**
@@ -153,4 +179,66 @@ export interface CampaignList {
   total: number
   page: number
   limit: number
+}
+
+/** [STEP 96] منح مكافأة الميلاد وإشعارها واستعمالها — كما يحسبها الخادم. */
+export type BirthdayRewardStatus = 'available' | 'redeemed' | 'expired'
+
+export interface BirthdayReward {
+  id: string
+  userId: string
+  username: string
+  phone: string
+  rewardYear: number
+  birthdayOn: string
+  discountPercent: number
+  createdAt: string
+  status: BirthdayRewardStatus
+  notification: {
+    id: string
+    read: boolean
+    push: { status: string; lastError: string | null } | null
+  } | null
+  redemption: { orderId: string; amount: number; usedAt: string } | null
+}
+
+export interface BirthdayRewardList {
+  items: BirthdayReward[]
+  total: number
+  page: number
+  limit: number
+  summary: Record<BirthdayRewardStatus, number>
+}
+
+/** [STEP 97] مفاتيح تفضيلات الزبون — كما في التطبيق (`prefOrders`…). */
+export type CustomerPrefKey = 'orders' | 'reviews' | 'stock' | 'offers' | 'points' | 'birthday'
+
+export interface CustomerPushDevice {
+  id: string
+  platform: string
+  reachable: boolean
+  reason: 'inactive' | 'session_ended' | null
+  lastSeenAt: string
+  createdAt: string
+}
+
+export interface CustomerPushRow {
+  id: string
+  type: NotificationType | string | null
+  title: string
+  status: 'pending' | 'sent' | 'failed' | 'skipped' | string
+  attempts: number
+  lastError: string | null
+  devicesAccepted: number | null
+  createdAt: string
+  sentAt: string | null
+}
+
+/** `GET /admin/customers/:id/push` — قراءة فقط، بلا رموز الأجهزة. */
+export interface CustomerPushOverview {
+  push: { configured: boolean; provider: string; delivers: boolean }
+  prefs: Record<CustomerPrefKey, boolean>
+  devices: CustomerPushDevice[]
+  reachableDevices: number
+  recent: CustomerPushRow[]
 }

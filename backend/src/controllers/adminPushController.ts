@@ -1,4 +1,5 @@
 import type { RequestHandler } from 'express';
+import { config } from '../config/index.js';
 import { withTransaction, db } from '../database/pool.js';
 import { adminPushRepo } from '../repositories/adminPushRepo.js';
 import { authSessionRepo } from '../repositories/authSessionRepo.js';
@@ -24,6 +25,15 @@ export const adminPushController = {
     return ok(res, {
       configured: status.configured,
       provider: status.provider?.name ?? null,
+      // [STEP 95] للتحقّق من فصل البيئات بالعين: مشروع Firebase (ليس سرّاً)،
+      // وهل المزوّد يرسل إلى هواتف حقاً (`console` في التطوير لا يرسل)، وسببُ
+      // عدم الجاهزية بأسماء المتغيّرات فقط — لا قيمها.
+      projectId: status.configured ? config.push.projectId || null : null,
+      delivers: status.configured && status.provider?.name === 'fcm',
+      reason: status.configured ? null : status.reason,
+      // [STEP 99] للزبائن: `test_accounts` (حسابات الاختبار وحدها) أو `all`.
+      customerAudience: config.push.customerAudience,
+      testAccounts: config.push.testUserIds.size,
       devices: await adminPushRepo.activeCount(db, req.auth!.id),
     });
   }) as RequestHandler,

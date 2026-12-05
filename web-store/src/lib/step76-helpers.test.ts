@@ -135,6 +135,7 @@ describe('notification links', () => {
     expect(notificationHref({ ...base, orderId: P1, productId: P2 })).toBe(`/orders/${P1}`);
     expect(notificationHref({ ...base, productId: P2, type: 'backInStock' })).toBe(`/p/${P2}`);
     expect(notificationHref({ ...base, type: 'rewardClaimed' })).toBe('/points');
+    expect(notificationHref({ ...base, type: 'birthday' })).toBe('/account/birthday');
     expect(notificationHref(base)).toBeNull();
   });
 

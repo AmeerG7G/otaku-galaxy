@@ -19,6 +19,7 @@ import {
 import { KeyOutlined, ReloadOutlined, WhatsAppOutlined } from '@ant-design/icons'
 import { getCustomerDetail } from '../api/customersApi'
 import { CompleteGenderAction, InternalAccountAction } from '../components/CustomerIntegrityActions'
+import CustomerPushCard from '../components/CustomerPushCard'
 import { useAdminProfile } from '../hooks/useAdminProfile'
 import EmptyState from '../components/EmptyState'
 import PageLoader from '../components/PageLoader'
@@ -302,6 +303,9 @@ export default function CustomerDetailPage() {
       <Card title="سجلّ نقاط المجرّة" variant="outlined" data-testid="customer-points-ledger">
         <PointsLedger customerId={profile.id} />
       </Card>
+
+      {/* [STEP 97] «لماذا لم يصله الإشعار؟» — أجهزته وتفضيلاته وآخر دفعاته. */}
+      <CustomerPushCard customerId={profile.id} />
 
       <Card title="طلبات الحساب" variant="outlined">
         <Table<AccountRequest>

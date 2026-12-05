@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  Alert,
   App,
   Card,
+  Col,
+  Row,
   Form,
   Input,
   Modal,
@@ -22,6 +25,7 @@ import {
   type BroadcastAudience,
 } from '../types/notifications'
 import { formatIraqiPhone } from '../utils/phone'
+import { broadcastSuccessText, pushReachNotice } from '../utils/pushNotices'
 
 type Mode = 'all' | 'users' | 'segment'
 
@@ -138,11 +142,7 @@ export default function BroadcastComposer({
   const send = useMutation({
     mutationFn: () => broadcastNotification({ ...audience, title, body }, idempotencyKey.current),
     onSuccess: async (result) => {
-      message.success(
-        result.replayed
-          ? 'هذا البثّ أُرسل مسبقاً — لم يُكرَّر'
-          : `أُنشئ الإشعار لـ${result.recipients} زبوناً داخل التطبيق`,
-      )
+      message.success(broadcastSuccessText(result), 8)
       idempotencyKey.current = crypto.randomUUID()
       await queryClient.invalidateQueries({ queryKey: ['admin-notifications'] })
       await queryClient.invalidateQueries({ queryKey: ['admin-notification-stats'] })
@@ -261,13 +261,31 @@ export default function BroadcastComposer({
         </Form>
 
         <Card size="small" variant="outlined">
-          <Statistic
-            title="سيصل"
-            value={audienceReady ? (preview.data?.recipients ?? 0) : 0}
-            suffix="زبوناً"
-            loading={preview.isFetching}
-          />
+          <Row gutter={16}>
+            <Col span={12}>
+              <Statistic
+                title="داخل التطبيق"
+                value={audienceReady ? (preview.data?.recipients ?? 0) : 0}
+                suffix="زبوناً"
+                loading={preview.isFetching}
+              />
+            </Col>
+            {preview.data?.push && (
+              <Col span={12}>
+                <Statistic
+                  title="قد يصله إشعارٌ فوري"
+                  value={audienceReady && preview.data.push.delivers ? preview.data.push.eligible : 0}
+                  suffix="زبوناً"
+                  loading={preview.isFetching}
+                />
+              </Col>
+            )}
+          </Row>
         </Card>
+        {audienceReady && (() => {
+          const notice = pushReachNotice(preview.data)
+          return notice && <Alert type={notice.type} showIcon message={notice.message} />
+        })()}
 
       </Space>
     </Modal>

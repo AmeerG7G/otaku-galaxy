@@ -10,6 +10,8 @@ vi.setConfig({ testTimeout: 30_000 })
 
 vi.mock('../api/customersApi', () => ({
   getCustomerDetail: vi.fn(),
+  // [STEP 97] بطاقة الإشعارات الفورية — لها اختبارها (CustomerPushCard.test.tsx).
+  getCustomerPush: vi.fn(() => new Promise(() => {})),
   setCustomerPassword: vi.fn(),
 }))
 vi.mock('../api/pointsApi', () => ({ getCustomerPoints: vi.fn() }))
