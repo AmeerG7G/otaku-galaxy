@@ -13686,3 +13686,42 @@ preference visibility; never claim delivery.
 - Real delivery remains UNVERIFIED until the owner creates the Firebase projects (deploy/README §١٧)
   and the device matrix in §١٩ is run on physical phones.
 
+
+# STEP 98 — APPROVED BIRTHDAY REWARD RULES; ARABIC-ONLY ADMIN MESSAGES (2026-12-05)
+
+Owner decisions (2026-12-05), closing the questions left open in STEP 96.
+
+## 98.1 Birthday reward — approved
+
+- 5% (`BIRTHDAY_DISCOUNT_PERCENT`) on one order per year, unlocked by the first received
+  (`COMPLETED`) order, applied automatically at checkout, valid only on the birthday in the store
+  calendar (`Asia/Baghdad`). Notification from 09:00 Baghdad (`BIRTHDAY_NOTIFY_FROM_HOUR` = 9).
+- **February 29** ⇒ February 28 in non-leap years. `birthdayRepo.status` and the grant job decide
+  "today" with `safe_birthday_date(year, month, day) = store today` — the same function the
+  dashboard's next-birthday lists use (migration 026). Previously both compared day/month exactly
+  and Feb 29 customers got nothing in non-leap years.
+- **Rejection forfeits the reward permanently** (anti-abuse, intentional): the redemption row in
+  `birthday_discount_usage` is written inside the order-creation transaction and nothing releases
+  it — not a pending rejection, not a post-approval rejection, not the customer (the birthday is
+  set once; no customer route writes the reward). No server code deletes or updates a redemption
+  or deletes an order (guard test).
+- **Concurrency:** `UNIQUE (user_id, used_year)` + `ON CONFLICT DO NOTHING` in the order
+  transaction; the loser's whole order is rolled back (`BIRTHDAY_DISCOUNT_USED`). Parallel submits
+  of one cart create one order; an `Idempotency-Key` replay returns the same order.
+- `status()` / the job accept an optional reference instant for tests only (`at`); production
+  passes none ⇒ `now()`.
+
+## 98.2 Admin-written notifications — Arabic only
+
+- Messages an admin writes (one customer, selected customers, broadcast) are Arabic only and are
+  delivered as written, in-app and push, also to Kurdish-interface customers. No Kurdish composer
+  field; sending is never blocked for missing Kurdish text.
+- Automatic system notifications keep their ar/ckb templates by `preferred_language`.
+
+## 98.3 Tests
+
+`backend/tests/birthday-step98.test.ts`: approved values; Feb 28 status/validity and job grant
+(not 08:59, not Mar 1, not Feb 28 of a leap year); rejection (pending and post-approval) keeps the
+reward used across status, quote, next order and job; customer cannot reset; source guard;
+parallel/duplicate/idempotent checkouts and concurrent `consume()`; Arabic admin message to a
+`ckb` customer in the list and the push payload.

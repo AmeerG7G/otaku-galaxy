@@ -14,12 +14,13 @@ import { userRepo } from '../repositories/userRepo.js';
  * بالضبط من يحسم له `birthdayRepo.status` الآن `rewardAvailable` — لا قاعدةٌ
  * ثانية تَعِد بما لا يُصرف عند الدفع:
  *   • زبونٌ موافَقٌ عليه (`phone_verified_at`) غير موقوف ولا محذوف؛
- *   • يومُه وشهرُه = اليوم بتقويم المتجر (`config.storeTimezone`)، تطابقاً تامّاً
- *     كما في `status` (مواليد ٢٩ شباط بلا خصمٍ في السنة البسيطة — قرارٌ معلّق
- *     عند المالك، لا يُحسم هنا)؛
+ *   • عيدُه هذه السنة = اليوم بتقويم المتجر (`config.storeTimezone`)، بالدالة
+ *     `safe_birthday_date` نفسها التي في `status`: مواليد ٢٩ شباط يُمنحون في
+ *     ٢٨ منه في السنة البسيطة (STEP 98، قرار المالك)؛
  *   • استلم طلباً واحداً على الأقل (شرط فتح الميزة)؛
  *   • لم يستعمل خصم هذه السنة (قد يطلب قبل أن يدور العمل).
- * ويُزاد شرطُ الساعة `notifyFromHour` وحده: لا رنين في منتصف الليل. الخصم صالحٌ
+ * ويُزاد شرطُ الساعة `notifyFromHour` وحده (09:00 بغداد، قرار المالك STEP 98):
+ * لا رنين في منتصف الليل. الخصم صالحٌ
  * من أوّل اليوم سواءٌ أُرسل الإشعار أم تأخّر.
  *
  * ═══════════════ مرّةٌ واحدة مهما أُعيد ═══════════════
@@ -37,6 +38,8 @@ export async function grantDueBirthdayRewards(
     batchSize?: number;
     notifyFromHour?: number;
     timezone?: string;
+    /** لحظةٌ مرجعية للاختبارات وحدها؛ غيابها = الآن. */
+    at?: Date;
   } = {},
 ): Promise<number> {
   const batchSize = Math.max(1, Math.trunc(options.batchSize ?? config.birthdayRewards.batchSize));
@@ -44,7 +47,7 @@ export async function grantDueBirthdayRewards(
   const timezone = options.timezone ?? config.storeTimezone;
 
   return withTransaction(async (tx) => {
-    const granted = await insertDueGrants(tx, { batchSize, notifyFromHour, timezone });
+    const granted = await insertDueGrants(tx, { batchSize, notifyFromHour, timezone, at: options.at ?? null });
     for (const grant of granted) {
       const locale = await userRepo.localeOf(tx, grant.user_id);
       const notification = await notificationRepo.create(tx, {
@@ -63,10 +66,10 @@ export async function grantDueBirthdayRewards(
 
 async function insertDueGrants(
   tx: pg.PoolClient,
-  options: { batchSize: number; notifyFromHour: number; timezone: string },
+  options: { batchSize: number; notifyFromHour: number; timezone: string; at: Date | null },
 ) {
   const { rows } = await tx.query<{ id: string; user_id: string }>(
-    `WITH k AS (SELECT (now() AT TIME ZONE $1) AS local_now),
+    `WITH k AS (SELECT (COALESCE($5::timestamptz, now()) AT TIME ZONE $1) AS local_now),
           due AS (
             SELECT u.id AS user_id,
                    k.local_now::date AS birthday_on,
@@ -75,8 +78,11 @@ async function insertDueGrants(
              WHERE u.role = 'customer'
                AND u.phone_verified_at IS NOT NULL
                AND u.is_active = TRUE
-               AND u.birth_day = EXTRACT(DAY FROM k.local_now)::int
-               AND u.birth_month = EXTRACT(MONTH FROM k.local_now)::int
+               -- ٢٩ شباط ⇒ ٢٨ منه في السنة غير الكبيسة (STEP 98) — الدالة نفسها
+               -- التي يحكم بها [birthdayRepo.status] على «اليوم».
+               AND u.birth_day IS NOT NULL
+               AND safe_birthday_date(EXTRACT(YEAR FROM k.local_now)::int, u.birth_month, u.birth_day)
+                   = k.local_now::date
                AND EXTRACT(HOUR FROM k.local_now)::int >= $2
                AND EXISTS (SELECT 1 FROM orders o
                             WHERE o.user_id = u.id AND o.status = 'COMPLETED')
@@ -93,7 +99,7 @@ async function insertDueGrants(
      SELECT user_id, reward_year, birthday_on, $4 FROM due
      ON CONFLICT (user_id, reward_year) DO NOTHING
      RETURNING id, user_id`,
-    [options.timezone, options.notifyFromHour, options.batchSize, BIRTHDAY_DISCOUNT_PERCENT],
+    [options.timezone, options.notifyFromHour, options.batchSize, BIRTHDAY_DISCOUNT_PERCENT, options.at],
   );
   return rows;
 }
