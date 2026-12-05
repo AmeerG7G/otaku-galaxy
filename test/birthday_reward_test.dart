@@ -52,7 +52,7 @@ Map<String, dynamic> status({
       : {'orderId': usedOrderId, 'amount': 1000, 'usedAt': '2026-12-04T10:00:00.000Z'},
 };
 
-Future<_BirthdayApi> pumpReward(WidgetTester tester, Map<String, dynamic>? reply) async {
+Future<_BirthdayApi> _pumpReward(WidgetTester tester, Map<String, dynamic>? reply) async {
   final api = _BirthdayApi(reply);
   await GetIt.I.reset();
   GetIt.I.registerSingleton<BirthdayStorage>(BirthdayStorage(api: api));
@@ -74,7 +74,7 @@ Future<_BirthdayApi> pumpReward(WidgetTester tester, Map<String, dynamic>? reply
 void main() {
   group('BirthdayRewardScreen — every state comes from the server', () {
     testWidgets('birthday today, unused: the discount, how it applies, and a way to shop', (tester) async {
-      await pumpReward(tester, status(today: true, available: true));
+      await _pumpReward(tester, status(today: true, available: true));
       expect(find.byKey(const ValueKey('birthday-available')), findsOneWidget);
       expect(find.text('🎂 عيد ميلاد سعيد!'), findsOneWidget);
       expect(find.textContaining('خصم 5٪ على طلبك اليوم'), findsOneWidget);
@@ -83,33 +83,33 @@ void main() {
     });
 
     testWidgets('already used this year: says so and links the order', (tester) async {
-      await pumpReward(tester, status(today: true, usedOrderId: 'o-1'));
+      await _pumpReward(tester, status(today: true, usedOrderId: 'o-1'));
       expect(find.byKey(const ValueKey('birthday-used')), findsOneWidget);
       expect(find.text('خصم عيد الميلاد مستخدم هذه السنة.'), findsOneWidget);
       expect(find.text('تفاصيل الطلب'), findsOneWidget);
     });
 
     testWidgets('locked until the first received order', (tester) async {
-      await pumpReward(tester, status(unlocked: false, day: null, month: null));
+      await _pumpReward(tester, status(unlocked: false, day: null, month: null));
       expect(find.byKey(const ValueKey('birthday-locked')), findsOneWidget);
       expect(find.text('هدية عيد الميلاد تُفتح بعد استلام أول طلب لك.'), findsOneWidget);
     });
 
     testWidgets('unlocked without a date: offers to add it', (tester) async {
-      await pumpReward(tester, status(day: null, month: null));
+      await _pumpReward(tester, status(day: null, month: null));
       expect(find.byKey(const ValueKey('birthday-missing')), findsOneWidget);
       expect(find.text('إضافة تاريخ الميلاد'), findsOneWidget);
     });
 
     testWidgets('another day: the saved date and what awaits — no discount claimed', (tester) async {
-      await pumpReward(tester, status());
+      await _pumpReward(tester, status());
       expect(find.byKey(const ValueKey('birthday-waiting')), findsOneWidget);
       expect(find.textContaining('4/12'), findsOneWidget);
       expect(find.textContaining('على طلبك اليوم'), findsNothing);
     });
 
     testWidgets('load failure: a localized error and retry — never a fake empty state', (tester) async {
-      final api = await pumpReward(tester, null);
+      final api = await _pumpReward(tester, null);
       expect(find.text('تعذّر تحميل هدية عيد ميلادك — حاول مرة أخرى.'), findsOneWidget);
       expect(find.byKey(const ValueKey('birthday-available')), findsNothing);
       api.reply = status(today: true, available: true);
