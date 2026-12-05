@@ -95,6 +95,9 @@ describe('مؤلّف البثّ — صدق حالة الدفع (STEP 95)', () =>
     expect(await screen.findByText('داخل التطبيق')).toBeInTheDocument()
     expect(await screen.findByText('قد يصله إشعارٌ فوري')).toBeInTheDocument()
     expect(await screen.findByText(/2 من 10\. 4 أطفؤوا العروض، و4 بلا جهاز مسجّل/)).toBeInTheDocument()
+    // [STEP 96] من أطفأ العروض: تحذيرٌ صريح — لا دفع، والإشعار داخل التطبيق يُنشأ مع ذلك.
+    expect(screen.getByText(/يُحترم اختياره ولا يُتجاوز/)).toBeInTheDocument()
+    expect(screen.getByText(/الإشعار داخل التطبيق يُنشأ له مع ذلك/)).toBeInTheDocument()
   })
 })
 

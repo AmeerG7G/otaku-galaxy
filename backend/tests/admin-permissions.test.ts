@@ -99,6 +99,7 @@ const EXPECTED: Record<string, Guard> = {
   'get /notifications': ['notifications'],
   'get /notifications/campaigns': ['notifications'],
   'get /notifications/campaigns/:id': ['notifications'],
+  'get /birthday-rewards': ['birthdays'],
   'get /customers/birthdays': ['birthdays'],
   'patch /customers/:id/birthday': ['birthdays'],
   'patch /users/:id/active': ['customers'],

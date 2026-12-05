@@ -208,6 +208,8 @@ adminRoutes.post('/notifications/broadcast', can('notifications'), broadcastRate
 // سجلّ الحملات (٠٧٤) — أعدادٌ لا مستلمون.
 adminRoutes.get('/notifications/campaigns', can('notifications'), adminExtrasController.listCampaigns);
 adminRoutes.get('/notifications/campaigns/:id', can('notifications'), adminExtrasController.campaignDetail);
+// مكافآت الميلاد (STEP 96): قراءةٌ فقط — المنح آليّ، والاستعمال عند إنشاء الطلب.
+adminRoutes.get('/birthday-rewards', can('birthdays'), adminExtrasController.birthdayRewards);
 adminRoutes.post('/notifications/audience', can('notifications'), adminExtrasController.audiencePreview);
 
 // [PRODUCT] لا «رسوم شخصيات» في اللوحة (2026-09-27، الهجرة 065): الشخصيات

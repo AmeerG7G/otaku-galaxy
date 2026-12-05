@@ -13606,3 +13606,40 @@ Audit 2026-12-04 (owner-reported): the bell failed with `No enum value with that
 ## 95.7 Dashboard
 
 Readiness banner (configured / provider / Firebase project), push-reach preview in the composer, success messages that say «created in-app / queued for N», campaign-detail stage explanation. Nothing says «delivered».
+
+# STEP 96 — BIRTHDAY NOTIFICATION + REWARD RECORD, OLD-CLIENT SAFE NOTIFICATION TYPES (2026-12-05)
+
+Owner request 2026-12-05: keep the birthday preference visible; on the customer's birthday send «اليوم عيد ميلادك! 🎉 …» that opens an in-app birthday reward screen; the reward must be real and redeemable; never break older installed app versions; no invented financial terms.
+
+## 96.1 What already existed (unchanged)
+
+The birthday discount (migration 013, `domain/birthday.ts`, owner-fixed): **5 % of the products total, on the customer's birthday by the store calendar (`STORE_TIMEZONE`, default `Asia/Baghdad`), once per calendar year**, only after one received order and a saved date (set once, admin-correctable). Applied automatically at order creation (`orderDiscounts`, birthday first, 250 IQD rounding); `birthday_discount_usage UNIQUE (user_id, used_year)` prevents a second use. STEP 96 changes none of this.
+
+## 96.2 Grant + notification (migration 106, `jobs/birthdayRewardJob.ts`)
+
+- New notification type `birthday`; preference `birthday` (existing since 036) now governs it (`PREF_FOR_TYPE.birthday = 'birthday'`). Prefs gate push only; the in-app row is always written.
+- `birthday_rewards (user_id, reward_year UNIQUE, birthday_on, discount_percent snapshot, notification_id)` — one grant per customer and year. Status is derived, never stored: redeemed = a usage row for that year; expired = `birthday_on` passed with no usage; else available.
+- Scheduler every 10 min (`BIRTHDAY_REWARD_INTERVAL_MS`), batch 200 (`BIRTHDAY_REWARD_BATCH`), not before 09:00 store time (`BIRTHDAY_NOTIFY_FROM_HOUR`, default 9 — a UX default, adjustable). Eligibility = exactly `birthdayRepo.status().rewardAvailable` plus approved, active customer. Grant + notification + link in one transaction; the unique key makes re-runs and parallel instances no-ops.
+- Arabic text is the owner's wording; Kurdish is a draft pending native review.
+- Eligibility for the discount does **not** depend on the grant row: a stopped job never costs a customer the discount.
+
+## 96.3 Reward screen and navigation
+
+- `GET /birthday` adds `validUntil` (end of the store day, only on the day) and `usedThisYear {orderId, amount, usedAt}`.
+- App: `BirthdayRewardScreen` (`/birthday-reward`): available today / used (link to the order) / locked / no date (add) / saved date; error state with retry. Web store: `birthday` notifications link to `/account/birthday`.
+- One tap rule for bell and push (`routeForNotification`): order → product → `birthday` → reward screen, `rewardClaimed` → Galaxy Points; otherwise the bell (push) / nothing (bell).
+
+## 96.4 Old installed apps (≤ 1.0.1) never receive an unknown type
+
+App ≤ 1.0.1 parses types with `values.byName`: one unknown row kills its whole bell. The fallback in 1.0.2 does not protect installed apps. Clients now **declare** what they read: `X-Notification-Schema: 2` (app 1.0.2+, web store BFF). Without the header the API lists, counts and returns unread for the 9 legacy types only (`domain/notificationSchema.ts`) — so `restockScheduled` and `birthday` rows are hidden from old apps (they are still stored, and appear after the upgrade). Not version-sniffed: the web store and dashboard send no `X-App-Version`, and a silent client is exactly the old one. Push data is unaffected (old apps have no Firebase config and their tap router ignores `type`). A future new type needs schema 3.
+
+## 96.5 Dashboard
+
+- Birthdays page: «مكافآت عيد الميلاد» history (status filter, summary counts, redemption amount/time, in-app read + push queue state; never «delivered»). Read-only; `GET /api/admin/birthday-rewards` behind the `birthdays` permission.
+- Composer: if some recipients turned offers off, a **warning** that they will get no push (their choice is respected, never bypassed) while the in-app notification is still created. `POST /admin/notifications` (single customer) returns `push {configured, delivers, eligible, reason}`.
+
+## 96.6 Open owner decisions (not implemented)
+
+1. 29 February birthdays: the discount requires an exact day match, so non-leap years grant nothing (the dashboard «today» list uses 28 Feb). Proposal: grant on 28 Feb in non-leap years — a financial rule, needs approval.
+2. Rejected orders keep the birthday discount consumed (no release on rejection). Proposal: release the usage when an order that used it is rejected/cancelled before completion — needs approval.
+3. Validity is the birthday itself only (existing rule). Any wider window (e.g. 7 days) is a new financial term — not implemented.

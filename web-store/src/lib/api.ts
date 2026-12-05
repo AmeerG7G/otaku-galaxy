@@ -83,7 +83,14 @@ export async function apiFetch<T>(path: string, request: ApiRequest = {}): Promi
   // catalog may return it (the installed app never asks — it would read the
   // missing price as 0). Only catalog reads look at it; it is sent on every
   // call so no catalog route can be missed.
-  const headers: Record<string, string> = { Accept: 'application/json', 'Accept-Language': 'ar', 'X-OG-Unpriced': '1' };
+  // X-Notification-Schema: this site renders every notification type the API
+  // sends (STEP 96); without it the API hides types the old Android app cannot read.
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    'Accept-Language': 'ar',
+    'X-OG-Unpriced': '1',
+    'X-Notification-Schema': '2',
+  };
   if (request.body !== undefined) headers['Content-Type'] = 'application/json';
   if (request.token) headers.Authorization = `Bearer ${request.token}`;
   if (request.idempotencyKey) headers['Idempotency-Key'] = request.idempotencyKey;

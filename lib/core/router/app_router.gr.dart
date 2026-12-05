@@ -74,6 +74,22 @@ class AccountRoute extends PageRouteInfo<void> {
 }
 
 /// generated route for
+/// [BirthdayRewardScreen]
+class BirthdayRewardRoute extends PageRouteInfo<void> {
+  const BirthdayRewardRoute({List<PageRouteInfo>? children})
+    : super(BirthdayRewardRoute.name, initialChildren: children);
+
+  static const String name = 'BirthdayRewardRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const BirthdayRewardScreen();
+    },
+  );
+}
+
+/// generated route for
 /// [CartScreen]
 class CartRoute extends PageRouteInfo<void> {
   const CartRoute({List<PageRouteInfo>? children})

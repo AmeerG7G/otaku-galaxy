@@ -221,6 +221,13 @@ export const campaignListSchema = z.object({
   kind: z.enum(['broadcast', 'manual']).optional(),
 });
 
+/** سجلّ مكافآت الميلاد في اللوحة (STEP 96). */
+export const birthdayRewardListSchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  status: z.enum(['available', 'redeemed', 'expired']).optional(),
+});
+
 export const campaignIdParamSchema = z.object({ id: z.string().uuid('معرّف غير صالح') });
 
 /** صفحة التقييمات المعتمدة لمنتج — الغائب = الصفحة الأولى بخمسين (حدٌّ آمن). */

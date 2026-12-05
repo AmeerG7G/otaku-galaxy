@@ -10,6 +10,7 @@ export const NOTIFICATION_TYPES = [
   'promotion',
   'rewardClaimed',
   'restockScheduled',
+  'birthday',
 ] as const
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number]
@@ -19,13 +20,15 @@ export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {
   orderAccepted: 'قبول طلب',
   orderRejected: 'رفض طلب',
   deliveryUpdate: 'تحديث توصيل',
-  receiptReminder: 'تذكير تقييم',
+  // نوعٌ واحد لرسالتين: «تم استلام طلبك» وتذكير التقييم بعد يوم (كلاهما «الطلبات»).
+  receiptReminder: 'استلام / تذكير تقييم',
   reviewApproved: 'اعتماد تقييم',
   reviewRejected: 'رفض تقييم',
   backInStock: 'عاد للمخزون',
   promotion: 'إعلان',
   rewardClaimed: 'ميزة مستوى',
   restockScheduled: 'موعد توفر',
+  birthday: 'عيد الميلاد',
 }
 
 export interface AdminNotification {
@@ -173,4 +176,33 @@ export interface CampaignList {
   total: number
   page: number
   limit: number
+}
+
+/** [STEP 96] منح مكافأة الميلاد وإشعارها واستعمالها — كما يحسبها الخادم. */
+export type BirthdayRewardStatus = 'available' | 'redeemed' | 'expired'
+
+export interface BirthdayReward {
+  id: string
+  userId: string
+  username: string
+  phone: string
+  rewardYear: number
+  birthdayOn: string
+  discountPercent: number
+  createdAt: string
+  status: BirthdayRewardStatus
+  notification: {
+    id: string
+    read: boolean
+    push: { status: string; lastError: string | null } | null
+  } | null
+  redemption: { orderId: string; amount: number; usedAt: string } | null
+}
+
+export interface BirthdayRewardList {
+  items: BirthdayReward[]
+  total: number
+  page: number
+  limit: number
+  summary: Record<BirthdayRewardStatus, number>
 }

@@ -5,7 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/errors/app_exception.dart';
-import '../../../../core/router/app_router.dart';
+import '../../push/push_tap_router.dart';
 import '../../domain/entities/app_notification.dart';
 import '../cubit/notifications_cubit.dart';
 import '../../../visuals/domain/visual_slot.dart';
@@ -36,18 +36,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   /// الإشعار ولا نخترع معرّفات.
   void _openNotification(AppNotification item) {
     context.read<NotificationsCubit>().markRead(item.id);
-
-    final orderId = item.orderId;
-    if (orderId != null && orderId.isNotEmpty) {
-      context.router.push(OrderDetailRoute(orderId: orderId));
-      return;
-    }
-    final productId = item.productId;
-    if (productId != null && productId.isNotEmpty) {
-      context.router.push(ProductDetailRoute(productId: productId));
-      return;
-    }
-    // إشعار بلا وجهة (ترويج مثلاً) — يكفي تعليمه مقروءاً.
+    // القاعدة نفسها التي تفتح بها لمسةُ الإشعار الفوري وجهتَه (STEP 96).
+    final route = routeForNotification(
+      type: item.type,
+      orderId: item.orderId,
+      productId: item.productId,
+    );
+    if (route != null) context.router.push(route);
+    // بلا وجهة (ترويج مثلاً): نصُّه كاملاً هنا، ويكفي تعليمه مقروءاً.
   }
 
   Map<String, List<AppNotification>> _group(List<AppNotification> items) {
@@ -297,6 +293,7 @@ class _NotificationRow extends StatelessWidget {
         Icons.event_available_outlined,
         AppColors.accentCyan,
       ),
+      NotificationType.birthday => (Icons.cake_outlined, AppColors.accent),
       // نوعٌ أحدث من هذه النسخة: يُعرض بنصّه كما أرسله الخادم وأيقونةٍ عامة.
       NotificationType.unknown => (
         Icons.notifications_none_rounded,

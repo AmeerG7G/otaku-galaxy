@@ -69,7 +69,7 @@ describe('notifications contract — backend ⇄ Flutter ⇄ dashboard', () => {
 
   it('every preference key a type maps to exists in the Flutter preferences screen', async () => {
     const prefs = await read('lib/core/l10n/app_strings.dart');
-    const label = { orders: 'prefOrders', reviews: 'prefReviews', stock: 'prefStock', offers: 'prefOffers', points: 'prefPoints' } as const;
+    const label = { orders: 'prefOrders', reviews: 'prefReviews', stock: 'prefStock', offers: 'prefOffers', points: 'prefPoints', birthday: 'prefBirthday' } as const;
     for (const key of new Set(Object.values(PREF_FOR_TYPE))) {
       expect(prefs, key).toContain(`'${label[key as keyof typeof label]}'`);
     }

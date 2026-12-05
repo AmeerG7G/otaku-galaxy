@@ -419,7 +419,8 @@ export type NotificationType =
   | 'backInStock'
   | 'promotion'
   | 'rewardClaimed'
-  | 'restockScheduled';
+  | 'restockScheduled'
+  | 'birthday';
 
 export const NOTIFICATION_TYPES = [
   'orderAccepted',
@@ -432,6 +433,7 @@ export const NOTIFICATION_TYPES = [
   'promotion',
   'rewardClaimed',
   'restockScheduled',
+  'birthday',
 ] as const satisfies readonly NotificationType[];
 
 export type NotificationRow = {
@@ -503,6 +505,13 @@ export interface BirthdayStatusDto {
   rewardAvailable: boolean;
   /** نسبة الخصم المطبّقة يوم الميلاد. */
   discountPercent: number;
+  /**
+   * [STEP 96] نهاية يوم الميلاد بتقويم المتجر (ISO) حين يكون اليوم هو يومه —
+   * آخر لحظةٍ يُقبل فيها الخصم عند إنشاء الطلب. `null` في غير يومه.
+   */
+  validUntil: string | null;
+  /** [STEP 96] استعماله هذه السنة (بتقويم المتجر)، أو `null`. */
+  usedThisYear: { orderId: string; amount: number; usedAt: string } | null;
 }
 
 /**

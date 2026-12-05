@@ -375,6 +375,7 @@ describe('Phase 3 — vertical privilege escalation (every admin endpoint)', () 
     ['post', () => `/api/admin/products/${U}/costs`, { unitCost: 1000 }],
     ['get', () => '/api/admin/notifications/campaigns'],
     ['get', () => `/api/admin/notifications/campaigns/${U}`],
+    ['get', () => '/api/admin/birthday-rewards'],
     // STEP 67 — التحليلات (قراءةٌ فقط).
     ['get', () => '/api/admin/analytics/periods'],
     ['get', () => '/api/admin/analytics/overview'],

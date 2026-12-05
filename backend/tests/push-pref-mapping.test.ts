@@ -24,6 +24,8 @@ const EXPECTED = {
   restockScheduled: 'stock',
   promotion: 'offers',
   rewardClaimed: 'points',
+  // STEP 96: يوم الميلاد يتبع تفضيله — كان التفضيل بلا نوعٍ يحكمه قبلها.
+  birthday: 'birthday',
 } as const;
 
 const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });

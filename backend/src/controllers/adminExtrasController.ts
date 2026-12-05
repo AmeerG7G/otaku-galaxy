@@ -48,6 +48,8 @@ import {
   REVIEW_POINTS_CAP_PER_ORDER,
 } from '../domain/galaxyPoints.js';
 import { loyaltyRewardsService } from '../services/loyaltyRewardsService.js';
+import { birthdayService } from '../services/birthdayService.js';
+import { birthdayRewardListSchema } from '../validators/community.js';
 import { config } from '../config/index.js';
 import type { Audience, AudienceSegment } from '../repositories/audienceRepo.js';
 
@@ -268,6 +270,10 @@ export const adminExtrasController = {
   /** سجلّ الحملات — أعدادٌ ووصفٌ للجمهور، لا قائمة مستلمين. */
   listCampaigns: (async (req, res) => {
     return ok(res, await notificationsService.listCampaigns(parse(campaignListSchema, req.query)));
+  }) as RequestHandler,
+
+  birthdayRewards: (async (req, res) => {
+    return ok(res, await birthdayService.listRewardsForAdmin(parse(birthdayRewardListSchema, req.query)));
   }) as RequestHandler,
 
   campaignDetail: (async (req, res) => {
