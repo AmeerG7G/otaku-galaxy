@@ -10,7 +10,7 @@ import {
 } from '../repositories/pushOutboxRepo.js';
 import type { NotificationType } from '../types/index.js';
 import { analyticsAggregator } from '../services/analytics/aggregator.js';
-import { pushStatus, type PushProvider } from '../services/push/index.js';
+import { customerPushAllowed, pushStatus, type PushProvider } from '../services/push/index.js';
 import { rollUpPushOutbox } from '../services/push/rollup.js';
 
 /**
@@ -19,7 +19,8 @@ import { rollUpPushOutbox } from '../services/push/rollup.js';
  * [CRITICAL] لكل صفٍّ مصيرٌ صريح، ولا صفّ يبقى معلَّقاً إلى الأبد:
  *   sent     — وصل جهازاً واحداً على الأقل (أو المزوّد لم يرفض شيئاً).
  *   skipped  — لا يُرسَل أصلاً: الدفع غير مضبوط (`push_not_configured`)،
- *              أو أطفأه الزبون (`pref_disabled`)، أو لا جهاز (`no_devices`).
+ *              أو أطفأه الزبون (`pref_disabled`)، أو لا جهاز (`no_devices`)،
+ *              أو الزبون خارج حسابات الاختبار في وضع الاختبار (`test_mode`، STEP 99).
  *   failed   — كل الرموز رفضها المزوّد، أو نفدت المحاولات.
  *   pending  — عطلٌ عابر (شبكة، مهلة، 5xx، تبادل رمز الوصول) ⇒ محاولةٌ لاحقة
  *              بتباعد: ٣٠ث ثم دقيقتان ثم عشر دقائق، ثم `failed`.
@@ -115,6 +116,13 @@ async function deliver(row: OutboxRow, provider: PushProvider, summary: Dispatch
   const isAdmin = row.audience === 'admin';
   if (!isAdmin && !(await allowedByCustomerPrefs(row))) {
     await settle(summary, 'skipped', pushOutboxRepo.markSkipped(db, row, 'pref_disabled'));
+    return;
+  }
+  // [STEP 99] وضع الاختبار (افتراضيّ الإنتاج): الدفع لحسابات الاختبار وحدها حتى
+  // يقرّر المالك `PUSH_CUSTOMER_AUDIENCE=all`. حكمٌ نهائي لهذا الصفّ — تفعيل
+  // الدفع لاحقاً لا يُطلق ما تراكم قبله دفعةً واحدة على الزبائن.
+  if (!isAdmin && !customerPushAllowed(row.user_id)) {
+    await settle(summary, 'skipped', pushOutboxRepo.markSkipped(db, row, 'test_mode'));
     return;
   }
 

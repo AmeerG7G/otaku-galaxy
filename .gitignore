@@ -101,3 +101,11 @@ postgres-data/
 # Per-environment values live outside Git; templates are firebase/*.json.example.
 firebase/*.json
 !firebase/*.json.example
+# The Firebase console downloads (client config) never enter Git either: the app
+# takes its values from firebase/<flavor>.json at build time, not from these files.
+google-services.json
+**/google-services.json
+GoogleService-Info.plist
+**/GoogleService-Info.plist
+# A server service-account key must never be anywhere in the tree.
+*-firebase-adminsdk-*.json

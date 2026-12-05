@@ -8,7 +8,7 @@ import { notificationRepo } from '../repositories/notificationsRepo.js';
 import { userRepo } from '../repositories/userRepo.js';
 import { DEFAULT_NOTIFICATION_PREFS } from '../repositories/notificationPrefsRepo.js';
 import { Errors } from '../utils/errors.js';
-import { pushStatus } from './push/index.js';
+import { customerPushAllowed, customerPushRestriction, pushStatus } from './push/index.js';
 import { NOTIFICATION_TYPES, type NotificationType } from '../types/index.js';
 
 /**
@@ -59,6 +59,9 @@ export function pushReadiness() {
     provider: status.provider?.name ?? 'not_configured',
     // `console` (التطوير) «يقبل» كل شيء ولا يصل هاتفاً — ليس دفعاً حقيقياً.
     delivers: status.configured && status.provider?.name === 'fcm',
+    // [STEP 99] `test_accounts` = الدفع لحسابات الاختبار وحدها (افتراضيّ الإنتاج).
+    customerAudience: config.push.customerAudience,
+    testAccounts: config.push.testUserIds.size,
   };
 }
 
@@ -174,6 +177,7 @@ export const notificationsService = {
         { type: 'users', userIds: [input.userId] },
         config.storeTimezone,
         DEFAULT_NOTIFICATION_PREFS.offers,
+        customerPushRestriction(),
       );
       const readiness = pushReadiness();
       return {
@@ -187,7 +191,9 @@ export const notificationsService = {
           eligible: reach.eligible > 0,
           reason: !readiness.configured
             ? 'push_not_configured'
-            : reach.withDevice === 0
+            : !customerPushAllowed(input.userId)
+              ? 'test_mode'
+              : reach.withDevice === 0
               ? 'no_devices'
               : reach.eligible === 0
                 ? 'pref_disabled'
@@ -209,7 +215,7 @@ export const notificationsService = {
   async audiencePreview(audience: Audience) {
     const [recipients, reach] = await Promise.all([
       audienceRepo.count(db, audience, config.storeTimezone),
-      audienceRepo.pushReach(db, audience, config.storeTimezone, DEFAULT_NOTIFICATION_PREFS.offers),
+      audienceRepo.pushReach(db, audience, config.storeTimezone, DEFAULT_NOTIFICATION_PREFS.offers, customerPushRestriction()),
     ]);
     return { recipients, push: { ...pushReadiness(), ...reach } };
   },
@@ -278,6 +284,7 @@ export const notificationsService = {
         { type: 'users', userIds },
         config.storeTimezone,
         DEFAULT_NOTIFICATION_PREFS.offers,
+        customerPushRestriction(),
       );
       const readiness = pushReadiness();
       return {

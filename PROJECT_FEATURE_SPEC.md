@@ -13725,3 +13725,45 @@ Owner decisions (2026-12-05), closing the questions left open in STEP 96.
 reward used across status, quote, next order and job; customer cannot reset; source guard;
 parallel/duplicate/idempotent checkouts and concurrent `consume()`; Arabic admin message to a
 `ckb` customer in the list and the push payload.
+
+# STEP 99 — PRODUCTION PUSH IN TWO STAGES: TEST ACCOUNTS, THEN EVERYONE (2026-12-05)
+
+Owner (2026-12-05): production Firebase project `otaku-galaxy-prod` exists (Android app
+`com.otakugalaxy.otaku_galaxy`); goal = fully operational production push after verification on
+physical devices. Enabling real-customer delivery, production migrations/restarts, deploy/merge and the
+Play upload each need separate explicit approval.
+
+## 99.1 Customer push audience
+
+- Before: setting `FCM_*` on the production server would have pushed to every customer with the new
+  app at once — configuring Firebase and enabling customer delivery were one step.
+- `PUSH_CUSTOMER_AUDIENCE` = `test_accounts` | `all`; default `test_accounts` when `APP_ENV=prod`,
+  `all` elsewhere. `PUSH_TEST_USER_IDS` = comma-separated user UUIDs (invalid ⇒ fatal config error,
+  count only, no values logged).
+- In `test_accounts`, a customer row whose user is not listed is settled `skipped: test_mode` —
+  every type, transactional included; in-app rows unchanged. Admin (staff) pushes are not affected.
+  Final per row: switching to `all` never re-sends earlier rows.
+- `test_mode` is counted in the existing «not configured» bucket of daily stats and campaigns
+  (equation of migration 075 unchanged, no migration).
+- Dashboard: readiness banner shows «وضع الاختبار» (warning, never success) with the project and the
+  number of test accounts; audience preview counts only test accounts as eligible; customer push
+  card labels `test_mode`; `/api/admin/push/status` returns `customerAudience`, `testAccounts`.
+
+## 99.2 Credential self-check — `backend/scripts/pushCheck.ts`
+
+Signs the service-account JWT, exchanges it for an access token, and calls
+`messages:send` with `validate_only: true` to an unused topic: proves the key, the role, that the
+FCM HTTP v1 API is enabled and the project — sends nothing. Prints project, masked email, mode and
+the test-account count; never the key, token or error text. `--expect-project=` refuses a mixed
+environment.
+
+## 99.3 Least privilege
+
+Dedicated service account with the single role «Firebase Cloud Messaging API Admin» (scope
+`firebase.messaging` is all the server requests); the default `firebase-adminsdk` account is not used.
+
+## 99.4 Client config
+
+`firebase/prod.json` (ignored) holds the four client values + `FIREBASE_ENV=prod`, extracted from the
+console download without printing; `google-services.json`, `GoogleService-Info.plist` and
+`*-firebase-adminsdk-*.json` are ignored everywhere. No Gradle change (no google-services plugin).

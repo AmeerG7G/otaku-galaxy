@@ -71,6 +71,10 @@ export interface AdminPushStatus {
   delivers?: boolean
   /** سبب عدم الجاهزية — أسماء متغيّرات لا قيم. */
   reason?: string | null
+  /** [STEP 99] الدفع للزبائن: `test_accounts` = حسابات الاختبار وحدها (افتراضيّ الإنتاج). */
+  customerAudience?: 'all' | 'test_accounts'
+  /** عدد حسابات الاختبار المسموح لها — عددٌ لا معرّفات. */
+  testAccounts?: number
   devices: number
 }
 

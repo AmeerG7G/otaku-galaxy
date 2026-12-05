@@ -127,19 +127,28 @@ export const audienceRepo = {
    * البثّ من نوع `promotion` فيحكمه تفضيل «العروض» (`offers`)؛ غيابه = الافتراضي.
    * `withDevice`: زبائن لهم جهازٌ حيّ. `eligible`: منهم من فعّل العروض.
    */
-  async pushReach(db: pg.Pool | pg.PoolClient, audience: Audience, timezone: string, offersDefault: boolean) {
+  async pushReach(
+    db: pg.Pool | pg.PoolClient,
+    audience: Audience,
+    timezone: string,
+    offersDefault: boolean,
+    /** [STEP 99] وضع الاختبار: لا يُحسب «مؤهَّلاً» إلا من في هذه القائمة؛ `null` = الكل. */
+    onlyUserIds: readonly string[] | null = null,
+  ) {
     const { join, where, values } = audienceWhere(audience, timezone);
     const offersParam = values.length + 1;
+    const onlyParam = values.length + 2;
     const { rows } = await db.query<{ with_device: string; eligible: string }>(
       `SELECT COUNT(*) FILTER (WHERE x.has_device)::text              AS with_device,
-              COUNT(*) FILTER (WHERE x.has_device AND x.offers)::text AS eligible
+              COUNT(*) FILTER (WHERE x.has_device AND x.offers AND x.allowed)::text AS eligible
          FROM (
            SELECT EXISTS (SELECT 1 FROM device_tokens d WHERE d.user_id = u.id AND ${liveCustomerDevice('d')}) AS has_device,
                   COALESCE((SELECT p.enabled FROM user_notification_prefs p
-                             WHERE p.user_id = u.id AND p.key = 'offers'), $${offersParam}::boolean) AS offers
+                             WHERE p.user_id = u.id AND p.key = 'offers'), $${offersParam}::boolean) AS offers,
+                  ($${onlyParam}::uuid[] IS NULL OR u.id = ANY($${onlyParam}::uuid[])) AS allowed
              FROM users u ${join} WHERE ${where}
          ) x`,
-      [...values, offersDefault],
+      [...values, offersDefault, onlyUserIds === null ? null : [...onlyUserIds]],
     );
     return { withDevice: Number(rows[0]?.with_device ?? 0), eligible: Number(rows[0]?.eligible ?? 0) };
   },
