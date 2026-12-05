@@ -5,8 +5,7 @@ import { type BirthdayStatusDto } from '../types/index.js';
 type BirthdayRow = {
   birth_day: number | null;
   birth_month: number | null;
-  today_day: number;
-  today_month: number;
+  is_birthday_today: boolean;
   completed_orders: string;
   used_this_year: string;
   day_ends_at: Date;
@@ -25,7 +24,8 @@ type BirthdayRow = {
  * بـUTC كان ينكر على الزبون عيده من منتصف الليل حتى الثالثة فجراً ببغداد
  * ويمنحه إيّاه في الساعات الثلاث التالية لليوم — وخصمُ الميلاد يُحسم هنا.
  */
-const STORE_TODAY = `(now() AT TIME ZONE $2)`;
+// `$3` لحظةٌ مرجعية تمرّرها الاختبارات وحدها (٢٨ شباط في سنة بسيطة)؛ غيابها = الآن.
+const STORE_TODAY = `(COALESCE($3::timestamptz, now()) AT TIME ZONE $2)`;
 
 export const birthdayRepo = {
   /**
@@ -38,12 +38,17 @@ export const birthdayRepo = {
     db: pg.Pool | pg.PoolClient,
     userId: string,
     timezone: string,
+    at: Date | null = null,
   ): Promise<BirthdayStatusDto> {
     const { rows } = await db.query<BirthdayRow>(
       `SELECT u.birth_day,
               u.birth_month,
-              EXTRACT(DAY FROM ${STORE_TODAY})::int   AS today_day,
-              EXTRACT(MONTH FROM ${STORE_TODAY})::int AS today_month,
+              -- يوم العيد هذه السنة بالدالة نفسها التي تحسب بها اللوحة «العيد
+              -- القادم» (026): مواليد ٢٩ شباط يحتفلون في ٢٨ منه في السنة غير
+              -- الكبيسة (STEP 98، قرار المالك).
+              (u.birth_day IS NOT NULL
+                 AND safe_birthday_date(EXTRACT(YEAR FROM ${STORE_TODAY})::int, u.birth_month, u.birth_day)
+                     = (${STORE_TODAY})::date) AS is_birthday_today,
               (SELECT COUNT(*)::text FROM orders o
                 WHERE o.user_id = u.id AND o.status = 'COMPLETED') AS completed_orders,
               (SELECT COUNT(*)::text FROM birthday_discount_usage b
@@ -59,7 +64,7 @@ export const birthdayRepo = {
                 ON used.user_id = u.id
                AND used.used_year = EXTRACT(YEAR FROM ${STORE_TODAY})::int
         WHERE u.id = $1`,
-      [userId, timezone],
+      [userId, timezone, at],
     );
 
     const row = rows[0];
@@ -78,8 +83,7 @@ export const birthdayRepo = {
     }
 
     const hasBirthday = row.birth_day !== null && row.birth_month !== null;
-    const isBirthdayToday =
-      hasBirthday && row.today_day === row.birth_day && row.today_month === row.birth_month;
+    const isBirthdayToday = hasBirthday && row.is_birthday_today === true;
 
     return {
       unlocked: Number(row.completed_orders) > 0,
