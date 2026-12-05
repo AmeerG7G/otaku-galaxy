@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { config, isTest } from '../config/index.js';
 import { db } from '../database/pool.js';
 import { notificationPrefsRepo, type NotificationPrefKey } from '../repositories/notificationPrefsRepo.js';
@@ -7,8 +8,9 @@ import {
   type DeviceCounts,
   type OutboxRow,
 } from '../repositories/pushOutboxRepo.js';
+import type { NotificationType } from '../types/index.js';
 import { analyticsAggregator } from '../services/analytics/aggregator.js';
-import { pushStatus, type PushProvider } from '../services/push/index.js';
+import { customerPushAllowed, pushStatus, type PushProvider } from '../services/push/index.js';
 import { rollUpPushOutbox } from '../services/push/rollup.js';
 
 /**
@@ -17,7 +19,8 @@ import { rollUpPushOutbox } from '../services/push/rollup.js';
  * [CRITICAL] لكل صفٍّ مصيرٌ صريح، ولا صفّ يبقى معلَّقاً إلى الأبد:
  *   sent     — وصل جهازاً واحداً على الأقل (أو المزوّد لم يرفض شيئاً).
  *   skipped  — لا يُرسَل أصلاً: الدفع غير مضبوط (`push_not_configured`)،
- *              أو أطفأه الزبون (`pref_disabled`)، أو لا جهاز (`no_devices`).
+ *              أو أطفأه الزبون (`pref_disabled`)، أو لا جهاز (`no_devices`)،
+ *              أو الزبون خارج حسابات الاختبار في وضع الاختبار (`test_mode`، STEP 99).
  *   failed   — كل الرموز رفضها المزوّد، أو نفدت المحاولات.
  *   pending  — عطلٌ عابر (شبكة، مهلة، 5xx، تبادل رمز الوصول) ⇒ محاولةٌ لاحقة
  *              بتباعد: ٣٠ث ثم دقيقتان ثم عشر دقائق، ثم `failed`.
@@ -26,8 +29,17 @@ import { rollUpPushOutbox } from '../services/push/rollup.js';
  * الإشعار داخل التطبيق كاملاً. ولا مزوّد وهمي يدّعي الإرسال.
  */
 
-/** نوع إشعار التطبيق → مفتاح التفضيل الذي يحكمه (هجرة ٠٣٦). */
-const PREF_FOR_TYPE: Record<string, NotificationPrefKey> = {
+/**
+ * نوع إشعار التطبيق → مفتاح التفضيل الذي يحكمه (هجرة ٠٣٦).
+ *
+ * [CRITICAL] قرار المالك (2026-12-04): إطفاء «العروض» (`offers`) يكتم
+ * `promotion` وحده — لا تحديثات الطلب ولا التوفّر ولا غيرها. لكلّ نوعٍ
+ * معاملاتيٍّ مفتاحُه، و`Record<NotificationType, …>` يجبر كل نوعٍ جديد على
+ * مفتاحٍ صريح عند الترجمة. التفضيل يحكم الدفع وحده؛ الإشعار داخل التطبيق
+ * يُكتب دائماً. `birthday` لا يحكم أي نوع (بثّ شريحة الميلاد `promotion`).
+ * مثبَّت في `tests/push-pref-mapping.test.ts`.
+ */
+export const PREF_FOR_TYPE: Readonly<Record<NotificationType, NotificationPrefKey>> = {
   orderAccepted: 'orders',
   orderRejected: 'orders',
   deliveryUpdate: 'orders',
@@ -38,6 +50,7 @@ const PREF_FOR_TYPE: Record<string, NotificationPrefKey> = {
   restockScheduled: 'stock',
   promotion: 'offers',
   rewardClaimed: 'points',
+  birthday: 'birthday',
 };
 
 export const MAX_PUSH_ATTEMPTS = 3;
@@ -85,8 +98,9 @@ export function scrubPushError(message: string): string {
 
 async function allowedByCustomerPrefs(row: OutboxRow): Promise<boolean> {
   const type = typeof row.data.type === 'string' ? row.data.type : '';
-  const key = PREF_FOR_TYPE[type];
-  if (!key) return true;
+  // نوعٌ لا مفتاح له لا يُكتم (القاعدة تحصر الأنواع أصلاً)؛ `hasOwn` لا سلسلة النماذج.
+  if (!Object.hasOwn(PREF_FOR_TYPE, type)) return true;
+  const key = PREF_FOR_TYPE[type as NotificationType];
   const prefs = await notificationPrefsRepo.getAll(db, row.user_id);
   return prefs[key];
 }
@@ -104,12 +118,28 @@ async function deliver(row: OutboxRow, provider: PushProvider, summary: Dispatch
     await settle(summary, 'skipped', pushOutboxRepo.markSkipped(db, row, 'pref_disabled'));
     return;
   }
+  // [STEP 99] وضع الاختبار (افتراضيّ الإنتاج): الدفع لحسابات الاختبار وحدها حتى
+  // يقرّر المالك `PUSH_CUSTOMER_AUDIENCE=all`. حكمٌ نهائي لهذا الصفّ — تفعيل
+  // الدفع لاحقاً لا يُطلق ما تراكم قبله دفعةً واحدة على الزبائن.
+  if (!isAdmin && !customerPushAllowed(row.user_id)) {
+    await settle(summary, 'skipped', pushOutboxRepo.markSkipped(db, row, 'test_mode'));
+    return;
+  }
 
-  const tokens = isAdmin
+  const liveTokens = isAdmin
     ? await pushOutboxRepo.adminTokens(db, row.user_id)
     : await pushOutboxRepo.customerTokens(db, row.user_id);
+  // [STEP 97] أجهزةٌ قبلت FCM الرسالةَ لها في محاولةٍ سابقة لهذا الصفّ لا تُرسل إليها ثانيةً.
+  const alreadyAccepted = new Set(row.accepted_token_hashes ?? []);
+  const priorAccepted = alreadyAccepted.size;
+  const tokens = liveTokens.filter((token) => !alreadyAccepted.has(tokenHash(token)));
   if (tokens.length === 0) {
-    await settle(summary, 'skipped', pushOutboxRepo.markSkipped(db, row, 'no_devices'));
+    if (priorAccepted > 0) {
+      // ما بقي من الأجهزة الفاشلة اختفى (خرج، عُطّل): ما قُبل سابقاً هو الحصيلة.
+      await settle(summary, 'sent', pushOutboxRepo.markSent(db, row, { accepted: priorAccepted, invalid: 0, transient: 0 }));
+    } else {
+      await settle(summary, 'skipped', pushOutboxRepo.markSkipped(db, row, 'no_devices'));
+    }
     return;
   }
 
@@ -145,18 +175,44 @@ async function deliver(row: OutboxRow, provider: PushProvider, summary: Dispatch
   }
 
   const transient = result.transientFailures ?? 0;
-  const devices: DeviceCounts = { accepted: result.sent, invalid: result.invalidTokens.length, transient };
-  if (result.sent === 0 && transient > 0) {
+  const rejected = result.rejected ?? 0;
+  const devices: DeviceCounts = {
+    accepted: priorAccepted + result.sent,
+    invalid: result.invalidTokens.length,
+    transient,
+  };
+  // [STEP 97] بعض الأجهزة قبلت وبعضها فشل عطلاً عابراً: يُعاد للفاشلة وحدها ما بقيت
+  // محاولات — والمقبولة تُحفظ بصماتُها فلا يتكرّر عليها الإشعار.
+  if (priorAccepted + result.sent > 0 && transient > 0 && result.acceptedTokens && row.attempts < MAX_PUSH_ATTEMPTS) {
+    const delay = Math.max(retryDelaySeconds(row.attempts), result.retryAfterSeconds ?? 0);
+    await settle(
+      summary,
+      'retried',
+      pushOutboxRepo.scheduleRetry(db, row, delay, `partial_transient:${transient}`, result.acceptedTokens.map(tokenHash)),
+    );
+    return;
+  }
+  if (priorAccepted + result.sent === 0 && transient > 0) {
     await retryOrFail(`transient_failures:${transient}`, devices, result.retryAfterSeconds);
     return;
   }
-  if (result.sent === 0 && result.invalidTokens.length === tokens.length) {
+  // رفضٌ دائم لعلّة إعداد (مشروع Firebase خاطئ…): فشلٌ بسببه الصريح، بلا إعادة
+  // ولا تعطيل رموز — اللوحة تعرض السبب بدل «أُرسل».
+  if (priorAccepted + result.sent === 0 && rejected > 0) {
+    await settle(
+      summary,
+      'failed',
+      pushOutboxRepo.markFailed(db, row, `provider_rejected:${result.rejectionCode ?? 'UNKNOWN'}`, devices),
+    );
+    return;
+  }
+  if (priorAccepted + result.sent === 0 && result.invalidTokens.length === tokens.length) {
     await settle(summary, 'failed', pushOutboxRepo.markFailed(db, row, 'all_tokens_invalid', devices));
     return;
   }
   // إرسالٌ جزئي لا يُعاد: إعادتُه تكرّر الإشعار على الأجهزة التي قبلتها FCM.
   // «sent» = قبلتها FCM لجهازٍ واحدٍ على الأقل — لا «وصلت» ولا «عُرضت».
-  await settle(summary, 'sent', pushOutboxRepo.markSent(db, row, devices, transient > 0 ? `partial:${transient}` : null));
+  await settle(summary, 'sent', pushOutboxRepo.markSent(db, row, devices, partialNote(transient, rejected, result.rejectionCode)));
 }
 
 /**
@@ -166,6 +222,20 @@ async function deliver(row: OutboxRow, provider: PushProvider, summary: Dispatch
  * يعني `skipped: push_not_configured` لكل صفّ. ما لم يُعالَج قبل انقضاء
  * `budgetMs` يُعاد إلى الصندوق بلا استهلاك محاولة.
  */
+/** ملاحظة الإرسال الجزئي: عطلٌ عابر و/أو رفضٌ دائم لبعض الأجهزة. */
+/** بصمة رمز الجهاز في `accepted_token_hashes` — لا يُخزَّن الرمز نفسه مرةً ثانية. */
+export function tokenHash(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+function partialNote(transient: number, rejected: number, code?: string): string | null {
+  const parts = [
+    ...(transient > 0 ? [`partial:${transient}`] : []),
+    ...(rejected > 0 ? [`rejected:${rejected}:${code ?? 'UNKNOWN'}`] : []),
+  ];
+  return parts.length > 0 ? parts.join(' ') : null;
+}
+
 export async function dispatchPushOutbox(
   options: { provider?: PushProvider | null; batchSize?: number; budgetMs?: number; now?: () => number } = {},
 ): Promise<DispatchSummary> {

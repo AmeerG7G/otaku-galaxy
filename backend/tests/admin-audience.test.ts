@@ -209,7 +209,10 @@ describe('استهداف الإشعارات وشرائح الزبائن', () => 
     // في الردّ أصلاً: الردّ لا ينتظر FCM، فلا يظنّ المسؤول أن الإشعار رنّ
     // الهواتف لمجرّد أنه كُتب في القاعدة.
     expect(res.body.data.recipients).toBe(1);
-    expect(res.body.data.push).toEqual({ provider: 'noop', queued: 1 });
+    expect(res.body.data.push).toMatchObject({ provider: 'noop', queued: 1 });
+    // STEP 95: الجاهزية ومن يبلغه الدفع فعلاً — لا «وصل».
+    expect(res.body.data.push).toHaveProperty('configured');
+    expect(res.body.data.push).toHaveProperty('eligible');
     expect(res.body.data.push).not.toHaveProperty('delivered');
     expect(res.body.message).toContain('داخل التطبيق');
   });

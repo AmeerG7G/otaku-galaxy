@@ -90,13 +90,26 @@ foregroundNotificationFor(RemoteMessage message) {
   final title = message.notification?.title?.trim() ?? '';
   final body = message.notification?.body?.trim() ?? '';
   if (title.isEmpty && body.isEmpty) return null;
-  final key = message.messageId ?? message.data['notificationId']?.toString();
+  // [STEP 97] معرّف الإشعار أولاً لا معرّف رسالة FCM: إعادة إرسالٍ للإشعار نفسه
+  // (إعادة محاولة الخادم) تحمل رسالةً جديدة بمعرّفٍ جديد، فتستبدل المعروض بدل أن
+  // تكرّره — كوسم `android.notification.tag` في الخلفية.
+  final key = message.data['notificationId']?.toString() ?? message.messageId;
   return (
-    id: (key ?? '$title|$body').hashCode & 0x7fffffff,
+    id: stableNotificationId(key ?? '$title|$body'),
     title: title,
     body: body,
     payload: jsonEncode(message.data),
   );
+}
+
+/// معرّفٌ ثابت للإشعار المحلي من نصّ: FNV-1a بـ٣١ بتاً — لا `String.hashCode`
+/// الذي لا يَعِد بالثبات بين تشغيلٍ وآخر.
+int stableNotificationId(String key) {
+  var hash = 0x811c9dc5;
+  for (final unit in key.codeUnits) {
+    hash = ((hash ^ unit) * 0x01000193) & 0xffffffff;
+  }
+  return hash & 0x7fffffff;
 }
 
 Map<String, Object?> _decodePayload(String? payload) {
@@ -126,8 +139,19 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 Future<bool> initPushNotifications({
   required PushTapRouter tapRouter,
   FirebasePushConfig config = FirebasePushConfig.fromEnvironment,
+  void Function()? onForegroundMessage,
+  String? expectedEnv,
 }) async {
   if (kIsWeb || !config.isConfigured) return false;
+  // [STEP 95] إعدادٌ لبيئةٍ أخرى ⇒ معطّل مع سجلٍّ صريح (بوابة Gradle تمنعه في
+  // الإصدارات؛ هذا لِبناءات التطوير و`flutter run`).
+  if (expectedEnv != null && !config.isConfiguredFor(expectedEnv)) {
+    log(
+      'Push disabled: Firebase config is for "${config.env}", '
+      'this build is "$expectedEnv".',
+    );
+    return pushNotificationsReady = false;
+  }
   try {
     await Firebase.initializeApp(options: config.toOptions());
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
@@ -166,6 +190,8 @@ Future<bool> initPushNotifications({
           sound: true,
         );
     FirebaseMessaging.onMessage.listen((message) {
+      // [STEP 95] إشعارٌ وصل والتطبيق مفتوح: الجرس وشارته يتجدّدان فوراً.
+      onForegroundMessage?.call();
       if (defaultTargetPlatform != TargetPlatform.android) return;
       final shown = foregroundNotificationFor(message);
       if (shown == null) return;

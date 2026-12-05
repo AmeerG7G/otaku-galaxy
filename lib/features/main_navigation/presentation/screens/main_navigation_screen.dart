@@ -14,6 +14,7 @@ import '../../../orders/domain/repositories/order_repository.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/di/injection_container.dart';
+import '../../../notifications/presentation/cubit/notifications_cubit.dart';
 import '../../../notifications/push/push_tap_router.dart';
 import '../../../account/presentation/screens/account_screen.dart';
 import '../../../cart/presentation/screens/cart_screen.dart';
@@ -113,6 +114,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
     // إعادة التحميل هنا هي ما يُزيل لافتة «صورتك قيد المراجعة» بعد الموافقة.
     if (context.read<AuthCubit>().isLoggedIn) {
       unawaited(context.read<ReviewsCubit>().load());
+      // [STEP 95] إشعارٌ وصل والتطبيق في الخلفية لا يمرّ على Dart: شارة الجرس
+      // تتجدّد عند العودة، لا بعد فتح المركز.
+      unawaited(context.read<NotificationsCubit>().load());
     }
   }
 

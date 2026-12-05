@@ -512,7 +512,10 @@ describe('Pre-staging contract closure (STEP 57)', () => {
         .send({ audience: 'users', userIds: [customer.userId], title: 'CA-7', body: '' })
         .expect(201);
       expect(send).not.toHaveBeenCalled();
-      expect(res.body.data.push).toEqual({ provider: 'noop', queued: 1 });
+      expect(res.body.data.push).toMatchObject({ provider: 'noop', queued: 1 });
+      // STEP 95: الجاهزية ومن يبلغه الدفع فعلاً — لا «وصل».
+      expect(res.body.data.push).toHaveProperty('configured');
+      expect(res.body.data.push).toHaveProperty('eligible');
       const queued = await db.query<{ n: string }>(
         `SELECT COUNT(*)::text AS n FROM push_outbox o
            JOIN notifications n ON n.id = o.notification_id

@@ -5,6 +5,11 @@ import '../config/app_config.dart';
 import '../errors/app_exception.dart';
 import 'media_url.dart';
 
+/// مخطّط أنواع الإشعارات الذي تقرؤه هذه النسخة (`X-Notification-Schema`).
+/// يُرفع مع كل نوعٍ جديد يعرضه التطبيق، ويرفعه الخادم معه
+/// (`backend/src/domain/notificationSchema.ts`).
+const String notificationSchema = '2';
+
 /// عميل الـ API المركزي على [Dio].
 ///
 /// يقرأ التوكن تلقائياً عبر [tokenProvider] ويضيفه لرؤوس الطلبات،
@@ -55,6 +60,10 @@ class ApiClient {
           if (appVersion != null && appVersion.isNotEmpty) {
             options.headers['X-App-Version'] = appVersion;
           }
+          // [STEP 96] أنواع الإشعارات التي تقرؤها هذه النسخة (المخطّط ٢). بلا
+          // هذا الرأس يُخفي الخادم كل نوعٍ لا يعرفه تطبيق 1.0.1 وما قبله —
+          // وهذه النسخة تعرفها كلها، و`unknown` يحمي مما يأتي بعدها.
+          options.headers['X-Notification-Schema'] = notificationSchema;
           // لغة الواجهة — بها يحسم الخادم أسماء الأقسام والمنتجات والخيارات
           // ورسائل الخطأ للزائر (الرئيسية والأقسام والتفاصيل تُقرأ بلا
           // مصادقة). للمسجَّل يسبقها عمود `preferred_language` الذي يزامنه

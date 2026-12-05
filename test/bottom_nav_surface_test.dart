@@ -32,7 +32,6 @@ import 'package:otaku_galaxy/features/auth/domain/usecases/update_profile_usecas
 import 'package:otaku_galaxy/features/auth/presentation/cubit/auth_cubit.dart';
 import 'package:otaku_galaxy/features/categories/presentation/screens/categories_screen.dart';
 import 'package:otaku_galaxy/features/home/presentation/screens/home_screen.dart';
-import 'package:otaku_galaxy/features/notifications/domain/entities/app_notification.dart';
 import 'package:otaku_galaxy/features/notifications/domain/repositories/notification_repository.dart';
 import 'package:otaku_galaxy/features/notifications/presentation/cubit/notifications_cubit.dart';
 import 'package:otaku_galaxy/features/products/domain/entities/category.dart';
@@ -85,11 +84,12 @@ class _Repo implements ProductRepository {
 
 class _NoNotifications implements NotificationRepository {
   @override
-  Future<List<AppNotification>> fetchAll() async => const [];
+  Future<NotificationPage> fetchPage({String? before, int limit = 30}) async =>
+      const NotificationPage(items: []);
   @override
   Future<void> markAllRead() async {}
   @override
-  Future<void> markRead(String id) async {}
+  Future<int?> markRead(String id) async => null;
 }
 
 class _StubAuthRepository implements AuthRepository {

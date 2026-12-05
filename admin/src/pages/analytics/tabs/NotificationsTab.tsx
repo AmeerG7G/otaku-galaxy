@@ -100,7 +100,7 @@ export function NotificationsTab({ range }: TabProps) {
                     { title: 'أُنشئت', width: 90, dataIndex: 'created', render: (v) => formatNumber(Number(v)) },
                     { title: 'مقبولة لدى FCM', width: 130, dataIndex: 'acceptedByFcm', render: (v) => formatNumber(Number(v)) },
                     { title: 'فشلت', width: 80, dataIndex: 'failed', render: (v) => formatNumber(Number(v)) },
-                    { title: 'غير مُعدّ', width: 90, dataIndex: 'skippedNotConfigured', render: (v) => formatNumber(Number(v)) },
+                    { title: 'غير مُعدّ / اختبار', width: 110, dataIndex: 'skippedNotConfigured', render: (v) => formatNumber(Number(v)) },
                     { title: 'أطفأها الزبون', width: 110, dataIndex: 'skippedPreference', render: (v) => formatNumber(Number(v)) },
                     { title: 'بلا جهاز', width: 90, dataIndex: 'skippedNoDevices', render: (v) => formatNumber(Number(v)) },
                     { title: 'أجهزة قبلتها FCM', width: 130, dataIndex: 'devicesAcceptedByFcm', render: (v) => formatNumber(Number(v)) },

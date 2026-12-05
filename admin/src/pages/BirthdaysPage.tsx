@@ -29,6 +29,7 @@ import EmptyState from '../components/EmptyState'
 import { resolveMediaUrl } from '../utils/media'
 import { formatDateTime } from '../utils/format'
 import { PageHeader } from '../components/ui/PageHeader'
+import BirthdayRewards from '../components/BirthdayRewards'
 import { PhoneText } from '../components/ui/PhoneText'
 import { ResponsiveTable } from '../components/ui/ResponsiveTable'
 import { useCan } from '../hooks/useAdminProfile'
@@ -70,9 +71,10 @@ const SUGGESTED: Partial<Record<BirthdayFilter, { title: string; body: string }>
  * بـUTC يرى يوماً جديداً الثالثة فجراً ببغداد: تصل تهنئةُ الغد قبل أن
  * ينتهي اليوم عند صاحبها بثلاث ساعات، ويمرّ يومُه الحقيقي مصنَّفاً «أمس».
  *
- * ولا إرسال تلقائي: لا جدولة إشعارات في المنظومة (الجدولة الوحيدة القائمة
- * هي تذكير التقييم، وهي مربوطة بحالة الطلب لا بالتقويم). ادّعاء تهنئة
- * تلقائية هنا كان سيعني وعداً لا ينفّذه شيء.
+ * [STEP 96] التهنئة الآلية صارت حقيقية: عمل الخادم `birthdayRewardJob` يمنح
+ * المستحقّ يوم ميلاده ويُشعره مرةً في السنة، وسجلّها في «مكافآت عيد الميلاد»
+ * أسفل الصفحة. «إشعار لهذه المجموعة» يبقى إعلاناً يدوياً يُضاف إليها. ولا
+ * صندوق معلومات أعلى الصفحة (STEP 64 §2) — الشرح في بطاقة السجلّ نفسها.
  */
 /** نوافذ «قادمة/مؤخّراً» — والقيمة في الرابط تُقبل منها وحدها. */
 const WINDOWS = [7, 14, 30] as const
@@ -265,6 +267,7 @@ export default function BirthdaysPage() {
         }
       />
 
+
       <Row gutter={[12, 12]}>
         <Col xs={12} md={6}>
           <Card>
@@ -364,6 +367,8 @@ export default function BirthdaysPage() {
           />
         )}
       </Card>
+
+      <BirthdayRewards />
 
       {correcting && correcting.birthDay !== null && correcting.birthMonth !== null && (
         <BirthdayCorrectionModal

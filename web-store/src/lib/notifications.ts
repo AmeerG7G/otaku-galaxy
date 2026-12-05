@@ -11,5 +11,7 @@ export function notificationHref(notification: Pick<AppNotification, 'orderId' |
   if (notification.orderId && UUID.test(notification.orderId)) return `/orders/${notification.orderId}`;
   if (notification.productId && UUID.test(notification.productId)) return `/p/${notification.productId}`;
   if (notification.type === 'rewardClaimed') return '/points';
+  // STEP 96: the birthday notification opens the birthday reward (status, validity, use).
+  if (notification.type === 'birthday') return '/account/birthday';
   return null;
 }

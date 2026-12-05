@@ -7,7 +7,6 @@ import 'package:otaku_galaxy/features/points/domain/entities/otaku_level.dart';
 import 'package:otaku_galaxy/features/collections/domain/entities/collection.dart';
 import 'package:otaku_galaxy/features/collections/domain/repositories/collection_repository.dart';
 import 'package:otaku_galaxy/features/collections/presentation/cubit/collections_cubit.dart';
-import 'package:otaku_galaxy/features/notifications/domain/entities/app_notification.dart';
 import 'package:otaku_galaxy/features/notifications/domain/repositories/notification_repository.dart';
 import 'package:otaku_galaxy/features/notifications/presentation/cubit/notifications_cubit.dart';
 import 'package:otaku_galaxy/features/points/domain/entities/level_reward.dart';
@@ -32,11 +31,12 @@ class _FailingPoints implements PointsRepository {
 
 class _FailingNotifications implements NotificationRepository {
   @override
-  Future<List<AppNotification>> fetchAll() async => throw _Boom();
+  Future<NotificationPage> fetchPage({String? before, int limit = 30}) async =>
+      throw _Boom();
   @override
   Future<void> markAllRead() async => throw _Boom();
   @override
-  Future<void> markRead(String id) async => throw _Boom();
+  Future<int?> markRead(String id) async => throw _Boom();
 }
 
 class _FailingCollections implements CollectionRepository {

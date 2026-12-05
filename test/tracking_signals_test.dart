@@ -415,12 +415,14 @@ void main() {
       final router = PushTapRouter((r) async => pushed.add(r), onOpened: opened.add)..markReady();
 
       router.handle({'notificationId': 'n1', 'orderId': 'o1'});
-      router.handle({'notificationId': 'n2'}); // ترويج: لا وجهة، لكنه فتح التطبيق
+      router.handle({'notificationId': 'n2'}); // ترويج: يفتح الجرس (STEP 95)
       router.handle({'orderId': 'o2'}); // لا معرّف: لا إبلاغ
 
       expect(opened, ['n1', 'n2']);
-      expect(pushed, hasLength(2));
-      expect(pushed.first, isA<OrderDetailRoute>());
+      expect(pushed, hasLength(3));
+      expect(pushed[0], isA<OrderDetailRoute>());
+      expect(pushed[1], isA<NotificationsRoute>());
+      expect(pushed[2], isA<OrderDetailRoute>());
     });
 
     test('[CRITICAL] لمسة الإقلاع تُبلَّغ عند الجاهزية — مرّةً واحدة', () {

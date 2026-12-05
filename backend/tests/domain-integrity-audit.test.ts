@@ -130,7 +130,7 @@ describe('Domain integrity audit (#6)', () => {
   }
 
   async function notificationsOf(token: string) {
-    const res = await api.get('/api/notifications').set(bearer(token)).expect(200);
+    const res = await api.get('/api/notifications').set(bearer(token)).set('X-Notification-Schema', '2').expect(200);
     return res.body.data.items as Array<{ type: string; productId: string | null; orderId: string | null }>;
   }
 

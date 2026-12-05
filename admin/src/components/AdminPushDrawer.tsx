@@ -29,6 +29,12 @@ const REASONS: Record<string, string> = {
  *
  * التنبيهات تصل من يملك قسم الحدث فقط (الطلبات، طلبات الحساب، طلبات التوفر)
  * — الخادم يقرّر، وهذه التفضيلات تُطفئ ما لا يريده المسؤول منها.
+ *
+ * [2026-12-05] لقطة المالك: كانت اللوحة تعرض للمسؤول أسماء متغيّرات البناء
+ * (`VITE_FIREBASE_*`، `FCM_PROJECT_ID`) — تعليمات مطوّر لا يملك المسؤول تنفيذها
+ * (خطوات الإعداد في deploy/README §١٧) — وتُبقي مفاتيح الأقسام تبدو مفعّلة قابلة
+ * للنقر والإشعارات لا تعمل أصلاً. التفضيلات لا تحكم إلا الإشعار الفوري
+ * (`pushOutboxRepo`)، فمعطّلةٌ ما دام غير مُعدّ، وقيمها المحفوظة تُعرض كما هي.
  */
 export default function AdminPushDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { message } = App.useApp()
@@ -72,18 +78,24 @@ export default function AdminPushDrawer({ open, onClose }: { open: boolean; onCl
   })
 
   const serverReady = status.data?.configured ?? false
+  const dashboardReady = webPushConfigured()
+  /** لا إشعار فوري ممكن: اللوحة بلا إعداد، أو الخادم أجاب بأنه غير مُعدّ. */
+  const pushUnavailable = !dashboardReady || (status.data !== undefined && !serverReady)
   return (
     <Drawer title="إشعارات هذا الجهاز" open={open} onClose={onClose} placement="left" width={360} destroyOnHidden>
       <Space direction="vertical" size={16} style={{ width: '100%' }}>
-        {!webPushConfigured() || (status.data && !serverReady) ? (
+        {pushUnavailable ? (
           <Alert
             type="warning"
             showIcon
             message="الإشعارات غير مُعدّة بعد"
             description={
-              !webPushConfigured()
-                ? 'تحتاج اللوحة إعداد Firebase للويب (VITE_FIREBASE_*) عند البناء.'
-                : 'يحتاج الخادم اعتماد FCM (FCM_PROJECT_ID وأخواته) في بيئته.'
+              <span data-testid="admin-push-unavailable">
+                {!dashboardReady
+                  ? 'الإشعارات الفورية غير مُفعّلة في هذه النسخة من اللوحة.'
+                  : 'خادم الإشعارات الفورية غير مُعدّ في هذه البيئة.'}{' '}
+                لا يصل أيّ تنبيه إلى أجهزتك حتى يُكمِل مسؤول النظام الإعداد، وتفضيلاتك أدناه محفوظة كما هي.
+              </span>
             }
           />
         ) : null}
@@ -93,7 +105,7 @@ export default function AdminPushDrawer({ open, onClose }: { open: boolean; onCl
           <Switch
             checked={enabledHere}
             loading={toggleDevice.isPending}
-            disabled={!webPushConfigured() || (!enabledHere && !webPushSupported())}
+            disabled={!dashboardReady || (!enabledHere && !webPushSupported())}
             onChange={(on) => toggleDevice.mutate(on)}
           />
         </Flex>
@@ -109,6 +121,8 @@ export default function AdminPushDrawer({ open, onClose }: { open: boolean; onCl
                 <Typography.Text>{ADMIN_PUSH_EVENT_LABELS[key]}</Typography.Text>
                 <Switch
                   size="small"
+                  aria-label={ADMIN_PUSH_EVENT_LABELS[key]}
+                  disabled={pushUnavailable}
                   checked={prefs.data?.prefs[key] ?? true}
                   loading={setPref.isPending && setPref.variables?.key === key}
                   onChange={(enabled) => setPref.mutate({ key, enabled })}

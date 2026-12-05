@@ -18,6 +18,7 @@ class FirebasePushConfig {
     required this.appId,
     required this.projectId,
     required this.messagingSenderId,
+    this.env = '',
   });
 
   static const fromEnvironment = FirebasePushConfig(
@@ -25,12 +26,16 @@ class FirebasePushConfig {
     appId: String.fromEnvironment('FIREBASE_APP_ID'),
     projectId: String.fromEnvironment('FIREBASE_PROJECT_ID'),
     messagingSenderId: String.fromEnvironment('FIREBASE_MESSAGING_SENDER_ID'),
+    env: String.fromEnvironment('FIREBASE_ENV'),
   );
 
   final String apiKey;
   final String appId;
   final String projectId;
   final String messagingSenderId;
+
+  /// البيئة التي أُعدّ لها هذا المشروع (`dev`/`staging`/`prod`) — STEP 95.
+  final String env;
 
   /// الأربعة كلّها أو لا شيء — إعدادٌ ناقص يعني «غير مضبوط»، لا تهيئةً تفشل.
   bool get isConfigured => [
@@ -39,6 +44,11 @@ class FirebasePushConfig {
     projectId,
     messagingSenderId,
   ].every((value) => value.trim().isNotEmpty);
+
+  /// مُعدٌّ **لهذه** البيئة: مشروع الاختبار في نسخة الإنتاج (أو العكس) يُعامَل
+  /// كأن لا إعداد — رمزٌ من مشروعٍ آخر لا يقبله خادم هذه البيئة أصلاً.
+  bool isConfiguredFor(String envName) =>
+      isConfigured && env.trim() == envName;
 
   FirebaseOptions toOptions() => FirebaseOptions(
     apiKey: apiKey.trim(),

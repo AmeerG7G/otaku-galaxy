@@ -6,8 +6,10 @@ import { audienceRepo, type Audience } from '../repositories/audienceRepo.js';
 import { notificationCampaignsRepo } from '../repositories/notificationCampaignsRepo.js';
 import { notificationRepo } from '../repositories/notificationsRepo.js';
 import { userRepo } from '../repositories/userRepo.js';
+import { DEFAULT_NOTIFICATION_PREFS } from '../repositories/notificationPrefsRepo.js';
 import { Errors } from '../utils/errors.js';
-import { pushStatus } from './push/index.js';
+import { customerPushAllowed, customerPushRestriction, pushStatus } from './push/index.js';
+import { NOTIFICATION_TYPES, type NotificationType } from '../types/index.js';
 
 /**
  * نتيجة بثّ إشعار.
@@ -21,7 +23,12 @@ import { pushStatus } from './push/index.js';
 export interface BroadcastResult {
   /** عدد سجلات الإشعار المنشأة داخل التطبيق. */
   recipients: number;
-  push: { provider: string; queued: number };
+  /**
+   * [STEP 95] `configured`: مزوّد الدفع جاهز في هذه البيئة. `eligible`: كم
+   * مستلماً له جهازٌ حيّ وفعّل «العروض» لحظة الإرسال — الحدّ الأعلى لما قد
+   * يرنّ، لا عدد ما وصل (ذاك في تفاصيل الحملة بعد عمل الصندوق الصادر).
+   */
+  push: { provider: string; configured: boolean; queued: number; eligible: number };
   /** هوية الحملة الدائمة (٠٧٤). */
   campaignId: string;
   /** `true` حين أُعيد طلبٌ بالمفتاح نفسه — لا سجلّ جديد ولا دفع جديد. */
@@ -44,6 +51,20 @@ function describeAudience(audience: Audience) {
   };
 }
 
+/** جاهزية الدفع لِلَوحة — بلا سرّ: اسم المزوّد أو سبب غيابه المقروء. */
+export function pushReadiness() {
+  const status = pushStatus();
+  return {
+    configured: status.configured,
+    provider: status.provider?.name ?? 'not_configured',
+    // `console` (التطوير) «يقبل» كل شيء ولا يصل هاتفاً — ليس دفعاً حقيقياً.
+    delivers: status.configured && status.provider?.name === 'fcm',
+    // [STEP 99] `test_accounts` = الدفع لحسابات الاختبار وحدها (افتراضيّ الإنتاج).
+    customerAudience: config.push.customerAudience,
+    testAccounts: config.push.testUserIds.size,
+  };
+}
+
 /** اسم المزوّد لردود اللوحة — `not_configured` حين لا اعتماد. */
 function providerName(): string {
   const status = pushStatus();
@@ -51,22 +72,38 @@ function providerName(): string {
 }
 
 export const notificationsService = {
-  async listMine(userId: string) {
-    const [items, unread] = await Promise.all([
-      notificationRepo.listMine(db, userId),
-      notificationRepo.countUnread(db, userId),
+
+  /**
+   * صفحة من إشعارات الزبون، الأحدث أولاً.
+   *
+   * `unread` عدد غير المقروء في **كل** القائمة لا في الصفحة — منه شارة الجرس.
+   * `nextCursor` معرّف آخر صفٍّ حين يبقى بعده شيء، وإلا `null`. مؤشّرٌ لا
+   * يخصّ هذا الزبون (أو حُذف) ⇒ ٤٠٠ لا قائمة فارغة توهم بالنهاية.
+   */
+  async listMine(
+    userId: string,
+    page: { limit?: number; before?: string } = {},
+    types: readonly NotificationType[] = NOTIFICATION_TYPES,
+  ) {
+    const limit = page.limit ?? 100;
+    const [rows, unread] = await Promise.all([
+      notificationRepo.listMine(db, userId, limit + 1, page.before, types),
+      notificationRepo.countUnread(db, userId, types),
     ]);
-    return { items, unread };
+    if (rows === null) throw Errors.badRequest('مؤشّر صفحة غير صالح', 'INVALID_CURSOR');
+    const items = rows.slice(0, limit);
+    const nextCursor = rows.length > limit ? items[items.length - 1]!.id : null;
+    return { items, unread, nextCursor };
   },
 
-  async markRead(userId: string, id: string) {
-    const updated = await notificationRepo.markRead(db, userId, id);
-    // إعادة تعليم إشعار مقروء ليست خطأ، لكن إشعار شخص آخر غير موجود لهذا المستخدم.
-    if (!updated) {
-      const unread = await notificationRepo.countUnread(db, userId);
-      return { id, unread };
-    }
-    return { id, unread: await notificationRepo.countUnread(db, userId) };
+  async markRead(
+    userId: string,
+    id: string,
+    types: readonly NotificationType[] = NOTIFICATION_TYPES,
+  ) {
+    // إعادة تعليم إشعار مقروء ليست خطأ، وإشعار شخص آخر لا يُمسّ — والردّ واحد.
+    await notificationRepo.markRead(db, userId, id);
+    return { id, unread: await notificationRepo.countUnread(db, userId, types) };
   },
 
   async markAllRead(userId: string) {
@@ -133,13 +170,54 @@ export const notificationsService = {
       });
       // الدفع يخرج بعد الردّ من `push_outbox` (زناد الإدراج أعلاه): فشلُ FCM لا
       // يُفشل الطلب، وبطؤه لا يُبطئه.
-      return { ...created, campaignId, replayed: false };
+      // [STEP 96] هل يبلغه الدفع؟ الرسالة اليدوية «ترويج» فتتبع «العروض» — تفضيله
+      // لا يُتجاوز، والردّ يقول ذلك بدل أن يُفهم «أُنشئ» على أنه «وصل».
+      const reach = await audienceRepo.pushReach(
+        tx,
+        { type: 'users', userIds: [input.userId] },
+        config.storeTimezone,
+        DEFAULT_NOTIFICATION_PREFS.offers,
+        customerPushRestriction(),
+      );
+      const readiness = pushReadiness();
+      return {
+        ...created,
+        campaignId,
+        replayed: false,
+        push: {
+          provider: readiness.provider,
+          configured: readiness.configured,
+          delivers: readiness.delivers,
+          eligible: reach.eligible > 0,
+          reason: !readiness.configured
+            ? 'push_not_configured'
+            : !customerPushAllowed(input.userId)
+              ? 'test_mode'
+              : reach.withDevice === 0
+              ? 'no_devices'
+              : reach.eligible === 0
+                ? 'pref_disabled'
+                : null,
+        },
+      };
     });
   },
 
   /** عدد من سيصلهم الإشعار — يعرضه المسؤول قبل الضغط على «إرسال». */
   async audienceSize(audience: Audience) {
     return audienceRepo.count(db, audience, config.storeTimezone);
+  },
+
+  /**
+   * معاينة الجمهور مع بلوغ الدفع (STEP 95): داخل التطبيق يصل الجميع؛ الدفع
+   * يصل فقط من له جهازٌ حيّ وفعّل «العروض»، وفقط إن كان المزوّد مُعدّاً.
+   */
+  async audiencePreview(audience: Audience) {
+    const [recipients, reach] = await Promise.all([
+      audienceRepo.count(db, audience, config.storeTimezone),
+      audienceRepo.pushReach(db, audience, config.storeTimezone, DEFAULT_NOTIFICATION_PREFS.offers, customerPushRestriction()),
+    ]);
+    return { recipients, push: { ...pushReadiness(), ...reach } };
   },
 
   /**
@@ -201,9 +279,17 @@ export const notificationsService = {
       // [CA-7] لا دفع داخل الطلب: البثّ لآلاف الزبائن كان ينتظر FCM جهازاً
       // جهازاً فتنقضي مهلة اللوحة ويعيد المسؤول الإرسال. الآن يعود الردّ فور
       // كتابة السجلات، ويرسل الصندوق الصادر بعدها (هجرة ٠٧٠).
+      const reach = await audienceRepo.pushReach(
+        tx,
+        { type: 'users', userIds },
+        config.storeTimezone,
+        DEFAULT_NOTIFICATION_PREFS.offers,
+        customerPushRestriction(),
+      );
+      const readiness = pushReadiness();
       return {
         recipients,
-        push: { provider: providerName(), queued: recipients },
+        push: { provider: readiness.provider, configured: readiness.configured, queued: recipients, eligible: reach.eligible },
         campaignId,
         replayed: false,
       };
@@ -227,7 +313,7 @@ function replay(existing: { id: string; kind: string; recipients: number }): Bro
   }
   return {
     recipients: existing.recipients,
-    push: { provider: providerName(), queued: 0 },
+    push: { provider: providerName(), configured: pushStatus().configured, queued: 0, eligible: 0 },
     campaignId: existing.id,
     replayed: true,
   };

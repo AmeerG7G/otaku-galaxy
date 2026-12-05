@@ -359,6 +359,12 @@ export const adminController = {
     return ok(res, await adminService.getCustomerDetail(id));
   }) as RequestHandler,
 
+  /** [STEP 97] أجهزة الزبون وتفضيلاته وآخر دفعاته — قراءة فقط. */
+  customerPush: (async (req, res) => {
+    const { id } = parse(adminCustomerIdSchema, req.params);
+    return ok(res, await adminService.customerPushOverview(id));
+  }) as RequestHandler,
+
   /**
    * المسؤول يضع كلمة مرور جديدة **دائمة** للزبون بعد تحقّق واتساب.
    * الردّ لا يحمل كلمة المرور بأي صورة.
