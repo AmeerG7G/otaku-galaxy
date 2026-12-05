@@ -10,7 +10,6 @@ import '../../../../core/router/app_router.dart';
 import '../../../visuals/domain/visual_slot.dart';
 import '../../../visuals/presentation/character_artwork.dart';
 import '../../domain/entities/account_request.dart';
-import '../../domain/entities/registration_claim.dart';
 import '../cubit/auth_cubit.dart';
 
 /// شاشة «طلبك قيد المراجعة» — بعد التسجيل وبعد نسيان كلمة المرور.
@@ -25,9 +24,13 @@ import '../cubit/auth_cubit.dart';
 /// النمط من الطلبات، ونفس الوعد: «سنتواصل معك عبر واتساب».
 ///
 /// [2026-11-23] الدخول التلقائي بعد الموافقة: إن حفظ التسجيلُ تذكرةً على هذا
-/// الجهاز، فالخطوة الثالثة تقول إن الدخول تلقائي، وزرّ «التحقق من الموافقة» يسأل
-/// الخادم الآن (العودة إلى التطبيق تسأله وحدها — `PendingRegistrationWatcher`).
+/// الجهاز، فالخطوة الثالثة تقول إن الدخول تلقائي — فتحُ التطبيق أو العودة إليه
+/// يسأل الخادم وحده (`AuthCubit.loadSession` و`PendingRegistrationWatcher`).
 /// بلا تذكرة تبقى الشاشة كما كانت: الدخول اليدوي بكلمة المرور.
+///
+/// [2026-12-05] لا زرّ «التحقق من الموافقة الآن»: لم يطلبه المالك (متطلَّب
+/// STEP 89 = دخولٌ تلقائي عند الفتح أو العودة، بلا خطوة)، وكان خطوة تحقّق
+/// إضافية تُربك، ورفع الأزرار السفلية فحجب لوحة الخطوات. لا يُعاد ولا يُستبدل.
 @RoutePage()
 class AccountPendingScreen extends StatefulWidget {
   const AccountPendingScreen({super.key, required this.kind});
@@ -47,7 +50,6 @@ class _AccountPendingScreenState extends State<AccountPendingScreen>
 
   /// على هذا الجهاز تذكرةُ دخولٍ تلقائي لهذا التسجيل؟
   bool _autoLogin = false;
-  bool _checking = false;
 
   @override
   void initState() {
@@ -67,32 +69,6 @@ class _AccountPendingScreenState extends State<AccountPendingScreen>
   }
 
   bool get _isRegistration => widget.kind == AccountRequestKind.registration;
-
-  /// يسأل الخادم الآن. الرفض والتعذّر يعرضهما `PendingRegistrationWatcher`؛
-  /// هنا الانتقال عند الموافقة، و«ما زال قيد المراجعة» أو انقطاع الشبكة.
-  Future<void> _checkNow() async {
-    if (_checking) return;
-    setState(() => _checking = true);
-    final outcome = await context.read<AuthCubit>().completePendingRegistration();
-    if (!mounted) return;
-    setState(() => _checking = false);
-    switch (outcome) {
-      case RegistrationClaimOutcome.approved:
-        context.router.replaceAll([const MainNavigationRoute()]);
-      case RegistrationClaimOutcome.pending:
-        showOtakuSnack(context, message: context.strings('stillPendingReview'));
-      case RegistrationClaimOutcome.unreachable:
-        showOtakuSnack(
-          context,
-          message: context.strings('offlineBody'),
-          tone: OtakuSnackTone.error,
-        );
-      case RegistrationClaimOutcome.rejected:
-      case RegistrationClaimOutcome.unavailable:
-      case RegistrationClaimOutcome.none:
-        setState(() => _autoLogin = false);
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -242,14 +218,6 @@ class _AccountPendingScreenState extends State<AccountPendingScreen>
                   padding: const EdgeInsets.fromLTRB(22, 12, 22, 20),
                   child: Column(
                     children: [
-                      if (_autoLogin) ...[
-                        AnimeTextButton(
-                          key: const ValueKey('check-approval-now'),
-                          label: context.strings('checkApprovalNow'),
-                          onPressed: _checking ? null : _checkNow,
-                        ),
-                        const SizedBox(height: 6),
-                      ],
                       AnimePrimaryButton(
                         label: context.strings('backToLogin'),
                         onPressed: () =>
