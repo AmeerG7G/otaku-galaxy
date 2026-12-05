@@ -13643,3 +13643,46 @@ App ≤ 1.0.1 parses types with `values.byName`: one unknown row kills its whole
 1. 29 February birthdays: the discount requires an exact day match, so non-leap years grant nothing (the dashboard «today» list uses 28 Feb). Proposal: grant on 28 Feb in non-leap years — a financial rule, needs approval.
 2. Rejected orders keep the birthday discount consumed (no release on rejection). Proposal: release the usage when an order that used it is rejected/cancelled before completion — needs approval.
 3. Validity is the birthday itself only (existing rule). Any wider window (e.g. 7 days) is a new financial term — not implemented.
+
+---
+
+# STEP 97 — PER-DEVICE PUSH RETRY, ON-DEVICE DE-DUPLICATION, CUSTOMER PUSH PANEL (2026-12-05)
+
+Owner (2026-12-05): complete the notification system end to end, including real FCM delivery on
+physical Android devices; multiple devices per customer handled correctly; dashboard device and
+preference visibility; never claim delivery.
+
+## 97.1 Per-device retry (migration 107)
+
+- Before: a row with ≥1 device accepted was settled `sent` at once; a second device that failed
+  transiently (network, 5xx, 429) never got the push — re-sending the row would have duplicated it
+  on the first device.
+- Now: the FCM provider reports `acceptedTokens` / `transientTokens`. If any device accepted and any
+  failed transiently and attempts remain, the row is retried for the failed devices **only**;
+  `push_outbox.accepted_token_hashes` (SHA-256 hex, never the token) records who already accepted.
+  After the last attempt the row is `sent` (accepted count across attempts) with `partial:N`.
+  A failed device that disappears before the retry (logout, deactivation) ⇒ `sent` with what was
+  accepted. Providers that do not report per-token results keep the previous behaviour.
+
+## 97.2 De-duplication on the device
+
+- Customer FCM messages carry `android.notification.tag = notificationId`: any re-send of the same
+  notification to the same device (retry, refreshed token) replaces the shown one.
+- Foreground (app-drawn) notifications use a stable id derived from `notificationId` (FNV-1a), not
+  the per-message FCM id, for the same reason.
+
+## 97.3 Dashboard — one customer's push state (read-only)
+
+- `GET /api/admin/customers/:id/push` (`customers` permission; authz-matrix + permission map):
+  push readiness, the customer's six preferences (as stored, never editable by admins), devices
+  (row id, platform, reachable / `inactive` / `session_ended`, last seen — **no token or token
+  fragment**), and the last 10 pushes with their outbox status (`sent` = accepted by FCM).
+- Customer page card «الإشعارات الفورية» shows it; each preference lists the types it governs.
+
+## 97.4 Not changed
+
+- Preferences, mapping and the birthday reward (STEP 95/96). No new notification type ⇒ the
+  old-client gate (`X-Notification-Schema`) is unchanged.
+- Real delivery remains UNVERIFIED until the owner creates the Firebase projects (deploy/README §١٧)
+  and the device matrix in §١٩ is run on physical phones.
+

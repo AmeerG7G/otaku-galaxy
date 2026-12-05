@@ -206,3 +206,36 @@ export interface BirthdayRewardList {
   limit: number
   summary: Record<BirthdayRewardStatus, number>
 }
+
+/** [STEP 97] مفاتيح تفضيلات الزبون — كما في التطبيق (`prefOrders`…). */
+export type CustomerPrefKey = 'orders' | 'reviews' | 'stock' | 'offers' | 'points' | 'birthday'
+
+export interface CustomerPushDevice {
+  id: string
+  platform: string
+  reachable: boolean
+  reason: 'inactive' | 'session_ended' | null
+  lastSeenAt: string
+  createdAt: string
+}
+
+export interface CustomerPushRow {
+  id: string
+  type: NotificationType | string | null
+  title: string
+  status: 'pending' | 'sent' | 'failed' | 'skipped' | string
+  attempts: number
+  lastError: string | null
+  devicesAccepted: number | null
+  createdAt: string
+  sentAt: string | null
+}
+
+/** `GET /admin/customers/:id/push` — قراءة فقط، بلا رموز الأجهزة. */
+export interface CustomerPushOverview {
+  push: { configured: boolean; provider: string; delivers: boolean }
+  prefs: Record<CustomerPrefKey, boolean>
+  devices: CustomerPushDevice[]
+  reachableDevices: number
+  recent: CustomerPushRow[]
+}

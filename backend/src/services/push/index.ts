@@ -28,6 +28,12 @@ export interface PushResult {
   /** رموز فشلت لعطلٍ عابر (شبكة، مهلة، 429، 5xx) — يُعاد إرسالها لاحقاً. */
   transientFailures?: number;
   /**
+   * [STEP 97] الرموز التي قبلت FCM الرسالةَ لها، والتي فشلت عطلاً عابراً — لإعادة
+   * الإرسال إلى الفاشلة وحدها. مزوّدٌ لا يذكرها ⇒ لا تتبّع لكل جهاز (السلوك السابق).
+   */
+  acceptedTokens?: string[];
+  transientTokens?: string[];
+  /**
    * رموز رفض المزوّدُ الرسالةَ إليها رفضاً دائماً لعلّة إعداد/حمولة (لا الرمز):
    * لا تُعطَّل ولا يُعاد إرسالها. `rejectionCode` أوّل رمز خطأ (لِسجلّ الصفّ).
    */
@@ -238,7 +244,14 @@ export class FcmPushProvider implements PushProvider {
         priority: 'HIGH' as const,
         // النقر يفتح نشاط التطبيق الافتراضي؛ `firebase_messaging` يسلّمه
         // الرسالة (`getInitialMessage`/`onMessageOpenedApp`) فيوجّه منها.
-        notification: { channel_id: ANDROID_CHANNEL_ID },
+        // [STEP 97] الوسم = معرّف الإشعار: إعادة إرسالٍ للجهاز نفسه (إعادة محاولة،
+        // رمزٌ تجدّد) تستبدل الإشعار في الشريط بدل أن تكرّره.
+        notification: {
+          channel_id: ANDROID_CHANNEL_ID,
+          ...(typeof payloadData.notificationId === 'string' && payloadData.notificationId
+            ? { tag: payloadData.notificationId }
+            : {}),
+        },
       },
       apns: { payload: { aps: { sound: 'default' } } },
     };
@@ -251,6 +264,8 @@ export class FcmPushProvider implements PushProvider {
     const endpoint = `https://fcm.googleapis.com/v1/projects/${this.settings.projectId}/messages:send`;
     let sent = 0;
     let transientFailures = 0;
+    const acceptedTokens: string[] = [];
+    const transientTokens: string[] = [];
     let retryAfterSeconds: number | undefined;
     let rejected = 0;
     let rejectionCode: string | undefined;
@@ -271,10 +286,12 @@ export class FcmPushProvider implements PushProvider {
       } catch {
         // انقطاع شبكة أو مهلة: لا يُعطَّل الرمز — العطل في الطريق لا فيه.
         transientFailures += 1;
+        transientTokens.push(token);
         return;
       }
       if (response.ok) {
         sent += 1;
+        acceptedTokens.push(token);
         return;
       }
       const payload = await response.json().catch(() => null);
@@ -295,6 +312,7 @@ export class FcmPushProvider implements PushProvider {
         if (after !== undefined) retryAfterSeconds = Math.max(retryAfterSeconds ?? 0, after);
       }
       transientFailures += 1;
+      transientTokens.push(token);
     };
 
     const queue = [...tokens];
@@ -309,6 +327,8 @@ export class FcmPushProvider implements PushProvider {
       sent,
       invalidTokens,
       transientFailures,
+      acceptedTokens,
+      transientTokens,
       ...(rejected > 0 ? { rejected, ...(rejectionCode ? { rejectionCode } : {}) } : {}),
       ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
     };

@@ -104,6 +104,7 @@ const EXPECTED: Record<string, Guard> = {
   'patch /customers/:id/birthday': ['birthdays'],
   'patch /users/:id/active': ['customers'],
   'get /customers/:id': ['customers'],
+  'get /customers/:id/push': ['customers'],
   'patch /customers/:id/password': ['customers', 'account_requests'],
   'patch /customers/:id/gender': ['customers'],
   'get /products/:id/costs': 'super',

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { config, isTest } from '../config/index.js';
 import { db } from '../database/pool.js';
 import { notificationPrefsRepo, type NotificationPrefKey } from '../repositories/notificationPrefsRepo.js';
@@ -117,11 +118,20 @@ async function deliver(row: OutboxRow, provider: PushProvider, summary: Dispatch
     return;
   }
 
-  const tokens = isAdmin
+  const liveTokens = isAdmin
     ? await pushOutboxRepo.adminTokens(db, row.user_id)
     : await pushOutboxRepo.customerTokens(db, row.user_id);
+  // [STEP 97] أجهزةٌ قبلت FCM الرسالةَ لها في محاولةٍ سابقة لهذا الصفّ لا تُرسل إليها ثانيةً.
+  const alreadyAccepted = new Set(row.accepted_token_hashes ?? []);
+  const priorAccepted = alreadyAccepted.size;
+  const tokens = liveTokens.filter((token) => !alreadyAccepted.has(tokenHash(token)));
   if (tokens.length === 0) {
-    await settle(summary, 'skipped', pushOutboxRepo.markSkipped(db, row, 'no_devices'));
+    if (priorAccepted > 0) {
+      // ما بقي من الأجهزة الفاشلة اختفى (خرج، عُطّل): ما قُبل سابقاً هو الحصيلة.
+      await settle(summary, 'sent', pushOutboxRepo.markSent(db, row, { accepted: priorAccepted, invalid: 0, transient: 0 }));
+    } else {
+      await settle(summary, 'skipped', pushOutboxRepo.markSkipped(db, row, 'no_devices'));
+    }
     return;
   }
 
@@ -158,14 +168,29 @@ async function deliver(row: OutboxRow, provider: PushProvider, summary: Dispatch
 
   const transient = result.transientFailures ?? 0;
   const rejected = result.rejected ?? 0;
-  const devices: DeviceCounts = { accepted: result.sent, invalid: result.invalidTokens.length, transient };
-  if (result.sent === 0 && transient > 0) {
+  const devices: DeviceCounts = {
+    accepted: priorAccepted + result.sent,
+    invalid: result.invalidTokens.length,
+    transient,
+  };
+  // [STEP 97] بعض الأجهزة قبلت وبعضها فشل عطلاً عابراً: يُعاد للفاشلة وحدها ما بقيت
+  // محاولات — والمقبولة تُحفظ بصماتُها فلا يتكرّر عليها الإشعار.
+  if (priorAccepted + result.sent > 0 && transient > 0 && result.acceptedTokens && row.attempts < MAX_PUSH_ATTEMPTS) {
+    const delay = Math.max(retryDelaySeconds(row.attempts), result.retryAfterSeconds ?? 0);
+    await settle(
+      summary,
+      'retried',
+      pushOutboxRepo.scheduleRetry(db, row, delay, `partial_transient:${transient}`, result.acceptedTokens.map(tokenHash)),
+    );
+    return;
+  }
+  if (priorAccepted + result.sent === 0 && transient > 0) {
     await retryOrFail(`transient_failures:${transient}`, devices, result.retryAfterSeconds);
     return;
   }
   // رفضٌ دائم لعلّة إعداد (مشروع Firebase خاطئ…): فشلٌ بسببه الصريح، بلا إعادة
   // ولا تعطيل رموز — اللوحة تعرض السبب بدل «أُرسل».
-  if (result.sent === 0 && rejected > 0) {
+  if (priorAccepted + result.sent === 0 && rejected > 0) {
     await settle(
       summary,
       'failed',
@@ -173,7 +198,7 @@ async function deliver(row: OutboxRow, provider: PushProvider, summary: Dispatch
     );
     return;
   }
-  if (result.sent === 0 && result.invalidTokens.length === tokens.length) {
+  if (priorAccepted + result.sent === 0 && result.invalidTokens.length === tokens.length) {
     await settle(summary, 'failed', pushOutboxRepo.markFailed(db, row, 'all_tokens_invalid', devices));
     return;
   }
@@ -190,6 +215,11 @@ async function deliver(row: OutboxRow, provider: PushProvider, summary: Dispatch
  * `budgetMs` يُعاد إلى الصندوق بلا استهلاك محاولة.
  */
 /** ملاحظة الإرسال الجزئي: عطلٌ عابر و/أو رفضٌ دائم لبعض الأجهزة. */
+/** بصمة رمز الجهاز في `accepted_token_hashes` — لا يُخزَّن الرمز نفسه مرةً ثانية. */
+export function tokenHash(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
 function partialNote(transient: number, rejected: number, code?: string): string | null {
   const parts = [
     ...(transient > 0 ? [`partial:${transient}`] : []),
