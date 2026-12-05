@@ -1,6 +1,8 @@
 import { get, post } from './client'
 import type {
   AdminNotificationList,
+  BirthdayRewardList,
+  BirthdayRewardStatus,
   Campaign,
   CampaignList,
   BroadcastAudience,
@@ -59,4 +61,9 @@ export function previewAudience(
   audience: BroadcastAudience,
 ): Promise<AudiencePreview> {
   return post<AudiencePreview>('/admin/notifications/audience', audience)
+}
+
+/** [STEP 96] سجلّ مكافآت الميلاد — المنح آليّ، والاستعمال عند إنشاء الطلب. */
+export function listBirthdayRewards(params: { page?: number; limit?: number; status?: BirthdayRewardStatus }) {
+  return get<BirthdayRewardList>('/admin/birthday-rewards', { params })
 }

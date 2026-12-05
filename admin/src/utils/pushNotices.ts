@@ -38,12 +38,23 @@ export function pushReachNotice(preview: AudiencePreview | undefined): {
   }
   const offersOff = push.withDevice - push.eligible
   const noDevice = preview!.recipients - push.withDevice
+  const counts =
+    `الإشعار الفوري يُرسل فقط لمن فعّل «العروض» وله جهاز مسجّل: ${push.eligible} من ${preview!.recipients}. ` +
+    `${offersOff} أطفؤوا العروض، و${noDevice} بلا جهاز مسجّل. `
+  // [STEP 96] زبونٌ أطفأ «العروض» لا يُرسل إليه إشعارٌ فوري — تفضيله لا يُتجاوز
+  // أبداً، والمسؤول يعرف ذلك قبل الإرسال لا بعده.
+  if (offersOff > 0) {
+    return {
+      type: 'warning',
+      message:
+        counts +
+        'من أطفأ العروض لن يصله إشعارٌ فوري على هاتفه — يُحترم اختياره ولا يُتجاوز. ' +
+        'الإشعار داخل التطبيق يُنشأ له مع ذلك ويراه في الجرس.',
+    }
+  }
   return {
     type: 'info',
-    message:
-      `الإشعار الفوري يُرسل فقط لمن فعّل «العروض» وله جهاز مسجّل: ${push.eligible} من ${preview!.recipients}. ` +
-      `${offersOff} أطفؤوا العروض، و${noDevice} بلا جهاز مسجّل. ` +
-      'القبول لدى FCM لا يضمن الظهور على الهاتف.',
+    message: counts + 'القبول لدى FCM لا يضمن الظهور على الهاتف.',
   }
 }
 

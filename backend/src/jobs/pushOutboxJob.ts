@@ -48,6 +48,7 @@ export const PREF_FOR_TYPE: Readonly<Record<NotificationType, NotificationPrefKe
   restockScheduled: 'stock',
   promotion: 'offers',
   rewardClaimed: 'points',
+  birthday: 'birthday',
 };
 
 export const MAX_PUSH_ATTEMPTS = 3;

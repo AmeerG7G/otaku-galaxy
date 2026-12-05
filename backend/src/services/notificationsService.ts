@@ -9,6 +9,7 @@ import { userRepo } from '../repositories/userRepo.js';
 import { DEFAULT_NOTIFICATION_PREFS } from '../repositories/notificationPrefsRepo.js';
 import { Errors } from '../utils/errors.js';
 import { pushStatus } from './push/index.js';
+import { NOTIFICATION_TYPES, type NotificationType } from '../types/index.js';
 
 /**
  * نتيجة بثّ إشعار.
@@ -75,11 +76,15 @@ export const notificationsService = {
    * `nextCursor` معرّف آخر صفٍّ حين يبقى بعده شيء، وإلا `null`. مؤشّرٌ لا
    * يخصّ هذا الزبون (أو حُذف) ⇒ ٤٠٠ لا قائمة فارغة توهم بالنهاية.
    */
-  async listMine(userId: string, page: { limit?: number; before?: string } = {}) {
+  async listMine(
+    userId: string,
+    page: { limit?: number; before?: string } = {},
+    types: readonly NotificationType[] = NOTIFICATION_TYPES,
+  ) {
     const limit = page.limit ?? 100;
     const [rows, unread] = await Promise.all([
-      notificationRepo.listMine(db, userId, limit + 1, page.before),
-      notificationRepo.countUnread(db, userId),
+      notificationRepo.listMine(db, userId, limit + 1, page.before, types),
+      notificationRepo.countUnread(db, userId, types),
     ]);
     if (rows === null) throw Errors.badRequest('مؤشّر صفحة غير صالح', 'INVALID_CURSOR');
     const items = rows.slice(0, limit);
@@ -87,14 +92,14 @@ export const notificationsService = {
     return { items, unread, nextCursor };
   },
 
-  async markRead(userId: string, id: string) {
-    const updated = await notificationRepo.markRead(db, userId, id);
-    // إعادة تعليم إشعار مقروء ليست خطأ، لكن إشعار شخص آخر غير موجود لهذا المستخدم.
-    if (!updated) {
-      const unread = await notificationRepo.countUnread(db, userId);
-      return { id, unread };
-    }
-    return { id, unread: await notificationRepo.countUnread(db, userId) };
+  async markRead(
+    userId: string,
+    id: string,
+    types: readonly NotificationType[] = NOTIFICATION_TYPES,
+  ) {
+    // إعادة تعليم إشعار مقروء ليست خطأ، وإشعار شخص آخر لا يُمسّ — والردّ واحد.
+    await notificationRepo.markRead(db, userId, id);
+    return { id, unread: await notificationRepo.countUnread(db, userId, types) };
   },
 
   async markAllRead(userId: string) {
@@ -161,7 +166,33 @@ export const notificationsService = {
       });
       // الدفع يخرج بعد الردّ من `push_outbox` (زناد الإدراج أعلاه): فشلُ FCM لا
       // يُفشل الطلب، وبطؤه لا يُبطئه.
-      return { ...created, campaignId, replayed: false };
+      // [STEP 96] هل يبلغه الدفع؟ الرسالة اليدوية «ترويج» فتتبع «العروض» — تفضيله
+      // لا يُتجاوز، والردّ يقول ذلك بدل أن يُفهم «أُنشئ» على أنه «وصل».
+      const reach = await audienceRepo.pushReach(
+        tx,
+        { type: 'users', userIds: [input.userId] },
+        config.storeTimezone,
+        DEFAULT_NOTIFICATION_PREFS.offers,
+      );
+      const readiness = pushReadiness();
+      return {
+        ...created,
+        campaignId,
+        replayed: false,
+        push: {
+          provider: readiness.provider,
+          configured: readiness.configured,
+          delivers: readiness.delivers,
+          eligible: reach.eligible > 0,
+          reason: !readiness.configured
+            ? 'push_not_configured'
+            : reach.withDevice === 0
+              ? 'no_devices'
+              : reach.eligible === 0
+                ? 'pref_disabled'
+                : null,
+        },
+      };
     });
   },
 

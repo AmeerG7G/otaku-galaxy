@@ -15,6 +15,7 @@ import '../../features/collections/presentation/screens/collection_detail_screen
 import '../../features/community/presentation/screens/community_screen.dart';
 import '../../features/notifications/presentation/screens/notifications_screen.dart';
 import '../../features/points/presentation/screens/galaxy_points_screen.dart';
+import '../../features/birthday/presentation/screens/birthday_reward_screen.dart';
 import '../../features/reviews/presentation/screens/rate_order_screen.dart';
 import '../../features/reviews/presentation/screens/review_submitted_screen.dart';
 import '../../features/reviews/presentation/screens/write_review_screen.dart';
@@ -131,6 +132,12 @@ class AppRouter extends RootStackRouter {
     AutoRoute(
       page: GalaxyPointsRoute.page,
       path: '/galaxy-points',
+      guards: [AuthGuard()],
+    ),
+    // هدية عيد الميلاد (STEP 96) — يفتحها إشعار الميلاد.
+    AutoRoute(
+      page: BirthdayRewardRoute.page,
+      path: '/birthday-reward',
       guards: [AuthGuard()],
     ),
     AutoRoute(

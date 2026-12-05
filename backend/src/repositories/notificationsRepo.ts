@@ -1,5 +1,5 @@
 import type pg from 'pg';
-import type { NotificationDto, NotificationRow, NotificationType } from '../types/index.js';
+import { NOTIFICATION_TYPES, type NotificationDto, type NotificationRow, type NotificationType } from '../types/index.js';
 
 function shapeNotification(row: NotificationRow): NotificationDto {
   return {
@@ -21,8 +21,17 @@ export const notificationRepo = {
    *
    * `before`: ما بعد هذا الإشعار في الترتيب نفسه. مؤشّرٌ لا يقابله إشعارٌ لهذا
    * الزبون ⇒ `null` (لا يكشف وجود إشعار غيره).
+   *
+   * `types`: ما يقدر العميل على قراءته (`domain/notificationSchema.ts`) — نوعٌ
+   * لا يعرفه تطبيقٌ قديم يُسقط قائمته كلها، فلا يُرسَل إليه أصلاً.
    */
-  async listMine(db: pg.Pool | pg.PoolClient, userId: string, limit = 100, before?: string) {
+  async listMine(
+    db: pg.Pool | pg.PoolClient,
+    userId: string,
+    limit = 100,
+    before?: string,
+    types: readonly NotificationType[] = NOTIFICATION_TYPES,
+  ) {
     if (before) {
       const { rows } = await db.query<NotificationRow>(
         `WITH cursor AS (
@@ -30,9 +39,10 @@ export const notificationRepo = {
          )
          SELECT n.* FROM notifications n, cursor c
           WHERE n.user_id = $1 AND (n.created_at, n.id) < (c.created_at, c.id)
+            AND n.type = ANY($4::text[])
           ORDER BY n.created_at DESC, n.id DESC
           LIMIT $2`,
-        [userId, limit, before],
+        [userId, limit, before, types],
       );
       if (rows.length === 0) {
         const { rowCount } = await db.query('SELECT 1 FROM notifications WHERE id = $1 AND user_id = $2', [
@@ -45,18 +55,24 @@ export const notificationRepo = {
     }
     const { rows } = await db.query<NotificationRow>(
       `SELECT * FROM notifications
-       WHERE user_id = $1
+       WHERE user_id = $1 AND type = ANY($3::text[])
        ORDER BY created_at DESC, id DESC
        LIMIT $2`,
-      [userId, limit],
+      [userId, limit, types],
     );
     return rows.map(shapeNotification);
   },
 
-  async countUnread(db: pg.Pool | pg.PoolClient, userId: string) {
+  /** غير المقروء مما يقدر العميل على عرضه — شارةٌ لا تَعِد بما لا يظهر في قائمته. */
+  async countUnread(
+    db: pg.Pool | pg.PoolClient,
+    userId: string,
+    types: readonly NotificationType[] = NOTIFICATION_TYPES,
+  ) {
     const { rows } = await db.query<{ total: string }>(
-      'SELECT COUNT(*)::text AS total FROM notifications WHERE user_id = $1 AND read_at IS NULL',
-      [userId],
+      `SELECT COUNT(*)::text AS total FROM notifications
+        WHERE user_id = $1 AND read_at IS NULL AND type = ANY($2::text[])`,
+      [userId, types],
     );
     return Number(rows[0]?.total ?? 0);
   },

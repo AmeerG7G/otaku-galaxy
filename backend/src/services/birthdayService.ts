@@ -4,6 +4,15 @@ import { birthdayRepo } from '../repositories/birthdayRepo.js';
 import { Errors } from '../utils/errors.js';
 
 export const birthdayService = {
+  /** سجلّ المنح والاستعمال والانتهاء للّوحة (STEP 96). */
+  async listRewardsForAdmin(options: {
+    page: number;
+    limit: number;
+    status?: 'available' | 'redeemed' | 'expired';
+  }) {
+    return birthdayRepo.listForAdmin(db, { ...options, timezone: config.storeTimezone });
+  },
+
   /** «اليوم» بتقويم المتجر — كما تقيسه قوائم الإدارة. */
   async status(userId: string) {
     return birthdayRepo.status(db, userId, config.storeTimezone);

@@ -366,6 +366,17 @@ export const config = {
    * جدولة ظهور المنتج وبيعه (100). الظهور والبيع يُحسمان وقت الاستعلام؛ الدورة
    * تسجّل الانتقالات وتنبّه وتبلّغ — فالفاصل يحدّد تأخّر التنبيه لا تأخّر البيع.
    */
+  /**
+   * إشعار عيد الميلاد ومنح مكافأته (STEP 96، `jobs/birthdayRewardJob.ts`).
+   * `notifyFromHour`: أوّل ساعةٍ بتقويم المتجر يُرسَل فيها — لا إشعار في منتصف
+   * الليل. الخصم نفسه صالحٌ اليومَ كلّه من أوّل دقيقة، أُشعر الزبون أم لا.
+   */
+  birthdayRewards: {
+    intervalMs: Number(process.env.BIRTHDAY_REWARD_INTERVAL_MS ?? 10 * 60 * 1000),
+    batchSize: Number(process.env.BIRTHDAY_REWARD_BATCH ?? 200),
+    notifyFromHour: Number(process.env.BIRTHDAY_NOTIFY_FROM_HOUR ?? 9),
+  },
+
   productSchedule: {
     intervalMs: Number(process.env.PRODUCT_SCHEDULE_INTERVAL_MS ?? 30 * 1000),
     batchSize: Number(process.env.PRODUCT_SCHEDULE_BATCH ?? 100),

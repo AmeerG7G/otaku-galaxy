@@ -25,6 +25,9 @@ class BirthdayStorage {
   bool _isBirthdayToday = false;
   bool _rewardAvailable = false;
   int _discountPercent = 5;
+  DateTime? _validUntil;
+  String? _usedOrderId;
+  bool _loaded = false;
 
   /// يتغيّر كلما وصلت حالة جديدة من الخادم — تستمع له الشاشات لتُعيد البناء
   /// بلا تحويل الحالة إلى Cubit جديد.
@@ -45,14 +48,31 @@ class BirthdayStorage {
 
   int get discountPercent => _discountPercent;
 
+  /// [STEP 96] نهاية يوم الميلاد بتقويم المتجر — آخر لحظةٍ يُقبل فيها الخصم.
+  DateTime? get validUntil => _validUntil;
+
+  /// [STEP 96] الطلب الذي استُعمل عليه خصم هذه السنة، إن استُعمل.
+  String? get usedOrderId => _usedOrderId;
+
+  /// وصلت حالةٌ من الخادم مرةً واحدة على الأقل (شاشة الهدية تنتظرها).
+  bool get isLoaded => _loaded;
+
   /// يحدّث النسخة المخبّأة من الخادم. يُستدعى بعد تسجيل الدخول وعند فتح
   /// الشاشات التي تعتمد عليها.
   Future<void> refresh() async {
+    await fetch();
+  }
+
+  /// كـ[refresh] لكنه يقول هل نجح — لشاشة الهدية التي تعرض «تعذّر التحميل»
+  /// بدل حالةٍ قديمة أو فارغة توهم بأن لا هدية.
+  Future<bool> fetch() async {
     try {
       final data = await _api.get(ApiEndpoints.birthday);
       _apply((data as Map<String, dynamic>?) ?? const {});
+      return true;
     } catch (_) {
       // فشل التحديث لا يجب أن يكسر الشاشة — تبقى آخر نسخة معروفة.
+      return false;
     }
   }
 
@@ -71,6 +91,12 @@ class BirthdayStorage {
     _isBirthdayToday = data['isBirthdayToday'] as bool? ?? false;
     _rewardAvailable = data['rewardAvailable'] as bool? ?? false;
     _discountPercent = (data['discountPercent'] as num?)?.toInt() ?? 5;
+    final validUntil = data['validUntil'];
+    _validUntil = validUntil is String ? DateTime.tryParse(validUntil) : null;
+    final used = data['usedThisYear'];
+    final usedOrder = used is Map ? used['orderId'] : null;
+    _usedOrderId = usedOrder is String && usedOrder.isNotEmpty ? usedOrder : null;
+    _loaded = true;
     revision.value++;
   }
 
@@ -81,6 +107,9 @@ class BirthdayStorage {
     _unlocked = false;
     _isBirthdayToday = false;
     _rewardAvailable = false;
+    _validUntil = null;
+    _usedOrderId = null;
+    _loaded = false;
     revision.value++;
   }
 
