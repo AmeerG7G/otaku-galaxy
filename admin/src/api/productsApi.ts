@@ -162,6 +162,62 @@ export async function productPublication(id: string, action: PublicationAction):
   return { product: response.data.data!, message: response.data.message ?? '' }
 }
 
+// ── الإنشاء بالجملة (STEP 100) ──
+
+export interface BulkCreatedProduct {
+  index: number
+  id: string
+  nameAr: string
+}
+
+export interface BulkCreateResult {
+  count: number
+  products: BulkCreatedProduct[]
+  replayed: boolean
+  message: string
+}
+
+/** مشكلة بندٍ أعادها الخادم — `index` موضعه في `items`، `null` لحقلٍ عامّ. */
+export interface BulkServerIssue {
+  index: number | null
+  field: string | null
+  message: string
+}
+
+/** مهلة الدفعة — حتى ٨٠ منتجاً في معاملةٍ واحدة؛ مهلة JSON العادية (١٥ ث) ضيّقة. */
+export const BULK_CREATE_TIMEOUT_MS = 90_000
+
+/**
+ * `POST /admin/products/bulk` بمفتاح عدم التكرار. المستدعي يحتفظ بالمفتاح نفسه
+ * لكل إعادةٍ للدفعة نفسها: ردٌّ ضاع بعد الالتزام يعود «أُنشئت مسبقاً» لا تكراراً.
+ */
+export async function bulkCreateProducts(
+  payload: unknown,
+  idempotencyKey: string,
+): Promise<BulkCreateResult> {
+  const response = await client.post<ApiEnvelope<Omit<BulkCreateResult, 'message'>>>(
+    '/admin/products/bulk',
+    payload,
+    { headers: { 'Idempotency-Key': idempotencyKey }, timeout: BULK_CREATE_TIMEOUT_MS },
+  )
+  const data = response.data.data
+  if (!data || !Array.isArray(data.products)) {
+    throw new ApiError('استجابة غير صالحة من الخادم — أعد المحاولة', response.status, 'INVALID_RESPONSE')
+  }
+  return { ...data, message: response.data.message ?? '' }
+}
+
+/** مشاكل البنود من خطأ الخادم (`error.details.items`) — فارغة لغير ذلك. */
+export function bulkServerIssues(error: unknown): BulkServerIssue[] {
+  if (!(error instanceof ApiError)) return []
+  const items = (error.details as { items?: unknown } | undefined)?.items
+  if (!Array.isArray(items)) return []
+  return items.filter(
+    (issue): issue is BulkServerIssue =>
+      !!issue && typeof issue === 'object' && typeof (issue as BulkServerIssue).message === 'string',
+  )
+}
+
 export interface ProductScheduleAlert {
   id: string
   productId: string
