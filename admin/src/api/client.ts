@@ -7,13 +7,54 @@ const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:4000
 export class ApiError extends Error {
   readonly status: number
   readonly code: string | null
+  /** `error.details` من الخادم إن وُجد (مثل أخطاء البنود في الإنشاء بالجملة). */
+  readonly details: unknown
+  /**
+   * ‏429 فقط: بعد كم ثانية تُقبل المحاولة التالية — من `Retry-After` أو
+   * `RateLimit-Reset` إن أمكن قراءتهما، أو `error.retryAfterSeconds`، وإلا `null`.
+   * [NOTE] اللوحة على أصلٍ غير أصل الـ API، والترويستان ليستا مكشوفتين في CORS،
+   * فالمتصفح يخفيهما غالباً — `null` حينها، والمستدعي يتراجع بانتظارٍ متصاعد.
+   */
+  readonly retryAfterSeconds: number | null
 
-  constructor(message: string, status: number, code: string | null = null) {
+  constructor(
+    message: string,
+    status: number,
+    code: string | null = null,
+    extra: { details?: unknown; retryAfterSeconds?: number | null } = {},
+  ) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.code = code
+    this.details = extra.details
+    this.retryAfterSeconds = extra.retryAfterSeconds ?? null
   }
+}
+
+/** ثوانٍ موجبة من ترويسة أو حقل، أو `null`. `Retry-After` قد يكون تاريخاً. */
+export function readRetryAfterSeconds(
+  headers: Record<string, unknown> | undefined,
+  body: { error?: { retryAfterSeconds?: unknown } | null } | undefined,
+  now = Date.now(),
+): number | null {
+  const header = (name: string) => {
+    const value = headers?.[name]
+    return typeof value === 'string' || typeof value === 'number' ? String(value).trim() : ''
+  }
+  const seconds = (raw: string) => (/^\d+(\.\d+)?$/.test(raw) ? Math.ceil(Number(raw)) : null)
+  const retryAfter = header('retry-after')
+  if (retryAfter) {
+    const direct = seconds(retryAfter)
+    if (direct !== null) return Math.max(1, direct)
+    const at = Date.parse(retryAfter)
+    if (!Number.isNaN(at)) return Math.max(1, Math.ceil((at - now) / 1000))
+  }
+  const reset = seconds(header('ratelimit-reset'))
+  if (reset !== null) return Math.max(1, reset)
+  const fromBody = body?.error?.retryAfterSeconds
+  if (typeof fromBody === 'number' && fromBody > 0) return Math.ceil(fromBody)
+  return null
 }
 
 function fallbackMessage(status: number): string {
@@ -88,7 +129,15 @@ client.interceptors.response.use(
       message = 'انتهت مهلة الاتصال بالخادم — أعد المحاولة'
     }
     const code = body?.error?.code ?? null
-    return Promise.reject(new ApiError(message, status, code))
+    const details = body?.error?.details
+    const retryAfterSeconds =
+      status === 429
+        ? readRetryAfterSeconds(
+            error.response?.headers as Record<string, unknown> | undefined,
+            body as { error?: { retryAfterSeconds?: unknown } | null } | undefined,
+          )
+        : null
+    return Promise.reject(new ApiError(message, status, code, { details, retryAfterSeconds }))
   },
 )
 

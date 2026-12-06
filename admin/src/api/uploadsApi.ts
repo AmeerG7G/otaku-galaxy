@@ -68,7 +68,18 @@ export async function sniffImageType(file: Blob): Promise<ImageMime | null> {
  * الملف يُوسَم بنوعه **الحقيقي** واسمٍ محايد: يقبله حتى خادمٌ أقدم يفحص الوسم
  * المعلَن، ولا يخرج اسم ملف المسؤول من جهازه.
  */
-export async function uploadImage(file: File, purpose: UploadPurpose): Promise<string> {
+export interface UploadOptions {
+  /** يُلغي الطلب (صورةٌ حُذفت أو استُبدلت أثناء رفعها). */
+  signal?: AbortSignal
+  /** نسبة ما أُرسل من الجسم (٠..١) — لشريط تقدّم كل صورة. */
+  onProgress?: (fraction: number) => void
+}
+
+export async function uploadImage(
+  file: File,
+  purpose: UploadPurpose,
+  options: UploadOptions = {},
+): Promise<string> {
   if (file.size === 0) {
     throw new UploadRejectedError('الملف فارغ', 'EMPTY_FILE')
   }
@@ -87,7 +98,18 @@ export async function uploadImage(file: File, purpose: UploadPurpose): Promise<s
   const response = await client.post<ApiEnvelope<{ id: string; url: string }>>(
     '/admin/uploads',
     form,
-    { headers: { 'Content-Type': undefined }, timeout: UPLOAD_TIMEOUT_MS },
+    {
+      headers: { 'Content-Type': undefined },
+      timeout: UPLOAD_TIMEOUT_MS,
+      ...(options.signal ? { signal: options.signal } : {}),
+      ...(options.onProgress
+        ? {
+            onUploadProgress: (event: { loaded: number; total?: number }) => {
+              if (event.total) options.onProgress?.(Math.min(1, event.loaded / event.total))
+            },
+          }
+        : {}),
+    },
   )
   // ردٌّ «ناجح» بلا مرجع صورة صالح لا يُحفظ في النموذج — كان `data!.url`
   // يرمي «Cannot read properties of null» بالإنجليزية أو يحفظ `undefined`.

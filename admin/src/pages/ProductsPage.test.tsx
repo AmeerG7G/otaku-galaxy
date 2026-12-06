@@ -81,6 +81,7 @@ function LocationProbe() {
   return (
     <>
       <output data-testid="search">{location.search}</output>
+      <output data-testid="pathname">{location.pathname}</output>
       <Link to="/products?categoryId=c9">قسم</Link>
     </>
   )
@@ -281,5 +282,22 @@ describe('المنتجات — المحتوى العربي في القائمة',
     expect(screen.queryByText('الكردية ناقصة')).not.toBeInTheDocument()
     expect(screen.queryByRole('checkbox', { name: 'الكردية ناقصة فقط' })).not.toBeInTheDocument()
     expect(vi.mocked(listProducts).mock.calls.at(-1)![0]).not.toHaveProperty('missingKurdish')
+  })
+})
+
+/** مدخل الإنشاء بالجملة (STEP 100) — يحمل القسم المتصفَّح كما يحمله «إضافة منتج». */
+describe('المنتجات — إضافة منتجات بالجملة', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(listProducts).mockResolvedValue(listOf([product()]))
+  })
+
+  it('ينقل إلى /products/bulk-new مع قسم الترشيح الحالي', async () => {
+    renderPage('/products?categoryId=c1&subcategoryId=s1')
+    await screen.findByText('دفتر ناروتو')
+    const user = userEvent.setup()
+    await user.click(screen.getByTestId('products-bulk-new'))
+    await waitFor(() => expect(screen.getByTestId('pathname')).toHaveTextContent('/products/bulk-new'))
+    expect(urlSearch()).toBe('?categoryId=c1&subcategoryId=s1')
   })
 })
