@@ -84,6 +84,8 @@ describe('[CRITICAL] حذف الحساب — كل مفتاح أجنبي إلى u
     'discount_campaigns.created_by',
     'discount_campaigns.updated_by',
     'discount_campaign_events.actor_id',
+    // الإنشاء بالجملة (108): المسؤول الذي أرسل الدفعة — فاعلٌ إداري.
+    'product_bulk_batches.admin_id',
   ]);
   /** مُعالَجة صراحةً في `erasePersonalRows`/`deletePersonalMedia` لا بالقائمة العامة. */
   const SPECIAL = new Set(['account_requests.user_id', 'media_files.uploaded_by']);

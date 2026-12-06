@@ -13,6 +13,7 @@ import {
   Typography,
 } from 'antd'
 import {
+  AppstoreAddOutlined,
   EditOutlined,
   PlusOutlined,
   ReloadOutlined,
@@ -321,6 +322,14 @@ export default function ProductsPage() {
               }
             >
               إضافة منتج
+            </Button>
+            <Button
+              icon={<AppstoreAddOutlined />}
+              // منتجاتٌ مستقلة، صورةٌ لكلٍّ (STEP 100) — القسم المتصفَّح يُمرَّر كما في «إضافة منتج».
+              onClick={() => navigate({ pathname: '/products/bulk-new', search: scopeSearch })}
+              data-testid="products-bulk-new"
+            >
+              إضافة منتجات بالجملة
             </Button>
           </Space>
         }

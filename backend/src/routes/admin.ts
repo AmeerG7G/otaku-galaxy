@@ -55,6 +55,8 @@ adminRoutes.patch('/notification-prefs', requireAnyAdmin, adminPushController.se
 
 adminRoutes.get('/products', can('products', 'offers', 'banners'), adminController.listProducts);
 adminRoutes.post('/products', can('products'), adminController.createProduct);
+// الإنشاء بالجملة (STEP 100) — قبل أي مسار `/products/:id`.
+adminRoutes.post('/products/bulk', can('products'), adminController.createProductsBulk);
 // تنبيهات الجدولة (100) — قبل `/products/:id` حتى لا يُقرأ «schedule-alerts» معرّفاً.
 adminRoutes.get('/products/schedule-alerts', can('products'), adminController.productScheduleAlerts);
 adminRoutes.get('/products/:id', can('products'), adminController.getProduct);
