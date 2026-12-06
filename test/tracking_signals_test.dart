@@ -145,9 +145,7 @@ void _unregisterTracking() {
 Product _product() => const Product(
   id: '11111111-1111-4111-8111-111111111111',
   nameAr: 'مجسم لوفي',
-  nameCkb: 'پەیکەری لوفی',
   descriptionAr: 'وصف',
-  descriptionCkb: 'وەسف',
   price: 25000,
   images: [],
   stock: 5,
@@ -283,6 +281,9 @@ class _Storage implements AuthLocalStorage {
   Future<void> updateUser(String userJson) async => _userJson = userJson;
   @override
   Future<void> logout() async => _token = _userJson = null;
+
+  @override
+  Future<void> replaceToken(String token) => saveSession(token, getUserJson() ?? '');
 }
 
 Map<String, dynamic> _user() => {
@@ -414,12 +415,14 @@ void main() {
       final router = PushTapRouter((r) async => pushed.add(r), onOpened: opened.add)..markReady();
 
       router.handle({'notificationId': 'n1', 'orderId': 'o1'});
-      router.handle({'notificationId': 'n2'}); // ترويج: لا وجهة، لكنه فتح التطبيق
+      router.handle({'notificationId': 'n2'}); // ترويج: يفتح الجرس (STEP 95)
       router.handle({'orderId': 'o2'}); // لا معرّف: لا إبلاغ
 
       expect(opened, ['n1', 'n2']);
-      expect(pushed, hasLength(2));
-      expect(pushed.first, isA<OrderDetailRoute>());
+      expect(pushed, hasLength(3));
+      expect(pushed[0], isA<OrderDetailRoute>());
+      expect(pushed[1], isA<NotificationsRoute>());
+      expect(pushed[2], isA<OrderDetailRoute>());
     });
 
     test('[CRITICAL] لمسة الإقلاع تُبلَّغ عند الجاهزية — مرّةً واحدة', () {

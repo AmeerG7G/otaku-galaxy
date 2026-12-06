@@ -167,6 +167,15 @@ export const deleteAccountSchema = z.object({
   reason: z.string().max(500, 'السبب طويل — 500 حرف على الأكثر').nullish(),
 });
 
+/**
+ * تذكرة الدخول التلقائي — شكلها وحده هنا؛ معرّفٌ ليس UUID يُرَدّ في الخدمة بالردّ
+ * الموحَّد للتذكرة غير الصالحة (لا ‏422 يفرّق «مشوّهة» عن «مجهولة»).
+ */
+export const registrationClaimSchema = z.object({
+  claimId: z.string().max(64),
+  secret: z.string().max(128),
+});
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
@@ -184,9 +193,3 @@ export {
   loginPassword as currentPasswordSchema,
   username as usernameSchema,
 };
-
-/**
- * الحقول نفسها لمسار التحقق عبر واتساب (`validators/whatsappSignup.ts`) — مصدرٌ
- * واحد لقاعدة الرقم والاسم والجنس وكلمة المرور، لا نسخةٌ ثانية تنحرف عنه.
- */
-export const whatsappSignupFields = { phone, username, gender, newPassword } as const;

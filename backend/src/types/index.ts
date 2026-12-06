@@ -78,11 +78,20 @@ export interface AuthUser {
    * المسؤول فلا يستقبل بعد انتهائها (هجرة ٠٨٢). `null` لتوكنٍ بلا `exp`.
    */
   sessionExpiresAt?: Date | null;
+  /** لحظة إصدار التوكن (`iat`) — يحدّ بها تجديد الجلسة تكراره. */
+  sessionIssuedAt?: Date | null;
   /**
    * `token_version` الذي صادق الطلب — يعيد التسجيل فحصه تحت قفل الصف فلا يُحفظ
    * جهازٌ لجلسةٍ أُبطلت بين المصادقة والمعاملة.
    */
   sessionTokenVersion?: number;
+  /**
+   * `sid` التوكن — صفّ جلسته في `auth_sessions` (STEP 94). `null` لتوكنٍ قديم صدر
+   * قبل الجلسات: يُعرَف عندها بتجزئته ([legacyTokenSha256]).
+   */
+  sessionId?: string | null;
+  /** تجزئة التوكن القديم (بلا `sid`) — ليُبطله الخروج أو يتبنّاه التجديد. */
+  legacyTokenSha256?: Buffer | null;
 }
 
 /** بيانات المستخدم المكشوفة في الردود (بلا password_hash). */
@@ -178,6 +187,13 @@ export type ProductRow = {
   delivery_promo_amount: string | number;
   /** موعد التوفر القادم الذي يحدده المسؤول — معلومة إرشادية لا تغيّر المخزون. */
   restock_at: Date | string | null;
+  /** لحظة الظهور للعامة (100)؛ `null` = يظهر متى كان فعّالاً. */
+  publish_at?: Date | string | null;
+  /** لحظة فتح البيع (100)؛ `null` = يُباع متى ظهر. */
+  available_for_sale_at?: Date | string | null;
+  /** محسوبان في القاعدة بساعتها (`PRODUCT_RELATION_COLUMNS`) — مصدر وقتٍ واحد. */
+  publish_open?: boolean;
+  sale_open?: boolean;
   created_at: Date | string;
   updated_at: Date | string;
 };
@@ -211,6 +227,14 @@ export type BannerRow = {
   destination_value: string | null;
   sort_order: number;
   is_active: boolean;
+  /** محسوب لمسارات اللوحة وحدها (100) — انظر `storefrontRepo`. */
+  destination_product_status?: 'missing' | 'not_public' | 'coming_soon' | 'visible' | null;
+  /** موضع صورة البطل وحجمها (101) — الثلاثة `NULL` معاً = الرسم الافتراضي. */
+  art_x: number | null;
+  art_y: number | null;
+  art_scale: number | null;
+  /** التصميم الحرّ (105) — `NULL` = الرسم القائم. يتحقّق منه `utils/bannerLayout`. */
+  layout: unknown | null;
   created_at: Date;
   updated_at: Date;
 };
@@ -312,8 +336,6 @@ export interface ReviewDto {
   productName: string;
   /** لقطة الاسم بالعربية صراحةً (= `productName`). */
   productNameAr: string;
-  /** لقطة الاسم بالكردية؛ `null` = بلا كردية وقت الطلب. التطبيق يختار بلغة واجهته. */
-  productNameCkb: string | null;
   orderId: string;
   rating: number;
   comment: string;
@@ -397,7 +419,8 @@ export type NotificationType =
   | 'backInStock'
   | 'promotion'
   | 'rewardClaimed'
-  | 'restockScheduled';
+  | 'restockScheduled'
+  | 'birthday';
 
 export const NOTIFICATION_TYPES = [
   'orderAccepted',
@@ -410,6 +433,7 @@ export const NOTIFICATION_TYPES = [
   'promotion',
   'rewardClaimed',
   'restockScheduled',
+  'birthday',
 ] as const satisfies readonly NotificationType[];
 
 export type NotificationRow = {
@@ -481,6 +505,13 @@ export interface BirthdayStatusDto {
   rewardAvailable: boolean;
   /** نسبة الخصم المطبّقة يوم الميلاد. */
   discountPercent: number;
+  /**
+   * [STEP 96] نهاية يوم الميلاد بتقويم المتجر (ISO) حين يكون اليوم هو يومه —
+   * آخر لحظةٍ يُقبل فيها الخصم عند إنشاء الطلب. `null` في غير يومه.
+   */
+  validUntil: string | null;
+  /** [STEP 96] استعماله هذه السنة (بتقويم المتجر)، أو `null`. */
+  usedThisYear: { orderId: string; amount: number; usedAt: string } | null;
 }
 
 /**

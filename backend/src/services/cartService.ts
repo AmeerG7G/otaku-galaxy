@@ -33,7 +33,13 @@ export const cartService = {
     input: { productId: string; variantId: string | null; optionValue: string | null; quantity: number },
   ) {
     const product = await productRepo.findById(db, input.productId);
-    if (!product || !product.isActive) throw Errors.notFound('المنتج غير موجود');
+    // [CRITICAL] الجدولة (100): منتجٌ لم يحلّ موعد ظهوره غير موجودٍ للزبون، ومنتجٌ
+    // «قريباً» (ظاهرٌ ولم يُطرح للبيع) لا يدخل العربة مهما أرسل العميل — قبل فحص
+    // السعر، فالموعد هو السبب لا السعر.
+    if (!product || !product.isPublished) throw Errors.notFound('المنتج غير موجود');
+    if (!product.isOnSale) {
+      throw Errors.conflict('هذا المنتج لم يُطرح للبيع بعد', 'PRODUCT_NOT_ON_SALE');
+    }
     // «قريباً — السعر يُعلن لاحقاً» (084): يُعرض ولا يُشترى، مهما طلب العميل.
     if (product.price === null) throw Errors.conflict('سعر هذا المنتج لم يُعلن بعد', 'PRODUCT_NOT_PRICED');
 

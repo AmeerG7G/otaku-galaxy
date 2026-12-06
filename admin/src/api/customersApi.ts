@@ -9,6 +9,7 @@ import type {
 } from '../types/customers'
 import type { SetCustomerPasswordResult } from '../types/accountRequests'
 import type { BirthdayCustomerList, BirthdayFilter } from '../types/birthdays'
+import type { CustomerPushOverview } from '../types/notifications'
 
 /**
  * معايير قائمة الزبائن.
@@ -46,6 +47,11 @@ export function listCustomers(
 /** ملفّ الزبون الكامل — لا تجزئة ولا توكن فيه أبداً. */
 export function getCustomerDetail(id: string): Promise<AdminCustomerDetail> {
   return get<AdminCustomerDetail>(`/admin/customers/${id}`)
+}
+
+/** [STEP 97] أجهزة الزبون وتفضيلاته وآخر دفعاته — قراءة فقط. */
+export function getCustomerPush(id: string): Promise<CustomerPushOverview> {
+  return get<CustomerPushOverview>(`/admin/customers/${id}/push`)
 }
 
 /**

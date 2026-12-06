@@ -2,6 +2,7 @@ import type { MenuProps } from 'antd'
 import {
   NotificationOutlined,
   AppstoreOutlined,
+  PercentageOutlined,
   BellOutlined,
   CloudUploadOutlined,
   CommentOutlined,
@@ -54,6 +55,7 @@ export const NAV_ITEMS: MenuProps['items'] = [
       { key: '/categories', icon: <TagsOutlined />, label: 'الأقسام' },
       { key: '/franchises', icon: <VideoCameraOutlined />, label: 'الأنمي' },
       { key: '/offers', icon: <FireOutlined />, label: 'العروض' },
+      { key: '/discount-campaigns', icon: <PercentageOutlined />, label: 'العروض والخصومات' },
       { key: '/restock', icon: <NotificationOutlined />, label: 'طلبات التوفر' },
     ],
   },
@@ -106,6 +108,8 @@ export const SECTION_FOR_PATH: Record<string, AdminSection> = {
   '/categories': 'categories',
   '/franchises': 'franchises',
   '/offers': 'offers',
+  // حملات الخصم تغيّر سعر الزبون — لقسم المنتجات كالخادم (102).
+  '/discount-campaigns': 'products',
   '/restock': 'restock',
   '/customers': 'customers',
   '/account-requests': 'account_requests',
@@ -164,6 +168,7 @@ export function navTitleFor(key: string): string {
     '/categories': 'الأقسام',
     '/franchises': 'الأنمي',
     '/offers': 'العروض',
+    '/discount-campaigns': 'العروض والخصومات',
     '/customers': 'الزبائن',
     '/account-requests': 'طلبات الحساب',
     '/restock': 'طلبات التوفر',

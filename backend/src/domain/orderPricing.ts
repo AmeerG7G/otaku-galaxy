@@ -71,13 +71,16 @@ export function pairPricedLineTotals(lines: ReadonlyArray<PairPricedLine>): Map<
   });
   const unitsBefore = new Map<string, number>();
   for (const line of ordered) {
-    const before = unitsBefore.get(line.productId) ?? 0;
-    unitsBefore.set(line.productId, before + line.quantity);
     const full = line.unitPrice * line.quantity;
+    // [CRITICAL] سطرٌ بلا عرض لا يُحسب في القطعتين: تصميمٌ بسعرٍ خاص (096) يُباع
+    // بسعره بالضبط، ولا يكمّل زوجاً لتصميمٍ وارث من المنتج نفسه. قبل 096 كانت
+    // أسطر المنتج كلها بعرضٍ أو كلها بلا عرض، فالنتيجة لها لم تتغيّر.
     if (line.pairPrice === null) {
       totals.set(line.id, full);
       continue;
     }
+    const before = unitsBefore.get(line.productId) ?? 0;
+    unitsBefore.set(line.productId, before + line.quantity);
     const saving = Math.min(Math.max(2 * line.unitPrice - line.pairPrice, 0), line.unitPrice);
     const pairsCompleted = Math.floor((before + line.quantity) / 2) - Math.floor(before / 2);
     totals.set(line.id, full - pairsCompleted * saving);

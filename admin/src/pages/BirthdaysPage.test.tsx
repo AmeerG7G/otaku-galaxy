@@ -12,6 +12,17 @@ vi.mock('../api/customersApi', () => ({
 vi.mock('../api/adminAccountsApi', () => ({
   fetchAdminMe: vi.fn(),
 }))
+// [STEP 96] بطاقة مكافآت الميلاد على الصفحة نفسها — سجلٌّ فارغ هنا.
+vi.mock('../api/notificationsApi', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../api/notificationsApi')>()),
+  listBirthdayRewards: vi.fn().mockResolvedValue({
+    items: [],
+    total: 0,
+    page: 1,
+    limit: 10,
+    summary: { available: 0, redeemed: 0, expired: 0 },
+  }),
+}))
 
 import { listBirthdayCustomers } from '../api/customersApi'
 import { fetchAdminMe } from '../api/adminAccountsApi'

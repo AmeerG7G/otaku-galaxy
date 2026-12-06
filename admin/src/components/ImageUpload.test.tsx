@@ -82,9 +82,30 @@ describe('ImageUploadField (البنر)', () => {
 
     expect(await screen.findByText('نوع الصورة غير مدعوم (JPG/PNG/WebP فقط)')).toBeInTheDocument()
     expect(onChange).not.toHaveBeenCalled()
-    expect(container.querySelector('input:not([type="file"])')).toHaveValue(
-      '/uploads/banner/2026/09/old.png',
+    expect(container.querySelector('img')?.getAttribute('src')).toBe(
+      `${MEDIA_ORIGIN}/uploads/banner/2026/09/old.png`,
     )
+  })
+
+  it('لا إدخال رابط يدوياً — والصورة المستضافة خارجياً تُعرض كما هي', () => {
+    const { container } = render(
+      shell(<ImageUploadField purpose="banner" value="https://cdn.example.com/promo.webp" />),
+    )
+    expect(container.querySelector('input:not([type="file"])')).toBeNull()
+    expect(screen.queryByPlaceholderText(/رابط/)).toBeNull()
+    expect(container.querySelector('img')?.getAttribute('src')).toBe('https://cdn.example.com/promo.webp')
+  })
+
+  it('«إزالة» تمسح القيمة حين يُسمح بها', async () => {
+    const onChange = vi.fn()
+    const user = userEvent.setup()
+    render(
+      shell(
+        <ImageUploadField purpose="banner" allowClear value="/uploads/banner/2026/09/a.png" onChange={onChange} />,
+      ),
+    )
+    await user.click(screen.getByRole('button', { name: /إزالة/ }))
+    expect(onChange).toHaveBeenCalledWith(null)
   })
 })
 
@@ -105,6 +126,25 @@ describe('ImagesEditor (صور المنتج)', () => {
     const view = render(shell(<Harness />))
     return { ...view, images: () => holder.form!.getFieldValue('images') as string[] }
   }
+
+  /**
+   * الرفع من الجهاز هو الطريقة الوحيدة لإضافة صورة منتج: لا حقلَ رابطٍ ولا زرَّ
+   * «إضافة برابط». الصور المحفوظة سابقاً (ومنها روابط خارجية) تبقى معروضةً كما هي.
+   */
+  it('لا إدخال رابط يدوياً — الصور المحفوظة تُعرض وتبقى في النموذج', () => {
+    const { container, images } = renderEditor([
+      '/uploads/product/2026/09/a.png',
+      'https://cdn.example.com/legacy.jpg',
+    ])
+
+    expect(container.querySelector('input:not([type="file"])')).toBeNull()
+    expect(screen.queryByRole('button', { name: /برابط/ })).toBeNull()
+    expect(screen.queryByPlaceholderText(/رابط/)).toBeNull()
+    const sources = [...container.querySelectorAll('img')].map((img) => img.getAttribute('src'))
+    expect(sources).toContain(`${MEDIA_ORIGIN}/uploads/product/2026/09/a.png`)
+    expect(sources).toContain('https://cdn.example.com/legacy.jpg')
+    expect(images()).toEqual(['/uploads/product/2026/09/a.png', 'https://cdn.example.com/legacy.jpg'])
+  })
 
   it('الرفع يُلحق المرجع بالصور القائمة', async () => {
     vi.mocked(uploadImage).mockResolvedValue('/uploads/product/2026/09/b.png')

@@ -29,6 +29,7 @@ import { formatDateTime } from '../utils/format'
 import EmptyState from '../components/EmptyState'
 import BroadcastComposer from '../components/BroadcastComposer'
 import NotificationCampaigns from '../components/NotificationCampaigns'
+import PushReadinessBanner from '../components/PushReadinessBanner'
 import { PageHeader } from '../components/ui/PageHeader'
 import { PhoneText } from '../components/ui/PhoneText'
 import { ReminderControls } from '../components/ui/ReminderControls'
@@ -203,6 +204,8 @@ export default function NotificationsPage() {
       />
 
       <BroadcastComposer open={composerOpen} onClose={() => setComposerOpen(false)} />
+
+      <PushReadinessBanner />
 
       <Row gutter={[16, 16]}>
         <Col xs={24} sm={8}>

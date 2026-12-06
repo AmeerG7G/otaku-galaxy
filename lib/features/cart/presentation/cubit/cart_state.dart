@@ -52,5 +52,12 @@ final class CartEmpty extends CartState {
 
 /// حالة سلة تحتوي عناصر.
 final class CartLoaded extends CartState {
-  const CartLoaded({required super.items});
+  const CartLoaded({required super.items, this.pricesUnverified = false});
+
+  /// تعذّر آخر تحديثٍ للأسعار (غير متصل): المعروض آخر ما أكّده الخادم، لا
+  /// السعر الحالي بالضرورة. الشاشة تقول ذلك، والإرسال يتحقّق على الخادم.
+  final bool pricesUnverified;
+
+  @override
+  List<Object?> get props => [items, pricesUnverified];
 }

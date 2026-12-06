@@ -20,19 +20,29 @@ export class ApiError extends Error {
     readonly code: string,
     message: string,
     readonly details?: unknown,
-    /** 429 only: seconds until the next attempt is accepted (API `error.retryAfterSeconds`). */
-    readonly retryAfterSeconds?: number,
   ) {
     super(message);
     this.name = 'ApiError';
   }
 }
 
+/**
+ * Does this API error mean the session itself is over? Only the API's own codes
+ * say so: a token rejected or revoked (401 `UNAUTHORIZED` / `SESSION_REVOKED`), or
+ * a suspended account (403 `ACCOUNT_SUSPENDED`). A 401 without one of those codes
+ * (not from the API, unreadable body) is not a sign-out (2026-11-20).
+ */
+export function endsSession(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return false;
+  if (error.status === 401) return error.code === 'UNAUTHORIZED' || error.code === 'SESSION_REVOKED';
+  return error.status === 403 && error.code === 'ACCOUNT_SUSPENDED';
+}
+
 interface Envelope<T> {
   success: boolean;
   data: T;
   message: string | null;
-  error?: { code?: string; details?: unknown; retryAfterSeconds?: unknown };
+  error?: { code?: string; details?: unknown };
 }
 
 export interface ApiRequest {
@@ -41,6 +51,8 @@ export interface ApiRequest {
   token?: string | null;
   idempotencyKey?: string | null;
   query?: Record<string, string | number | undefined | null>;
+  /** Overrides the default 10 s budget — e.g. logout, which must never hold the shopper. */
+  timeoutMs?: number;
 }
 
 const TIMEOUT_MS = 10_000;
@@ -71,7 +83,14 @@ export async function apiFetch<T>(path: string, request: ApiRequest = {}): Promi
   // catalog may return it (the installed app never asks — it would read the
   // missing price as 0). Only catalog reads look at it; it is sent on every
   // call so no catalog route can be missed.
-  const headers: Record<string, string> = { Accept: 'application/json', 'Accept-Language': 'ar', 'X-OG-Unpriced': '1' };
+  // X-Notification-Schema: this site renders every notification type the API
+  // sends (STEP 96); without it the API hides types the old Android app cannot read.
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    'Accept-Language': 'ar',
+    'X-OG-Unpriced': '1',
+    'X-Notification-Schema': '2',
+  };
   if (request.body !== undefined) headers['Content-Type'] = 'application/json';
   if (request.token) headers.Authorization = `Bearer ${request.token}`;
   if (request.idempotencyKey) headers['Idempotency-Key'] = request.idempotencyKey;
@@ -93,7 +112,7 @@ export async function apiFetch<T>(path: string, request: ApiRequest = {}): Promi
       method: request.method ?? 'GET',
       headers,
       body: request.body === undefined ? undefined : JSON.stringify(request.body),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(request.timeoutMs ?? TIMEOUT_MS),
       cache: 'no-store',
     });
   } catch {
@@ -126,10 +145,6 @@ export async function apiUpload<T>(path: string, form: FormData, token: string):
   return readEnvelope<T>(response);
 }
 
-function retryAfterSeconds(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.ceil(value) : undefined;
-}
-
 async function readEnvelope<T>(response: Response): Promise<{ data: T; message: string | null; headers: Headers }> {
   let envelope: Envelope<T> | null = null;
   if (response.status !== 204) {
@@ -146,7 +161,6 @@ async function readEnvelope<T>(response: Response): Promise<{ data: T; message: 
       envelope?.error?.code ?? 'UPSTREAM_ERROR',
       envelope?.message ?? 'حدث خطأ غير متوقع',
       envelope?.error?.details,
-      retryAfterSeconds(envelope?.error?.retryAfterSeconds),
     );
   }
   return { data: envelope.data, message: envelope.message, headers: response.headers };

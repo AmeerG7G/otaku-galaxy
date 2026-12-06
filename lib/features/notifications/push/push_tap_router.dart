@@ -1,22 +1,50 @@
 import 'package:auto_route/auto_route.dart';
 
 import '../../../core/router/app_router.dart';
+import '../domain/entities/app_notification.dart';
 
-/// وجهة الإشعار الفوري عند لمسه — بقاعدة قائمة الإشعارات داخل التطبيق نفسها
-/// (`NotificationsScreen._openNotification`): الطلب أولاً، ثم المنتج، ولا
-/// وجهة لما سواهما (ترويج مثلاً) — يكفي أن يُفتح التطبيق.
+/// وجهة الإشعار عند لمسه — في الجرس وفي الإشعار الفوري معاً (STEP 96):
+/// الطلب أولاً، ثم المنتج، ثم وجهة النوع نفسه (هدية الميلاد، نقاط المجرّة)،
+/// وإلا لا وجهة.
+PageRouteInfo<Object?>? routeForNotification({
+  required NotificationType type,
+  String? orderId,
+  String? productId,
+}) {
+  if (orderId != null && orderId.isNotEmpty) {
+    return OrderDetailRoute(orderId: orderId);
+  }
+  if (productId != null && productId.isNotEmpty) {
+    return ProductDetailRoute(productId: productId);
+  }
+  return switch (type) {
+    NotificationType.birthday => const BirthdayRewardRoute(),
+    NotificationType.rewardClaimed => const GalaxyPointsRoute(),
+    _ => null,
+  };
+}
+
+/// وجهة الإشعار الفوري عند لمسه — [routeForNotification] نفسها.
 ///
-/// المفاتيح من `push_outbox.data` (ترحيل 070): `orderId` و`productId` نصّيان.
+/// المفاتيح من `push_outbox.data` (ترحيل 070): `type` و`orderId` و`productId`
+/// نصّية.
 PageRouteInfo<Object?>? routeForPushData(Map<String, Object?> data) {
   String? read(String key) {
     final value = data[key];
     return value is String && value.trim().isNotEmpty ? value.trim() : null;
   }
 
-  final orderId = read('orderId');
-  if (orderId != null) return OrderDetailRoute(orderId: orderId);
-  final productId = read('productId');
-  if (productId != null) return ProductDetailRoute(productId: productId);
+  final route = routeForNotification(
+    type: NotificationType.fromWire(read('type')),
+    orderId: read('orderId'),
+    productId: read('productId'),
+  );
+  if (route != null) return route;
+  // [STEP 95] إشعارٌ بلا وجهة (بثّ، تقييم): يفتح مركز الإشعارات حيث نصُّه
+  // كاملاً — لا لمسةً لا تفعل شيئاً. ورسالةٌ بلا أيّ مفتاحٍ منّا لا تُوجَّه.
+  if (read('notificationId') != null || read('type') != null) {
+    return const NotificationsRoute();
+  }
   return null;
 }
 

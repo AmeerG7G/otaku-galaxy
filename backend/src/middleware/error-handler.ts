@@ -257,33 +257,20 @@ export function accountRequestRateLimiter() {
 }
 
 /**
- * استعلام حالة التحقق عبر واتساب — التطبيق يسأل كل بضع ثوانٍ طوال المهلة،
- * فلا يشارك دلوَ `authRateLimiter` (٦٠ في ربع ساعة يُستنفد باستعلامٍ واحد).
- * المفتاح (العنوان + الجلسة): زبائن NAT واحد لا يتزاحمون.
+ * استبدال تذكرة التسجيل بجلسة (`POST /auth/register/claim`) — التطبيق يسأل عند كل
+ * فتحٍ أو عودة ما دام الطلب معلَّقاً، فلا يشارك دلوَ `floodGuard` الذي يحرس الدخول
+ * (زبائن خلف NAT واحد كانوا سيستهلكونه). المفتاح (العنوان + التذكرة). السرّ ٢٥٦ بتاً
+ * فالتخمين ليس الخطر؛ السقف ضد الفيضان وحده.
  */
-export function whatsappStatusRateLimiter() {
+export function registrationClaimRateLimiter() {
   return limiter({
-    limit: 240,
+    limit: 120,
     keyGenerator: (req) => {
-      const body = req.body as { sessionId?: unknown } | undefined;
-      const session = typeof body?.sessionId === 'string' ? body.sessionId.slice(0, 64) : 'unknown';
-      return `${clientRateLimitKey(req)}:${session}`;
+      const body = req.body as { claimId?: unknown } | undefined;
+      const claim = typeof body?.claimId === 'string' ? body.claimId.slice(0, 64) : 'unknown';
+      return `${clientRateLimitKey(req)}:${claim}`;
     },
   });
-}
-
-/**
- * فيضان التسجيل عبر واتساب لكل عنوان — دلوٌ مستقلّ عن `authRateLimiter`
- * (انظر `config.rateLimit.whatsappSignupMax`). نسخةٌ واحدة تُركَّب على البداية
- * والإكمال معاً فيتقاسمان الدلو.
- */
-export function whatsappSignupFloodLimiter() {
-  return limiter({ limit: config.rateLimit.whatsappSignupMax });
-}
-
-/** ويبهوك واتساب — Meta ترسل من عناوين قليلة؛ سقفٌ واسع ضد الفيضان وحده. */
-export function whatsappWebhookRateLimiter() {
-  return limiter({ limit: 600, windowMs: 60_000 });
 }
 
 /**

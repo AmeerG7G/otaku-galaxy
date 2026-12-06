@@ -66,7 +66,8 @@ export const collectionsService = {
     if (!owned) throw Errors.notFound('المجموعة غير موجودة');
 
     const product = await productRepo.findById(db, productId);
-    if (!product || !product.isActive) throw Errors.notFound('المنتج غير موجود');
+    // منتجٌ مجدول لم يظهر بعد (100) غير موجودٍ للزبون.
+    if (!product || !product.isPublished) throw Errors.notFound('المنتج غير موجود');
 
     await collectionRepo.addProduct(db, collectionId, productId);
     return collectionRepo.findOwned(db, userId, collectionId);

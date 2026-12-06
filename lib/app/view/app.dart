@@ -13,6 +13,7 @@ import '../../core/router/app_router.dart';
 import '../../features/auth/presentation/cubit/auth_cubit.dart';
 import '../../features/auth/presentation/cubit/auth_state.dart';
 import '../../features/auth/presentation/gender_required_gate.dart';
+import '../../features/auth/presentation/pending_registration_watcher.dart';
 import '../../features/cart/presentation/cubit/cart_cubit.dart';
 import '../../features/collections/presentation/cubit/collections_cubit.dart';
 import '../../features/app_update/data/app_version_repository.dart';
@@ -191,7 +192,16 @@ class OtakuGalaxyApp extends StatelessWidget {
                         // [D5] حاجز إكمال الجنس تحت حاجز الاتصال: بلا شبكة لا
                         // حفظ، فحاجز الاتصال يُقدَّم عليه.
                         child: GenderRequiredGate(
-                          child: child ?? const SizedBox.shrink(),
+                          // الدخول التلقائي بعد موافقة الإدارة حين يعود
+                          // الزبون إلى التطبيق — فوق الموجّه ليصل أيّ شاشة.
+                          child: PendingRegistrationWatcher(
+                            onApproved: () => di.sl<AppRouter>().replaceAll([
+                              const MainNavigationRoute(),
+                            ]),
+                            onSignIn: () =>
+                                di.sl<AppRouter>().push(const LoginRoute()),
+                            child: child ?? const SizedBox.shrink(),
+                          ),
                         ),
                       ),
                     ),

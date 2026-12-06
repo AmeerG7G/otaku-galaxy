@@ -83,7 +83,7 @@ describe('ألوان المنتج — صورةٌ ومخزونٌ مستقلّان
         categoryId: catalog.categoryId,
         images: [IMG('main')],
         variants: [
-          { colorName: 'أحمر', colorNameCkb: 'سوور', colorHex: '#ff0000', imageUrl: IMG('red'), stock: overrides.red ?? 3 },
+          { colorName: 'أحمر', colorHex: '#ff0000', imageUrl: IMG('red'), stock: overrides.red ?? 3 },
           { colorName: 'أزرق', imageUrl: IMG('blue'), stock: overrides.blue ?? 5 },
         ],
       });
@@ -151,12 +151,14 @@ describe('ألوان المنتج — صورةٌ ومخزونٌ مستقلّان
     const { product, red, blue } = await colouredProduct();
     expect(product.stock).toBe(8);
     expect(red).toMatchObject({ colorHex: '#FF0000', imageUrl: IMG('red'), stock: 3, isActive: true, sortOrder: 0 });
-    expect(blue).toMatchObject({ colorHex: null, imageUrl: IMG('blue'), stock: 5, sortOrder: 1, colorNameCkb: null });
+    expect(blue).toMatchObject({ colorHex: null, imageUrl: IMG('blue'), stock: 5, sortOrder: 1 });
+    expect(blue).not.toHaveProperty('colorNameCkb');
 
+    // أسماء الألوان عربيةٌ في الواجهة الكردية (المحتوى الكردي متقاعد، 2026-11-23).
+    await db.query(`UPDATE product_variants SET color_name_ckb = 'سوور' WHERE id = $1`, [red.id]);
     const ckb = await api.get(`/api/catalog/products/${product.id}`).set('Accept-Language', 'ckb').expect(200);
     const names = ckb.body.data.variants.map((v: { colorName: string }) => v.colorName);
-    // الكردي حاضرٌ للأحمر، والأزرق بلا كردية فيُعرض عربيُّه.
-    expect(names).toEqual(['سوور', 'أزرق']);
+    expect(names).toEqual(['أحمر', 'أزرق']);
     expect(ckb.body.data.variants[0].colorNameAr).toBe('أحمر');
   });
 
@@ -259,7 +261,6 @@ describe('ألوان المنتج — صورةٌ ومخزونٌ مستقلّان
     expect(redLine).toMatchObject({
       variantColorName: 'أحمر',
       variantColorNameAr: 'أحمر',
-      variantColorNameCkb: 'سوور',
       variantColorHex: '#FF0000',
       productImage: IMG('red'),
       stock: 3,
@@ -327,7 +328,6 @@ describe('ألوان المنتج — صورةٌ ومخزونٌ مستقلّان
     expect(mine.body.data.items[0]).toMatchObject({
       variantId: red.id,
       variantColorName: 'أحمر',
-      variantColorNameCkb: 'سوور',
       variantColorHex: '#FF0000',
       imageUrl: IMG('red'),
       quantity: 2,
@@ -508,14 +508,14 @@ describe('ألوان المنتج — صورةٌ ومخزونٌ مستقلّان
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     const after = res.body.data.variants;
     expect(after.map((v: { imageUrl: string }) => v.imageUrl)).toEqual([IMG('red-v2'), IMG('blue')]);
-    // الحقل الغائب (`colorNameCkb`, `colorHex`) يبقى كما حُفظ.
-    expect(after[0]).toMatchObject({ colorNameCkb: 'سوور', colorHex: '#FF0000', stock: 7 });
+    // الحقل الغائب (`colorHex`) يبقى كما حُفظ.
+    expect(after[0]).toMatchObject({ colorHex: '#FF0000', stock: 7 });
     expect(res.body.data.stock).toBe(12);
 
-    // حفظٌ لا يرسل `variants` لا يمسّ الألوان.
+    // حفظٌ لا يرسل `variants` لا يمسّ الألوان — وسعرها الموروث يتبع سعر المنتج (096).
     const rename = await api.patch(`/api/admin/products/${product.id}`).set(admin()).send({ price: 12000 });
     expect(rename.status).toBe(200);
-    expect(rename.body.data.variants).toEqual(after);
+    expect(rename.body.data.variants).toEqual(after.map((v: Record<string, unknown>) => ({ ...v, price: 12000 })));
   });
 
   it('[CRITICAL] مخزون لونٍ تغيّر منذ فتح الصفحة ⇒ STOCK_CHANGED ولا يُحفظ شيء', async () => {

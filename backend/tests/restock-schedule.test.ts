@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { db } from '../src/database/pool.js';
-import { formatExpectedRestockDate } from '../src/services/restockService.js';
+import { PARAM_TEMPLATES } from '../src/domain/notificationTemplates.js';
+import { formatExpectedRestockDate, restockService } from '../src/services/restockService.js';
 import { api, createAdminUser, registerAndLogin, seedTestCatalog } from './helpers.js';
 
 /**
@@ -57,13 +58,14 @@ async function scheduleNotices(userId: string, productId: string) {
   return rows;
 }
 
-const SEP_15 = '2026-09-15T09:00:00.000Z';
-const SEP_20 = '2026-09-20T09:00:00.000Z';
+// موعدٌ قادم دائماً: موعدٌ في الماضي لا يُعلَن (STEP 88).
+const SEP_15 = '2099-09-15T09:00:00.000Z';
+const SEP_20 = '2099-09-20T09:00:00.000Z';
 
 describe('صياغة التاريخ', () => {
   // STEP 77: رقمياً `YYYY-MM-DD`، الشهر واليوم محشوّان بصفر، بلا اسم شهر.
   it('تاريخ رقمي YYYY-MM-DD', () => {
-    expect(formatExpectedRestockDate(SEP_15)).toBe('2026-09-15');
+    expect(formatExpectedRestockDate(SEP_15)).toBe('2099-09-15');
     expect(formatExpectedRestockDate('2026-01-03T09:00:00.000Z')).toBe('2026-01-03');
   });
 
@@ -102,7 +104,7 @@ describe('ضبط الموعد بعد اشتراك الزبائن (الحالة �
     for (const user of [a, b]) {
       const notices = await scheduleNotices(user.userId, productId);
       expect(notices).toHaveLength(1);
-      expect(notices[0]!.body).toContain('2026-09-15');
+      expect(notices[0]!.body).toContain('2099-09-15');
       expect(notices[0]!.body).toContain('متوقّع توفره');
     }
   });
@@ -125,11 +127,11 @@ describe('ضبط الموعد بعد اشتراك الزبائن (الحالة �
     const user = await registerAndLogin();
     await subscribe(user.token, productId).expect(200);
 
-    await setRestockAt(productId, '2026-09-15T09:00:00.000Z').expect(200);
+    await setRestockAt(productId, '2099-09-15T09:00:00.000Z').expect(200);
     expect(await scheduleNotices(user.userId, productId)).toHaveLength(1);
 
     // نفس اللحظة مكتوبة بإزاحة +03:00.
-    await setRestockAt(productId, '2026-09-15T12:00:00+03:00').expect(200);
+    await setRestockAt(productId, '2099-09-15T12:00:00+03:00').expect(200);
     expect(await scheduleNotices(user.userId, productId)).toHaveLength(1);
   });
 
@@ -143,7 +145,7 @@ describe('ضبط الموعد بعد اشتراك الزبائن (الحالة �
 
     const notices = await scheduleNotices(user.userId, productId);
     expect(notices).toHaveLength(2);
-    expect(notices[1]!.body).toContain('2026-09-20');
+    expect(notices[1]!.body).toContain('2099-09-20');
     expect(notices[1]!.body).toContain('تم تحديث');
   });
 
@@ -189,7 +191,7 @@ describe('الاشتراك بعد ضبط الموعد (الحالة ب)', () => 
 
     const notices = await scheduleNotices(user.userId, productId);
     expect(notices).toHaveLength(1);
-    expect(notices[0]!.body).toContain('2026-09-15');
+    expect(notices[0]!.body).toContain('2099-09-15');
   });
 
   it('[CRITICAL] الاشتراك المتكرّر لا يُكرّر الإشعار', async () => {
@@ -361,7 +363,7 @@ describe('التوفر الفعلي يتقدّم على الموعد المتو�
     await setRestockAt(productId, SEP_20).expect(200);
     const notices = await scheduleNotices(user.userId, productId);
     expect(notices).toHaveLength(1);
-    expect(notices[0]!.body).toContain('2026-09-20');
+    expect(notices[0]!.body).toContain('2099-09-20');
   });
 });
 
@@ -456,5 +458,86 @@ describe('الصلاحيات والتحقق', () => {
       .set('Authorization', `Bearer ${user.token}`)
       .send({ productId: 'not-a-uuid' });
     expect([400, 422]).toContain(res.status);
+  });
+
+  describe('D5 — توحيد اشتراكات «ذكرني» و«قريباً» المجدول وعودة المخزون', () => {
+    it('١. منتجٌ غير مسعَّر وغير مجدول: ينشئ اشتراك reminder ويُرسل reminderAvailable عند إعلان السعر', async () => {
+      const user = await registerAndLogin();
+      const { rows: [p] } = await db.query<{ id: string; name: string }>(
+        `INSERT INTO products (name, description, price, category_id, subcategory_id, stock, restock_at)
+         VALUES ('غير مسعّر ' || gen_random_uuid(), 'وصف', NULL, $1, $2, 3, now() + interval '10 days')
+         RETURNING id, name`,
+        [catalog.categoryId, catalog.subcategoryId],
+      );
+
+      const sub = await subscribe(user.token, p!.id).expect(200);
+      expect(sub.body.data.kind).toBe('reminder');
+
+      const { rows: subRows } = await db.query<{ kind: string }>(
+        'SELECT kind FROM restock_subscriptions WHERE user_id = $1 AND product_id = $2',
+        [user.userId, p!.id],
+      );
+      expect(subRows[0]?.kind).toBe('reminder');
+
+      await api
+        .patch(`/api/admin/products/${p!.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ price: 15000 })
+        .expect(200);
+
+      const { rows: notes } = await db.query<{ title: string; body: string }>(
+        `SELECT title, body FROM notifications WHERE user_id = $1 AND product_id = $2 AND type = 'backInStock'`,
+        [user.userId, p!.id],
+      );
+      expect(notes).toEqual([PARAM_TEMPLATES.reminderAvailable.ar(p!.name)]);
+    });
+
+    it('٢. منتجٌ مجدول للبيع (حتى مع price=NULL وrestock_at): ينشئ اشتراك restock ويُرسل saleStarted لا backInStock', async () => {
+      const user = await registerAndLogin();
+      const { rows: [p] } = await db.query<{ id: string; name: string }>(
+        `INSERT INTO products (name, description, price, category_id, subcategory_id, stock, restock_at, available_for_sale_at)
+         VALUES ('مجدول ' || gen_random_uuid(), 'وصف', NULL, $1, $2, 3, now() + interval '10 days', now() + interval '5 days')
+         RETURNING id, name`,
+        [catalog.categoryId, catalog.subcategoryId],
+      );
+
+      const sub = await subscribe(user.token, p!.id).expect(200);
+      expect(sub.body.data.kind).toBe('restock');
+
+      await db.query(
+        'UPDATE products SET price = 20000, available_for_sale_at = now() - interval \'1 minute\' WHERE id = $1',
+        [p!.id],
+      );
+      await db.query('BEGIN');
+      await restockService.stockReturned(db, p!.id, { ar: p!.name }, 'sale_opened');
+      await db.query('COMMIT');
+
+      const { rows: notes } = await db.query<{ title: string; body: string }>(
+        `SELECT title, body FROM notifications WHERE user_id = $1 AND product_id = $2 AND type = 'backInStock'`,
+        [user.userId, p!.id],
+      );
+      expect(notes).toEqual([PARAM_TEMPLATES.saleStarted.ar(p!.name)]);
+    });
+
+    it('٣. منتجٌ عادي عاد لمخزونه: ينشئ اشتراك restock ويُرسل backInStock', async () => {
+      const user = await registerAndLogin();
+      const productId = await outOfStockProduct();
+      const { rows: [p] } = await db.query<{ name: string }>('SELECT name FROM products WHERE id = $1', [productId]);
+
+      const sub = await subscribe(user.token, productId).expect(200);
+      expect(sub.body.data.kind).toBe('restock');
+
+      await api
+        .patch(`/api/admin/products/${productId}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ stock: 2 })
+        .expect(200);
+
+      const { rows: notes } = await db.query<{ title: string; body: string }>(
+        `SELECT title, body FROM notifications WHERE user_id = $1 AND product_id = $2 AND type = 'backInStock'`,
+        [user.userId, productId],
+      );
+      expect(notes).toEqual([PARAM_TEMPLATES.backInStock.ar(p!.name)]);
+    });
   });
 });

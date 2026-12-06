@@ -62,6 +62,13 @@ class _LoginScreenState extends State<LoginScreen>
         );
 
     _animationController.forward();
+
+    // تعذّر الدخول التلقائي بعد التسجيل: رقم التسجيل جاهزٌ في الحقل، فيكتب
+    // الزبون كلمة مروره وحدها. الحساب والطلب على الخادم لم يُمسّا.
+    final recoveryPhone = context.read<AuthCubit>().recoveryPhone;
+    if (recoveryPhone != null && _phoneController.text.isEmpty) {
+      _phoneController.text = iraqiPhoneInputText(recoveryPhone);
+    }
   }
 
   @override

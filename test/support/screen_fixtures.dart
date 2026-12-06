@@ -18,7 +18,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:otaku_galaxy/core/config/app_config.dart';
 import 'package:otaku_galaxy/core/design_system/design_system.dart';
-import 'package:otaku_galaxy/core/l10n/bilingual_text.dart';
 import 'package:otaku_galaxy/core/l10n/locale_scope.dart';
 import 'package:otaku_galaxy/core/router/app_router.dart';
 import 'package:otaku_galaxy/features/auth/presentation/cubit/auth_cubit.dart';
@@ -134,8 +133,6 @@ Product fixtureProduct(int i) => Product(
   id: 'p$i',
   nameAr: 'منتج $i',
   descriptionAr: 'وصف المنتج $i',
-  nameCkb: 'بەرهەمی $i',
-  descriptionCkb: 'وەسفی بەرهەمی $i',
   price: 5000 + i * 250,
   images: const [],
   stock: 9,
@@ -149,8 +146,6 @@ Product fixtureOutOfStockProduct() => Product(
   id: fixtureOutOfStockId,
   nameAr: 'منتج نافد',
   descriptionAr: 'وصف المنتج النافد',
-  nameCkb: 'بەرهەمی تەواوبوو',
-  descriptionCkb: 'وەسفی بەرهەمی تەواوبوو',
   price: 6000,
   images: const [],
   stock: 0,
@@ -169,6 +164,52 @@ Product fixtureUnpricedProduct() => Product(
   images: const [],
   stock: 2,
   categoryId: 'c1',
+  restockAt: DateTime.utc(2099, 3, 1, 21),
+);
+
+const fixtureUnpricedUndatedId = 'p-unpriced-undated';
+
+/// «السعر يُعلن لاحقاً» بلا موعد — لا «ذكرني» (2026-11-20)، الزرّ المعطَّل وحده.
+Product fixtureUnpricedUndatedProduct() => Product(
+  id: fixtureUnpricedUndatedId,
+  nameAr: 'منتج قادم بلا موعد',
+  descriptionAr: 'وصف المنتج القادم',
+  price: 0,
+  priceAnnounced: false,
+  images: const [],
+  stock: 0,
+  categoryId: 'c1',
+);
+
+const fixtureScheduledSaleId = 'p-scheduled-sale';
+
+/// «قريباً» مجدول البيع (100) — الخادم يُخفي السعر ويرسل موعد فتح البيع.
+/// 2099-02-23T06:00Z = ٢٣ شباط ٠٩:٠٠ ببغداد.
+Product fixtureScheduledSaleProduct() => Product(
+  id: fixtureScheduledSaleId,
+  nameAr: 'مجسم قادم',
+  descriptionAr: 'وصف المجسم القادم',
+  price: 0,
+  priceAnnounced: false,
+  images: const [],
+  stock: 4,
+  categoryId: 'c1',
+  saleStartsAt: DateTime.utc(2099, 2, 23, 6),
+);
+
+const fixtureScheduledWithRestockId = 'p-scheduled-restock';
+
+/// مجدول البيع مع `restockAt` مستقبلي (D5) — يعرض زرّ المجدول لا «ذكرني».
+Product fixtureScheduledWithRestockProduct() => Product(
+  id: fixtureScheduledWithRestockId,
+  nameAr: 'مجسم مجدول',
+  descriptionAr: 'وصف',
+  price: 0,
+  priceAnnounced: false,
+  images: const [],
+  stock: 4,
+  categoryId: 'c1',
+  saleStartsAt: DateTime.utc(2099, 2, 23, 6),
   restockAt: DateTime.utc(2099, 3, 1, 21),
 );
 
@@ -210,7 +251,7 @@ List<Category> fixtureCategories(int n) => [
 Review fixturePhoto(int i) => Review(
   id: 'r$i',
   productId: 'p$i',
-  productNames: BilingualText(ar: 'منتج $i'),
+  productName: 'منتج $i',
   orderId: 'o$i',
   rating: 5,
   comment: 'رائع',
@@ -245,8 +286,6 @@ const fixtureHeroBanner = model.Banner(
   imageUrl: 'https://fixture.test/uploads/banner/hero.png',
   titleAr: 'موسم جديد من\nعالم الأنمي',
   subtitleAr: 'تشكيلة جديدة',
-  titleCkb: 'وەرزێکی نوێ لە\nجیهانی ئەنیمە',
-  subtitleCkb: 'کۆکراوەیەکی نوێ',
   placement: 'hero',
 );
 
@@ -290,6 +329,12 @@ class FixtureCatalog implements ProductRepository {
       ? fixtureOutOfStockProduct()
       : id == fixtureUnpricedId
       ? fixtureUnpricedProduct()
+      : id == fixtureUnpricedUndatedId
+      ? fixtureUnpricedUndatedProduct()
+      : id == fixtureScheduledSaleId
+      ? fixtureScheduledSaleProduct()
+      : id == fixtureScheduledWithRestockId
+      ? fixtureScheduledWithRestockProduct()
       : fixtureProduct(int.tryParse(id.substring(1)) ?? 1);
   @override
   dynamic noSuchMethod(Invocation invocation) => Completer<Object?>().future;
@@ -402,15 +447,19 @@ class FixtureCollections implements CollectionRepository {
 
 class FixtureNotifications implements NotificationRepository {
   @override
-  Future<List<AppNotification>> fetchAll() async => [
-    AppNotification(
-      id: 'n1',
-      type: NotificationType.orderAccepted,
-      title: 'تم قبول طلبك',
-      body: 'طلبك قيد التجهيز الآن',
-      createdAt: DateTime(2026, 9, 1),
-    ),
-  ];
+  Future<NotificationPage> fetchPage({String? before, int limit = 30}) async =>
+      NotificationPage(
+        items: [
+          AppNotification(
+            id: 'n1',
+            type: NotificationType.orderAccepted,
+            title: 'تم قبول طلبك',
+            body: 'طلبك قيد التجهيز الآن',
+            createdAt: DateTime(2026, 9, 1),
+          ),
+        ],
+        unread: 1,
+      );
   @override
   dynamic noSuchMethod(Invocation invocation) => Completer<Object?>().future;
 }

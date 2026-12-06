@@ -1,5 +1,7 @@
 import Link from '@/components/Link';
+import { listingKey, pageHref, type ListingSource } from '@/lib/listing';
 import type { Category, Paginated, Product, ProductSort } from '@/lib/types';
+import { InfiniteProductGrid } from './InfiniteProductGrid';
 import { ProductGrid } from './ProductCard';
 
 const SORT_LABELS: Record<ProductSort, string> = {
@@ -42,11 +44,7 @@ export function SortLinks({ basePath, active, extra = {} }: { basePath: string; 
 
 export function Pagination({ page, hasMore, basePath, extra = {} }: { page: number; hasMore: boolean; basePath: string; extra?: Record<string, string> }) {
   if (page <= 1 && !hasMore) return null;
-  const href = (target: number) => {
-    const params = new URLSearchParams({ ...extra, ...(target > 1 ? { page: String(target) } : {}) });
-    const query = params.toString();
-    return query ? `${basePath}?${query}` : basePath;
-  };
+  const href = (target: number) => pageHref(basePath, extra, target);
   return (
     <nav className="pagination" aria-label="الصفحات">
       {page > 1 ? (
@@ -66,18 +64,44 @@ export function Pagination({ page, hasMore, basePath, extra = {} }: { page: numb
   );
 }
 
+function EmptyListing({ emptyText }: { emptyText: string }) {
+  return (
+    <div className="empty card">
+      <p>{emptyText}</p>
+      <Link className="btn" href="/">
+        تصفّح كل المنتجات
+      </Link>
+    </div>
+  );
+}
+
+/** One page of products with page links — for lists that are not browsed endlessly (favourites). */
 export function ProductListing({ result, emptyText }: { result: Paginated<Product>; emptyText: string }) {
-  if (result.items.length === 0) {
-    return (
-      <div className="empty card">
-        <p>{emptyText}</p>
-        <Link className="btn" href="/">
-          تصفّح كل المنتجات
-        </Link>
-      </div>
-    );
-  }
+  if (result.items.length === 0) return <EmptyListing emptyText={emptyText} />;
   return <ProductGrid products={result.items} />;
+}
+
+/**
+ * The catalogue's browsing listing (all products, a category, a subcategory,
+ * a search): the server-rendered page, then the next pages appended as the
+ * shopper scrolls. Keyed by what it lists, so a new sort, subcategory or
+ * search starts a fresh list instead of appending to the old one.
+ */
+export function ProductFeed({
+  result,
+  emptyText,
+  source,
+  basePath,
+  extra = {},
+}: {
+  result: Paginated<Product>;
+  emptyText: string;
+  source: ListingSource;
+  basePath: string;
+  extra?: Record<string, string>;
+}) {
+  if (result.items.length === 0) return <EmptyListing emptyText={emptyText} />;
+  return <InfiniteProductGrid key={`${listingKey(source)}|${result.page}`} initial={result} source={source} basePath={basePath} extra={extra} />;
 }
 
 export function parsePage(value: string | string[] | undefined): number {

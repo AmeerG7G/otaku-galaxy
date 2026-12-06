@@ -46,6 +46,11 @@ export const createOrderSchema = z.object({
     .array(
       z.object({
         productId: z.string().uuid('معرّف منتج غير صالح'),
+        /**
+         * التصميم/اللون الذي يخصّه السعر (096)؛ `null` = سطرٌ بلا خيار. الغائب
+         * (عميلٌ أقدم) = السعر للمنتج كله ويكفي أن يطابق أحد أسطره.
+         */
+        variantId: z.string().uuid('معرّف خيار غير صالح').nullable().optional(),
         unitPrice: z.number().nonnegative(),
         /**
          * سعر القطعتين الذي راجعه الزبون (085)؛ `null` = لا عرض. الغائب (تطبيقٌ

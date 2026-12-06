@@ -115,16 +115,6 @@ class _HomeScreenState extends State<HomeScreen>
     return false;
   }
 
-  /// أعلى نسبة خصم حقيقية بين منتجات الرئيسية — `null` إن لم يوجد خصم.
-  int? _maxDiscountOf(HomeData data) {
-    final percents = [
-      ...data.offers,
-      ...data.selectedProducts,
-      ...data.discover,
-    ].map((p) => p.discountPercent).whereType<int>().where((p) => p > 0);
-    return percents.isEmpty ? null : percents.reduce((a, b) => a > b ? a : b);
-  }
-
   /// المنتجات المرئية في قسم اكتشف (بدون تكرار عبر الصفحات).
   List<Product> _visibleExplore(List<Product> seed) {
     final seen = <String>{};
@@ -187,11 +177,11 @@ class _HomeScreenState extends State<HomeScreen>
                             ),
                           ),
 
-                        // بطاقات ترويجية — بطاقة الخصومات تظهر فقط عند
-                        // وجود خصم حقيقي في الكتالوج، وبنسبته الفعلية.
+                        // بطاقات ترويجية — بنرات `promo` التي يديرها المسؤول
+                        // وحدها؛ بلا بنرات لا شريط (المالك 2026-12-02: لا
+                        // بطاقة خصومات مركّبة من أسعار الكتالوج).
                         SliverToBoxAdapter(
                           child: HomePromoRail(
-                            maxDiscount: _maxDiscountOf(data),
                             banners: data.promoBanners,
                             onOpenBanner: _openBanner,
                             onTap: () =>

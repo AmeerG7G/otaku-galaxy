@@ -3,13 +3,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import {
-  api,
-  createAdminUser,
-  purgeTestUsers,
-  registerAndLogin,
-  seedTestCatalog,
-} from './helpers.js';
+import { api, createAdminUser, purgeTestUsers, registerAndLogin, seedTestCatalog, registeredUser } from './helpers.js';
 import { config } from '../src/config/index.js';
 import { db } from '../src/database/pool.js';
 import { birthdayRepo } from '../src/repositories/birthdayRepo.js';
@@ -92,8 +86,6 @@ async function createProduct(overrides: Record<string, unknown> = {}) {
     .send({
       nameAr: `منتج تدقيق ${randomUUID().slice(0, 8)}`,
       descriptionAr: 'وصف تدقيق',
-      nameCkb: 'بەرهەمی پشکنین',
-      descriptionCkb: 'وەسفی پشکنین',
       price: 1000,
       categoryId: seed.categoryId,
       stock: 5,
@@ -522,10 +514,9 @@ describe('CD-7 · أنواع الإشعارات: القاعدة == الخادم 
 // CD-8 · حدّ اسم المنتج عند الحدّ لا عند القاعدة
 // ═══════════════════════════════════════════════════════════════════════
 describe('CD-8 · اسم المنتج: المدقّق يطابق قيد القاعدة (١٢٠ حرفاً)', () => {
-  // الحدّ نفسه للاسمين (066): `products_name_check` للعربي، وقيد `name_ckb` (046) للكردي.
+  // `products_name_check` للعربي — الاسم الوحيد (الكردي متقاعد، 2026-11-23).
   it.each([
     ['nameAr', 'م'],
-    ['nameCkb', 'ێ'],
   ] as const)('%s من ١٢١ حرفاً → 400 VALIDATION_ERROR لا «قيمة غير صالحة لأحد الحقول»', async (field, letter) => {
     const res = await createProduct({ [field]: letter.repeat(121) });
     expect(res.status).toBe(400);
@@ -534,7 +525,6 @@ describe('CD-8 · اسم المنتج: المدقّق يطابق قيد القا
 
   it.each([
     ['nameAr', 'م'],
-    ['nameCkb', 'ێ'],
   ] as const)('%s من ١٢٠ حرفاً يمرّ', async (field, letter) => {
     const res = await createProduct({ [field]: letter.repeat(120) });
     expect(res.status).toBe(201);
@@ -603,8 +593,10 @@ describe('حرّاس · الحقول التي يملكها الخادم لا ي�
       .post('/api/auth/register')
       .send({ username: 'دخيل', phone, password: 'quiet-river-731', gender: 'male', role: 'admin', isPhoneVerified: true, id: randomUUID() })
       .expect(202);
-    expect(res.body.data.user.role).toBe('customer');
-    expect(res.body.data.user.isPhoneVerified).toBe(false);
+    expect(res.body.data.user).toBeUndefined(); // الإيصال وحده (STEP 88)
+    const account = await registeredUser(phone);
+    expect(account.role).toBe('customer');
+    expect(account.isPhoneVerified).toBe(false);
   });
 
   it('المنتج: rating وreviewCount يتجاهلهما الإنشاء والتعديل', async () => {

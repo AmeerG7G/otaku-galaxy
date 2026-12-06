@@ -2,7 +2,7 @@ import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { db } from '../src/database/pool.js';
-import { dispatchPushOutbox, MAX_PUSH_ATTEMPTS } from '../src/jobs/pushOutboxJob.js';
+import { dispatchPushOutbox, MAX_PUSH_ATTEMPTS, tokenHash } from '../src/jobs/pushOutboxJob.js';
 import {
   FCM_SCOPE,
   FcmPushProvider,
@@ -245,13 +245,104 @@ describe('push outbox — delivery outcomes', () => {
     expect(calls.some((m) => m.tokens.includes(c.deviceToken))).toBe(false);
   });
 
-  it('a partial success is sent (never re-sent to the devices it reached)', async () => {
+  it('a partial success from a provider without per-device results is sent (never re-sent to the devices it reached)', async () => {
     const c = await customerWithNotification({ offers: true });
     const second = deviceToken('c2');
     await registerDevice(c.token, second);
     const { provider } = recordingProvider(() => ({ sent: 1, transient: 1 }));
     await dispatch(provider);
     expect((await outboxFor(c.userId))[0]).toMatchObject({ status: 'sent', last_error: 'partial:1' });
+  });
+
+  /** مزوّدٌ يذكر كل رمز: يقبل ما لم يُذكر في `failing`، ويفشل الباقي عابراً. */
+  function perDeviceProvider(failing: () => Set<string>) {
+    const calls: PushMessage[] = [];
+    const provider: PushProvider = {
+      name: 'per-device',
+      async send(message) {
+        calls.push(message);
+        const bad = failing();
+        const acceptedTokens = message.tokens.filter((t) => !bad.has(t));
+        const transientTokens = message.tokens.filter((t) => bad.has(t));
+        return {
+          sent: acceptedTokens.length,
+          invalidTokens: [],
+          transientFailures: transientTokens.length,
+          acceptedTokens,
+          transientTokens,
+        };
+      },
+    };
+    return { provider, calls };
+  }
+
+  async function makeDue(userId: string) {
+    await db.query(`UPDATE push_outbox SET next_attempt_at = now() WHERE user_id = $1 AND status = 'pending'`, [userId]);
+  }
+
+  async function rowState(userId: string) {
+    const { rows } = await db.query<{
+      status: string; attempts: number; last_error: string | null; devices_accepted: number | null;
+      accepted_token_hashes: string[];
+    }>(
+      `SELECT status, attempts, last_error, devices_accepted, accepted_token_hashes
+         FROM push_outbox WHERE user_id = $1 AND audience = 'customer' ORDER BY id`,
+      [userId],
+    );
+    return rows[0]!;
+  }
+
+  it('[STEP 97] two devices, one fails transiently: retried for that device ONLY — the other never gets it twice', async () => {
+    const c = await customerWithNotification({ offers: true });
+    const second = deviceToken('c2');
+    await registerDevice(c.token, second);
+    let failing = new Set([second]);
+    const { provider, calls } = perDeviceProvider(() => failing);
+
+    await dispatch(provider);
+    let row = await rowState(c.userId);
+    expect(row).toMatchObject({ status: 'pending', attempts: 1, last_error: 'partial_transient:1' });
+    // بصمات لا رموز: الرمز نفسه لا يُنسخ إلى الصندوق.
+    expect(row.accepted_token_hashes).toEqual([tokenHash(c.deviceToken)]);
+    expect(JSON.stringify(row)).not.toContain(c.deviceToken);
+
+    failing = new Set();
+    await makeDue(c.userId);
+    await dispatch(provider);
+    const mine = calls.filter((m) => m.tokens.includes(c.deviceToken) || m.tokens.includes(second));
+    expect(mine).toHaveLength(2);
+    expect(mine[0]!.tokens).toEqual(expect.arrayContaining([c.deviceToken, second]));
+    expect(mine[1]!.tokens).toEqual([second]);
+    row = await rowState(c.userId);
+    expect(row).toMatchObject({ status: 'sent', attempts: 2, devices_accepted: 2 });
+  });
+
+  it('[STEP 97] the failing device keeps failing: after the last attempt the row is sent (the other device got it) with the partial noted', async () => {
+    const c = await customerWithNotification({ offers: true });
+    const second = deviceToken('c2');
+    await registerDevice(c.token, second);
+    const { provider, calls } = perDeviceProvider(() => new Set([second]));
+    for (let attempt = 1; attempt <= MAX_PUSH_ATTEMPTS; attempt += 1) {
+      await dispatch(provider);
+      if (attempt < MAX_PUSH_ATTEMPTS) await makeDue(c.userId);
+    }
+    const row = await rowState(c.userId);
+    expect(row).toMatchObject({ status: 'sent', attempts: MAX_PUSH_ATTEMPTS, devices_accepted: 1, last_error: 'partial:1' });
+    expect(calls.filter((m) => m.tokens.includes(c.deviceToken))).toHaveLength(1);
+  });
+
+  it('[STEP 97] the failing device logs out before the retry: what was accepted is the outcome (sent), nothing re-sent', async () => {
+    const c = await customerWithNotification({ offers: true });
+    const second = deviceToken('c2');
+    await registerDevice(c.token, second);
+    const { provider, calls } = perDeviceProvider(() => new Set([second]));
+    await dispatch(provider);
+    await db.query('UPDATE device_tokens SET is_active = FALSE WHERE token = $1', [second]);
+    await makeDue(c.userId);
+    const before = calls.length;
+    await dispatch(provider);
+    expect(calls.slice(before).some((m) => m.tokens.includes(c.deviceToken) || m.tokens.includes(second))).toBe(false);
+    expect(await rowState(c.userId)).toMatchObject({ status: 'sent', devices_accepted: 1 });
   });
 });
 
@@ -357,7 +448,7 @@ describe('admin push — events, fan-out, and separation from customers', () => 
     expect((await db.query('SELECT is_active FROM admin_push_devices WHERE token = $1', [superDevice])).rows[0]).toEqual({ is_active: true });
 
     const prefs = await api.get('/api/admin/notification-prefs').set(bearer(sub.token)).expect(200);
-    expect(prefs.body.data.prefs).toEqual({ new_order: true, account_request: true, restock_request: true });
+    expect(prefs.body.data.prefs).toEqual({ new_order: true, account_request: true, restock_request: true, product_schedule: true });
     await api.patch('/api/admin/notification-prefs').set(bearer(sub.token)).send({ key: 'new_order', enabled: false }).expect(200);
 
     const { orderId } = await placeOrder();
@@ -491,7 +582,7 @@ describe('FCM HTTP v1 provider — token exchange and error classification (stub
     ).rejects.toBeInstanceOf(PushDeliveryError);
   });
 
-  it('classifies per-token outcomes: 200 sent; 404/UNREGISTERED/invalid token invalid; bad payload, 429, 5xx, network transient', async () => {
+  it('classifies per-token outcomes: 200 sent; UNREGISTERED/invalid token invalid; bare 404/bad payload rejected (permanent, token kept); 429, 5xx, network transient', async () => {
     const calls = stubFetch({
       token: [{ status: 200, body: { access_token: 'ya29', expires_in: 3600 } }],
       send: [
@@ -507,7 +598,18 @@ describe('FCM HTTP v1 provider — token exchange and error classification (stub
     });
     const tokens = ['ok', 'gone', 'unregistered', 'garbage', 'payload-bug', 'throttled', 'unavailable', 'network'];
     const result = await new FcmPushProvider(settings).send({ tokens, title: 'عنوان', body: 'نص', data: { orderId: '1' } });
-    expect(result).toEqual({ sent: 1, invalidTokens: ['gone', 'unregistered', 'garbage'], transientFailures: 4 });
+    // [STEP 95] ٤٠٤ بلا `UNREGISTERED` = مشروعٌ خاطئ لا رمزٌ ميت: لا يُعطَّل الرمز.
+    expect(result).toEqual({
+      sent: 1,
+      invalidTokens: ['unregistered', 'garbage'],
+      transientFailures: 3,
+      // [STEP 97] أيّ رمزٍ قُبل وأيّها فشل عابراً — لإعادة الإرسال إلى الفاشلة وحدها.
+      acceptedTokens: ['ok'],
+      transientTokens: expect.arrayContaining(['throttled', 'unavailable', 'network']),
+      rejected: 2,
+      rejectionCode: expect.stringMatching(/^(NOT_FOUND|INVALID_ARGUMENT)$/),
+    });
+    expect(result.transientTokens).toHaveLength(3);
 
     // حمولة الزبون: إشعار + قناة أندرويد + بيانات التوجيه.
     const first = JSON.parse(String(calls.find((c) => c.url.includes('messages:send'))!.init.body));
@@ -518,6 +620,23 @@ describe('FCM HTTP v1 provider — token exchange and error classification (stub
       android: { priority: 'HIGH', notification: { channel_id: 'otaku_default' } },
     });
     expect(calls.find((c) => c.url.includes('messages:send'))!.init.headers).toMatchObject({ Authorization: 'Bearer ya29' });
+    // بلا معرّف إشعار ⇒ بلا وسم.
+    expect(first.message.android.notification.tag).toBeUndefined();
+  });
+
+  it('[STEP 97] a customer push is tagged with its notification id — a re-send replaces it on the phone instead of stacking', async () => {
+    const calls = stubFetch({
+      token: [{ status: 200, body: { access_token: 'ya29', expires_in: 3600 } }],
+      send: [{ status: 200, body: { name: 'projects/x/messages/1' } }],
+    });
+    await new FcmPushProvider(settings).send({
+      tokens: ['ok'],
+      title: 'عنوان',
+      body: 'نص',
+      data: { notificationId: 'n-123', type: 'orderAccepted' },
+    });
+    const sent = JSON.parse(String(calls.find((c) => c.url.includes('messages:send'))!.init.body));
+    expect(sent.message.android.notification).toEqual({ channel_id: 'otaku_default', tag: 'n-123' });
   });
 
   it('data-only (admin web) messages carry title/body in data and no notification block', async () => {

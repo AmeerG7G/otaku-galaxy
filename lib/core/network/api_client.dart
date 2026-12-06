@@ -5,6 +5,11 @@ import '../config/app_config.dart';
 import '../errors/app_exception.dart';
 import 'media_url.dart';
 
+/// مخطّط أنواع الإشعارات الذي تقرؤه هذه النسخة (`X-Notification-Schema`).
+/// يُرفع مع كل نوعٍ جديد يعرضه التطبيق، ويرفعه الخادم معه
+/// (`backend/src/domain/notificationSchema.ts`).
+const String notificationSchema = '2';
+
 /// عميل الـ API المركزي على [Dio].
 ///
 /// يقرأ التوكن تلقائياً عبر [tokenProvider] ويضيفه لرؤوس الطلبات،
@@ -55,6 +60,10 @@ class ApiClient {
           if (appVersion != null && appVersion.isNotEmpty) {
             options.headers['X-App-Version'] = appVersion;
           }
+          // [STEP 96] أنواع الإشعارات التي تقرؤها هذه النسخة (المخطّط ٢). بلا
+          // هذا الرأس يُخفي الخادم كل نوعٍ لا يعرفه تطبيق 1.0.1 وما قبله —
+          // وهذه النسخة تعرفها كلها، و`unknown` يحمي مما يأتي بعدها.
+          options.headers['X-Notification-Schema'] = notificationSchema;
           // لغة الواجهة — بها يحسم الخادم أسماء الأقسام والمنتجات والخيارات
           // ورسائل الخطأ للزائر (الرئيسية والأقسام والتفاصيل تُقرأ بلا
           // مصادقة). للمسجَّل يسبقها عمود `preferred_language` الذي يزامنه
@@ -87,7 +96,8 @@ class ApiClient {
             'status=${response?.statusCode} '
             'response=${response?.data}',
           );
-          if (_endsSession(response?.statusCode, response?.data)) {
+          if (!_skipsSessionEnd(error.requestOptions) &&
+              _endsSession(response?.statusCode, response?.data)) {
             _endSession(error.requestOptions, response?.statusCode, response?.data);
           }
           _signalIfUpdateRequired(response?.statusCode, response?.data);
@@ -115,24 +125,41 @@ class ApiClient {
   /// الحالة يبقى المستخدم «مسجّلاً» شكلاً بينما يُرفض كل طلب، فيرى أخطاءً
   /// متكررة بلا تفسير. أما 403 الأخرى (نقص صلاحية، رقم غير مفعَّل) فليست
   /// نهايةَ جلسة ولا يجوز أن تُخرجه.
-  bool _endsSession(int? status, dynamic data) {
-    final code = data is Map<String, dynamic> ? _codeFrom(data) : null;
-    if (status == 401) {
-      return code == null || _sessionEndingCodes.contains(code);
-    }
+  ///
+  /// [CRITICAL] (2026-11-20) 401 **بلا رمزٍ معروف** لا يُنهي الجلسة بعد اليوم.
+  /// ردٌّ ليس من الـAPI أصلاً (صفحة HTML من وسيط، جسمٌ تالف، 401 من خدمةٍ
+  /// خارجية) كان يُخرج صاحب جلسةٍ صالحة. نهاية الجلسة قرارٌ يقوله الخادم
+  /// برمزه، لا تخمينٌ من الحالة وحدها.
+  static bool endsSession(int? status, dynamic data) {
+    final code = data is Map<String, dynamic> ? codeOf(data) : null;
+    if (status == 401) return code != null && _sessionEndingCodes.contains(code);
     if (status != 403) return false;
     return code == 'ACCOUNT_SUSPENDED';
   }
 
+  bool _endsSession(int? status, dynamic data) => endsSession(status, data);
+
   /// يُنهي الجلسة ويسجّل — في التطوير — أيَّ طلبٍ تسبّب في ذلك، حتى يُقرأ
   /// «خرجتُ فجأة» من السجل لا من التخمين.
+  ///
+  /// [CRITICAL] يمرّر **التوكن الذي رُفض** (من ترويسة الطلب نفسه)، لا «الجلسة
+  /// الحالية». ردٌّ متأخّر لطلبٍ أُرسل بتوكنٍ قديم — قبل دخولٍ جديد أو تغيير
+  /// كلمة مرور — يصل بعد حفظ التوكن الجديد؛ المستمع يقارن ولا يمسح الجديد.
   void _endSession(RequestOptions? request, int? status, dynamic data) {
     _log(
       '⛔ [$platformLabel] session ended by '
       '${request?.method} ${request?.uri} status=$status '
       'code=${data is Map<String, dynamic> ? _codeFrom(data) : null}',
     );
-    onUnauthorized?.call();
+    onUnauthorized?.call(bearerTokenOf(request));
+  }
+
+  /// التوكن الذي أُرسل مع [request] — `null` لطلبٍ بلا جلسة.
+  static String? bearerTokenOf(RequestOptions? request) {
+    final header = request?.headers['Authorization'];
+    if (header is! String || !header.startsWith('Bearer ')) return null;
+    final token = header.substring(7);
+    return token.isEmpty ? null : token;
   }
 
   /// الخادم رفض الطلب لأن النسخة المثبَّتة دون الحدّ الأدنى المدعوم.
@@ -179,8 +206,8 @@ class ApiClient {
   /// مزوّد التوكن الحالي (يُقرأ عند كل طلب).
   String? Function()? tokenProvider;
 
-  /// استدعاء عند انتهاء الجلسة (401).
-  void Function()? onUnauthorized;
+  /// استدعاء عند رفض الخادم للجلسة — يتلقّى التوكن الذي رُفض (أو `null`).
+  void Function(String? rejectedToken)? onUnauthorized;
 
   /// استدعاء حين يرفض الخادم طلباً لأن النسخة دون الحدّ (426) — يربطه
   /// `AppVersionRepository` بحاجز التحديث.
@@ -196,7 +223,7 @@ class ApiClient {
   /// ربط الجلسة بعد بناء العميل (لتجنب الاعتماد الدائري في DI).
   void attachAuth({
     String? Function()? tokenProvider,
-    void Function()? onUnauthorized,
+    void Function(String? rejectedToken)? onUnauthorized,
   }) {
     this.tokenProvider = tokenProvider ?? this.tokenProvider;
     this.onUnauthorized = onUnauthorized ?? this.onUnauthorized;
@@ -232,6 +259,24 @@ class ApiClient {
           options: headers == null ? null : Options(headers: headers),
         ),
       );
+
+  /// علامة طلبٍ لا يُنهي ردُّه الجلسة عبر [onUnauthorized] — انظر [postEndingSession].
+  static const _skipSessionEndKey = 'og.skipSessionEnd';
+
+  static bool _skipsSessionEnd(RequestOptions? request) =>
+      request?.extra[_skipSessionEndKey] == true;
+
+  /// POST لطلبٍ **يُنهي الجلسة بنفسه** — الخروج (`/auth/logout`، STEP 94).
+  ///
+  /// [CRITICAL] ردّه — أياً كان — لا يمرّ إلى [onUnauthorized]: الخروج يمسح الجلسة
+  /// المحلية بعده في كل الأحوال، و401 منه (توكنٌ مشوَّه) كان سيطلق مسحاً ثانياً
+  /// متزامناً مع الأول. الخطأ يُرمى كما هو، والمستدعي يتجاهله.
+  Future<dynamic> postEndingSession(String path) => _request(
+    () => _dio.post<dynamic>(
+      path,
+      options: Options(extra: {_skipSessionEndKey: true}),
+    ),
+  );
 
   /// PUT — يعيد حقل `data` من المغلف الموحّد.
   Future<dynamic> put(String path, {Object? body}) =>
@@ -370,7 +415,7 @@ class ApiClient {
 
   /// فكّ المغلف الموحّد: نجاح = `data`، فشل = [AppException] برسالة الخادم.
   dynamic _unwrap(int statusCode, dynamic data, [RequestOptions? request]) {
-    if (_endsSession(statusCode, data)) {
+    if (!_skipsSessionEnd(request) && _endsSession(statusCode, data)) {
       _endSession(request, statusCode, data);
     }
     _signalIfUpdateRequired(statusCode, data);
@@ -390,20 +435,13 @@ class ApiClient {
       messageKey: serverMessage == null ? _fallbackKeyFor(statusCode) : null,
       statusCode: statusCode,
       code: _codeFrom(data),
-      retryAfterSeconds: _retryAfterFrom(data),
     );
   }
 
   /// رمز الخطأ من مغلف الخادم: `{ error: { code } }`.
-  /// مهلة إعادة المحاولة من مغلف الخادم: `{ error: { retryAfterSeconds } }`.
-  int? _retryAfterFrom(Map<String, dynamic> data) {
-    final error = data['error'];
-    if (error is! Map<String, dynamic>) return null;
-    final value = error['retryAfterSeconds'];
-    return value is num && value > 0 ? value.ceil() : null;
-  }
+  String? _codeFrom(Map<String, dynamic> data) => codeOf(data);
 
-  String? _codeFrom(Map<String, dynamic> data) {
+  static String? codeOf(Map<String, dynamic> data) {
     final error = data['error'];
     if (error is Map<String, dynamic>) {
       final code = error['code'];
@@ -442,7 +480,6 @@ class ApiClient {
           messageKey: serverMessage == null ? _fallbackKeyFor(status) : null,
           statusCode: status,
           code: _codeFrom(data),
-          retryAfterSeconds: _retryAfterFrom(data),
         );
       }
       return AppException(

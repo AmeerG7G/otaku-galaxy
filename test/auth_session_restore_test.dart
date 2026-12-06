@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:otaku_galaxy/core/errors/app_exception.dart';
 import 'package:otaku_galaxy/features/auth/data/datasources/auth_local_storage.dart';
 import 'package:otaku_galaxy/features/auth/domain/entities/auth_session.dart';
+import 'package:otaku_galaxy/features/auth/domain/entities/session_renewal.dart';
 import 'package:otaku_galaxy/features/auth/domain/entities/account_request.dart';
 import 'package:otaku_galaxy/features/auth/domain/entities/user.dart';
 import 'package:otaku_galaxy/features/auth/domain/repositories/auth_repository.dart';
@@ -67,6 +68,13 @@ class _FailingAuthRepository implements AuthRepository {
     String? preferredLanguage,
   }) async => _user;
   @override
+  Future<void> endServerSession() async {}
+
+  @override
+  Future<SessionRenewal> renewSession() async =>
+      const SessionRenewal(renewed: false);
+
+  @override
   Future<AuthSession> changePassword({
     required String currentPassword,
     required String newPassword,
@@ -104,6 +112,9 @@ class _InMemoryAuthStorage implements AuthLocalStorage {
     _token = null;
     _userJson = null;
   }
+
+  @override
+  Future<void> replaceToken(String token) => saveSession(token, getUserJson() ?? '');
 }
 
 AuthCubit _cubitWith(_InMemoryAuthStorage storage, Object meError) {
@@ -158,10 +169,24 @@ void main() {
     expect(cubit.state, isA<AuthAuthenticated>());
   });
 
+  test('a 401 without an auth code (not from the API) keeps the session', () async {
+    // (2026-11-20) صفحة وسيطٍ أو جسمٌ تالف بحالة 401 ليست رفضاً للجلسة.
+    final cubit = _cubitWith(
+      storage,
+      const AppException('http_401', statusCode: 401),
+    );
+    addTearDown(cubit.close);
+
+    await cubit.loadSession();
+
+    expect(storage.token, 'valid-token');
+    expect(cubit.state, isA<AuthAuthenticated>());
+  });
+
   test('a real 401 clears the session', () async {
     final cubit = _cubitWith(
       storage,
-      const AppException('مطلوب تسجيل الدخول', statusCode: 401),
+      const AppException('مطلوب تسجيل الدخول', statusCode: 401, code: 'UNAUTHORIZED'),
     );
     addTearDown(cubit.close);
 

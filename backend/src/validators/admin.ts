@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { bannerLayoutSchema } from '../utils/bannerLayout.js';
 import { GENDERS } from '../types/index.js';
 import { newPasswordSchema } from './auth.js';
 import { GALAXY_LEVEL_KEYS } from '../domain/galaxyPoints.js';
@@ -99,6 +100,36 @@ const restockAt = z
   .optional();
 
 /**
+ * مواعيد الجدولة (100) — ISO 8601 **بإزاحته** (اللوحة تُرسل توقيت بغداد +03:00)؛
+ * `null` يمسح الموعد (يظهر/يُباع فوراً)، والغائب لا يُمسّ.
+ */
+function scheduleInstant(label: string) {
+  return z
+    .string()
+    .datetime({ offset: true, message: `${label} غير صالح` })
+    .nullable()
+    .optional();
+}
+
+/** البيع لا يسبق الظهور — حين يصل الموعدان معاً؛ وإلا يفحصه الخادم مع المحفوظ. */
+function assertScheduleOrder(
+  value: { publishAt?: string | null; availableForSaleAt?: string | null },
+  ctx: z.RefinementCtx,
+) {
+  if (
+    value.publishAt &&
+    value.availableForSaleAt &&
+    Date.parse(value.availableForSaleAt) < Date.parse(value.publishAt)
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['availableForSaleAt'],
+      message: 'موعد البيع لا يسبق موعد الظهور',
+    });
+  }
+}
+
+/**
  * محتوى المنتج بلغتين — أربعة حقول مستقلة يكتبها المسؤول بيده (066).
  *
  * الاسم: ٢..١٢٠ حرفاً بعد القصّ — **سقف القاعدة نفسه** (`products_name_check`
@@ -170,16 +201,28 @@ function retiredKey(replacement: string) {
 }
 
 /**
+ * [I18N] حقلٌ كرديٌّ لمحتوى تجاري — **متقاعد** (2026-11-23): المنتجات
+ * وتصاميمها وخياراتها والأقسام والبنرات عربيةٌ وحدها، ولغة الواجهة لا تغيّرها.
+ *
+ * رفضٌ صريح لا إسقاطٌ صامت: `zod` كان سيحذف المفتاح فتقول لوحةٌ قديمة «تم
+ * الحفظ» والترجمة لم تُكتب. أعمدة `*_ckb` باقية في القاعدة ببياناتها ولا
+ * تُكتب. (المحافظات والمناطق بيانات توصيل مرجعية — كرديّتها باقية.)
+ */
+function retiredKurdish() {
+  return z
+    .unknown()
+    .refine(() => false, {
+      message: 'المحتوى الكردي لم يعد مدعوماً — المحتوى التجاري بالعربية فقط. حدّث لوحة التحكم',
+    })
+    .optional();
+}
+
+/**
  * خيارات المنتج — حدودها في `domain/productOptions.ts` لأن سقف `optionValue`
  * في العربة مشتقٌّ منها: ما تقبله اللوحة هنا هو ما يجب أن تقبله العربة.
  *
- * الترجمة الكردية (046) اختيارية لكل خيار، وغيابُها غيرُ إفراغها:
- *   - `nameCkb`: نصٌّ، أو `null`/`''` = لا اسم كردي.
- *   - `valuesCkb`: قيمةٌ كردية لكل قيمةٍ عربية بالترتيب نفسه، أو `[]` (أو
- *     كلها فارغة) = لا ترجمة. ترجمةُ بعض القيم دون بعض مرفوضة — القاعدة
- *     لا تقبل قائمتين بطولين مختلفين، والزبون الكردي لا يرى نصفَ خيار.
- *   - غياب الحقل = «لم يُرسله العميل»: الخدمة تُبقي الترجمة المحفوظة
- *     (`adminService.updateProduct`) ولا تمحوها.
+ * عربيةٌ وحدها (2026-11-23): `nameCkb`/`valuesCkb` مرفوضان صراحةً. ترجمةٌ
+ * محفوظة قبل التقاعد تبقى خاملةً في القاعدة (`replaceProductOptions`).
  */
 const productOptions = z
   .array(
@@ -200,54 +243,24 @@ const productOptions = z
           )
           .min(1, 'أضف قيمةً واحدة على الأقل لكل خيار')
           .max(MAX_OPTION_VALUES, `${MAX_OPTION_VALUES} قيمة كحد أقصى لكل خيار`),
-        nameCkb: z
-          .string({ error: 'اسم الخيار الكردي يجب أن يكون نصاً' })
-          .trim()
-          .max(MAX_OPTION_NAME_LENGTH, `اسم الخيار الكردي طويل جداً (${MAX_OPTION_NAME_LENGTH} حرفاً كحد أقصى)`)
-          .nullable()
-          .optional(),
-        valuesCkb: z
-          .array(
-            z
-              .string({ error: 'قيمة الخيار الكردية يجب أن تكون نصاً' })
-              .trim()
-              .max(MAX_OPTION_VALUE_LENGTH, `قيمة الخيار الكردية طويلة جداً (${MAX_OPTION_VALUE_LENGTH} حرفاً كحد أقصى)`),
-            { error: 'قيم الخيار الكردية يجب أن تكون قائمة' },
-          )
-          .max(MAX_OPTION_VALUES, `${MAX_OPTION_VALUES} قيمة كحد أقصى لكل خيار`)
-          .optional(),
+        nameCkb: retiredKurdish(),
+        valuesCkb: retiredKurdish(),
       })
-      .superRefine((option, ctx) => {
-        if (option.valuesCkb === undefined) return;
-        const filled = option.valuesCkb.filter((value) => value.length > 0).length;
-        if (filled === 0) return;
-        if (option.valuesCkb.length !== option.values.length || filled !== option.values.length) {
-          ctx.addIssue({
-            code: 'custom',
-            path: ['valuesCkb'],
-            message: `ترجم كل قيم الخيار «${option.name}» إلى الكردية أو اترك ترجمتها فارغة كلها`,
-          });
-        }
-      })
-      .transform(({ nameCkb, valuesCkb, ...option }) => ({
-        ...option,
-        ...(nameCkb !== undefined ? { nameCkb: nameCkb === '' ? null : nameCkb } : {}),
-        ...(valuesCkb !== undefined
-          ? { valuesCkb: valuesCkb.every((value) => value.length === 0) ? [] : valuesCkb }
-          : {}),
-      })),
+      .transform(({ nameCkb: _nameCkb, valuesCkb: _valuesCkb, ...option }) => option),
   )
   .max(MAX_PRODUCT_OPTIONS, `${MAX_PRODUCT_OPTIONS} خيارات كحد أقصى للمنتج`);
 
-/** حدّ ألوان المنتج (087). */
+/** حدّ ألوان/تصاميم المنتج (087). */
 export const MAX_PRODUCT_VARIANTS = 20;
 
 /**
- * لونٌ من ألوان المنتج (087) — كما تكتبه اللوحة. العقد:
+ * لونٌ أو تصميمٌ من خيارات المنتج (087) — كما تكتبه اللوحة. العقد:
  * docs/staging/color-variants-contract.md §5.
  *
- * الاسم العربي إلزامي والكردي اختياري (قاعدة 2026-10-26)؛ لون العيّنة اختياري
- * بصيغة `#RRGGBB` ويُحفظ بحروفٍ كبيرة؛ الصورة إلزامية بقاعدة صور المنتج نفسها.
+ * الاسم عربيٌّ إلزامي (الكردي متقاعد، 2026-11-23)؛ لون العيّنة اختياري بصيغة
+ * `#RRGGBB` ويُحفظ بحروفٍ كبيرة؛ الصورة إلزامية بقاعدة صور المنتج نفسها.
+ * `price` (096): سعرٌ خاص لهذا الخيار، `null` = يرث سعر المنتج، والغائب = لا
+ * يُمسّ (الجديد يرث).
  */
 const variantInput = z.object({
   id: z.string().uuid('معرّف لون غير صالح').optional(),
@@ -256,7 +269,7 @@ const variantInput = z.object({
     .trim()
     .min(1, 'اسم اللون مطلوب')
     .max(40, 'اسم اللون طويل جداً (40 حرفاً كحد أقصى)'),
-  colorNameCkb: optionalKurdish('اسم اللون', { max: 40 }),
+  colorNameCkb: retiredKurdish(),
   colorHex: z
     .string()
     .trim()
@@ -269,7 +282,13 @@ const variantInput = z.object({
   /** مخزون اللون الذي فُتحت عليه الصفحة — فحصٌ تحت القفل (`STOCK_CHANGED`) لا قيمة تُكتب. */
   expectedStock: z.number().int().min(0).max(100000).optional(),
   isActive: z.boolean().optional(),
-});
+  price: z
+    .number({ error: 'سعر التصميم يجب أن يكون رقماً' })
+    .positive('سعر التصميم يجب أن يكون أكبر من صفر')
+    .max(1_000_000_000, 'سعر التصميم أكبر من المسموح')
+    .nullable()
+    .optional(),
+}).transform(({ colorNameCkb: _colorNameCkb, ...variant }) => variant);
 
 /**
  * ما تمثّله خيارات المنتج (090): لون أو تصميم أو مقاس — يسمّي محدّد الخيار
@@ -279,16 +298,22 @@ const variantKind = z.enum(['color', 'design', 'size'], { message: 'نوع ال�
 
 const productVariants = z
   .array(variantInput)
-  .max(MAX_PRODUCT_VARIANTS, `${MAX_PRODUCT_VARIANTS} لوناً كحد أقصى للمنتج`);
+  .max(MAX_PRODUCT_VARIANTS, `${MAX_PRODUCT_VARIANTS} تصميماً كحد أقصى للمنتج`);
+
+/** خيارٌ لمنتجٍ جديد: بلا معرّف ولا مخزونٍ متوقَّع. */
+const newVariantInput = variantInput.refine(
+  (variant) => variant.id === undefined && variant.expectedStock === undefined,
+  { message: 'خيارٌ جديد لا يحمل معرّفاً ولا مخزوناً متوقَّعاً' },
+);
 
 export const adminProductCreateSchema = z.object({
   nameAr: contentName('العربية'),
   descriptionAr: contentDescription('العربية'),
-  // الكردية اختيارية (2026-10-26) — غيابها لا يمنع النشر، والعربية تُعرض بدلها.
-  nameCkb: optionalKurdish('اسم المنتج', { min: 2, max: 120 }),
-  descriptionCkb: optionalKurdish('وصف المنتج', { max: 3000 }),
-  name: retiredKey('nameAr/nameCkb'),
-  description: retiredKey('descriptionAr/descriptionCkb'),
+  // المحتوى التجاري عربيٌّ وحده (2026-11-23).
+  nameCkb: retiredKurdish(),
+  descriptionCkb: retiredKurdish(),
+  name: retiredKey('nameAr'),
+  description: retiredKey('descriptionAr'),
   /**
    * `null` صريحة = «السعر يُعلن قريباً» (084): يُعرض ولا يُشترى. الحقل يبقى
    * إلزامياً — غيابُه خطأ في العميل لا «بلا سعر» — والصفر مرفوض كما كان.
@@ -306,9 +331,9 @@ export const adminProductCreateSchema = z.object({
   stock: z.number().int().min(0).max(100000).optional(),
   images: z.array(imageUrl).max(10).default([]),
   options: productOptions.default([]),
-  /** ألوان المنتج (087) — لا `id` ولا `expectedStock` لمنتجٍ جديد. */
-  variants: z.array(variantInput.omit({ id: true, expectedStock: true }))
-    .max(MAX_PRODUCT_VARIANTS, `${MAX_PRODUCT_VARIANTS} لوناً كحد أقصى للمنتج`)
+  /** ألوان/تصاميم المنتج (087) — لا `id` ولا `expectedStock` لمنتجٍ جديد. */
+  variants: z.array(newVariantInput)
+    .max(MAX_PRODUCT_VARIANTS, `${MAX_PRODUCT_VARIANTS} تصميماً كحد أقصى للمنتج`)
     .default([]),
   isOffer: z.boolean().default(false),
   isSelected: z.boolean().default(false),
@@ -319,8 +344,15 @@ export const adminProductCreateSchema = z.object({
   deliveryPromoAmount: deliveryPromoAmount.default(0),
   franchiseIds: z.array(z.string().uuid('معرّف أنمي غير صالح')).max(20).default([]),
   restockAt,
+  /** `false` = مسودّة مخفية (100)؛ الغائب = فعّال كما كان. */
+  isActive: z.boolean().optional(),
+  /** موعد الظهور (100) — الغائب/`null` = يظهر متى كان فعّالاً. */
+  publishAt: scheduleInstant('موعد الظهور'),
+  /** موعد فتح البيع (100) — الغائب/`null` = يُباع متى ظهر. */
+  availableForSaleAt: scheduleInstant('موعد البيع'),
 })
   .superRefine(assertDeliveryPromoCoherent)
+  .superRefine(assertScheduleOrder)
   .refine((value) => value.variants.length > 0 || value.stock !== undefined, {
     message: 'المخزون مطلوب',
     path: ['stock'],
@@ -334,15 +366,14 @@ export const adminProductCreateSchema = z.object({
  * كان يُعيد ملء الافتراضات ([]) عند غياب الحقل فيمسح البيانات — خلل موثّق.
  */
 export const adminProductUpdateSchema = z.object({
-  // كل لغةٍ مستقلة: الحقل الغائب لا يُمسّ، فتعديل العربية لا يلمس الكردية
-  // ولا العكس. العربية الحاضرة نصٌّ غير فارغ (لا تُفرَّغ). الكردية اختيارية
-  // (2026-10-26): `null`/فارغ يمسح الترجمة فتُعرض العربية مكانها.
+  // الحقل الغائب لا يُمسّ؛ العربية الحاضرة نصٌّ غير فارغ (لا تُفرَّغ).
+  // الكردية متقاعدة (2026-11-23).
   nameAr: contentName('العربية').optional(),
   descriptionAr: contentDescription('العربية').optional(),
-  nameCkb: optionalKurdish('اسم المنتج', { min: 2, max: 120 }),
-  descriptionCkb: optionalKurdish('وصف المنتج', { max: 3000 }),
-  name: retiredKey('nameAr/nameCkb'),
-  description: retiredKey('descriptionAr/descriptionCkb'),
+  nameCkb: retiredKurdish(),
+  descriptionCkb: retiredKurdish(),
+  name: retiredKey('nameAr'),
+  description: retiredKey('descriptionAr'),
   /** `null` يعيد المنتج «قريباً» بلا سعر (084)؛ الغائب لا يُمسّ. */
   price: price.nullable().optional(),
   /** `null` يزيل عرض القطعتين (085)؛ الغائب لا يُمسّ. */
@@ -379,8 +410,12 @@ export const adminProductUpdateSchema = z.object({
   deliveryPromoAmount: deliveryPromoAmount.optional(),
   franchiseIds: z.array(z.string().uuid('معرّف أنمي غير صالح')).max(20).optional(),
   restockAt,
+  /** الجدولة (100): كلٌّ مستقلّ؛ `null` يمسح، والغائب لا يُمسّ. */
+  publishAt: scheduleInstant('موعد الظهور'),
+  availableForSaleAt: scheduleInstant('موعد البيع'),
 })
   .superRefine(assertDeliveryPromoCoherent)
+  .superRefine(assertScheduleOrder)
   .refine((value) => value.expectedStock === undefined || value.stock !== undefined, {
     message: 'المخزون المتوقَّع يُرسل مع المخزون الجديد فقط',
     path: ['expectedStock'],
@@ -401,6 +436,16 @@ export const adminOfferFlagsSchema = z
   .refine((v) => v.isOffer !== undefined || v.isSelected !== undefined, {
     message: 'لا تغيير في الطلب',
   });
+
+/**
+ * إجراءات النشر اليدوية (100) — مسارٌ ضيّق بلا حقولٍ أخرى:
+ *   publish_now — يُظهر المنتج الآن (فعّال، وموعد الظهور الآن إن كان لاحقاً).
+ *   hide        — يُخفيه (موقوف)؛ المواعيد تبقى كما هي.
+ *   start_sale  — يفتح البيع الآن متى اكتملت شروطه، وإلا ٤٠٩ بالأسباب.
+ */
+export const adminProductPublicationSchema = z.strictObject({
+  action: z.enum(['publish_now', 'hide', 'start_sale'], { error: 'إجراء نشر غير معروف' }),
+});
 
 /** «طلبات التوفر» — موعد التوفر وحده؛ `null` يمسحه. */
 export const adminRestockScheduleSchema = z.strictObject({
@@ -429,7 +474,7 @@ const adminIsActive = z.boolean({ error: 'حالة التفعيل غير صال�
 
 export const adminCategorySchema = z.object({
   name: arabicName('اسم القسم'),
-  nameCkb: optionalKurdish('اسم القسم', { min: 2, max: 60 }),
+  nameCkb: retiredKurdish(),
   imageUrl: imageUrl.nullable().optional(),
   sortOrder: adminSortOrder.optional(),
   isActive: adminIsActive.optional(),
@@ -438,20 +483,17 @@ export const adminCategorySchema = z.object({
 export const adminSubcategorySchema = z.object({
   categoryId: z.string().uuid('معرّف قسم غير صالح'),
   name: arabicName('اسم القسم الفرعي'),
-  nameCkb: optionalKurdish('اسم القسم الفرعي', { min: 2, max: 60 }),
+  nameCkb: retiredKurdish(),
   sortOrder: adminSortOrder.optional(),
 });
 
 /**
- * نصّ البنر بلغة — عنوانٌ أو سطرٌ ثانٍ (067).
+ * نصّ البنر العربي — عنوانٌ أو سطرٌ ثانٍ (067).
  *
- * اختياريٌّ باللغتين كما كان قبل الفصل: بنرٌ بصورةٍ وحدها مشروع، فلا تُفرض
- * لغةٌ ولا تُلزَم الأخرى بوجود الأولى. الغياب = «لا تغيير» في التعديل؛
- * `null` أو الفراغ أو المسافات وحدها = «لا نصّ بهذه اللغة» (يُحفظ `NULL`،
- * صورة «ناقص» الوحيدة — قيدا 067 يرفضان الفراغ في العمودين الكرديين). الحدود
- * حدود ما قبل الفصل لكل لغة. لا قيد على الحروف: النصّ يُحفظ كما كُتب.
+ * اختياري: بنرٌ بصورةٍ وحدها مشروع. الغياب = «لا تغيير» في التعديل؛ `null` أو
+ * الفراغ أو المسافات وحدها = «لا نصّ». الكردية متقاعدة (2026-11-23).
  */
-function bannerText(kind: 'title' | 'subtitle', language: 'العربية' | 'الكردية') {
+function bannerText(kind: 'title' | 'subtitle', language: 'العربية') {
   const label = kind === 'title' ? 'عنوان البنر' : 'السطر الثاني';
   const max = kind === 'title' ? 120 : 160;
   return z
@@ -466,12 +508,12 @@ function bannerText(kind: 'title' | 'subtitle', language: 'العربية' | 'ا
 const bannerContent = {
   titleAr: bannerText('title', 'العربية'),
   subtitleAr: bannerText('subtitle', 'العربية'),
-  titleCkb: bannerText('title', 'الكردية'),
-  subtitleCkb: bannerText('subtitle', 'الكردية'),
+  titleCkb: retiredKurdish(),
+  subtitleCkb: retiredKurdish(),
   // مفتاحا الكتابة القديمان: `zod` كان سيُسقطهما بصمت فتقول لوحةٌ قديمة
   // «تم الحفظ» والنصّ لم يتغيّر — رفضٌ يسمّي البديل (نفس قاعدة المنتج).
-  title: retiredKey('titleAr/titleCkb'),
-  subtitle: retiredKey('subtitleAr/subtitleCkb'),
+  title: retiredKey('titleAr'),
+  subtitle: retiredKey('subtitleAr'),
 };
 
 export const adminBannerSchema = z.object({
@@ -495,15 +537,47 @@ export const adminBannerSchema = z.object({
  * لذلك يُبنى مخطط التعديل صراحةً: كل حقل اختياري وبلا افتراضي، فالغياب
  * يعني «لا تغيير» كما ينبغي في PATCH.
  */
+/**
+ * موضع صورة بنر البطل وحجمها (101) — من محرّر السحب في لوحة التحكم.
+ *
+ * نِسَبٌ لا بكسلات (معنى كل قيمة في الهجرة). الحدود نفسها حدود قيد القاعدة،
+ * فالخطأ يصل المسؤول رسالةً عربية لا خطأ قاعدةٍ خام. `null` = العودة للموضع
+ * الافتراضي. مفتاحٌ مجهول داخل الكائن يُرفض بدل أن يُسقط بصمت.
+ */
+const artFraction = (label: string) =>
+  z
+    .number({ error: `${label} يجب أن يكون رقماً` })
+    .min(0, `${label} بين 0 و1`)
+    .max(1, `${label} بين 0 و1`);
+
+export const ART_SCALE_MIN = 0.5;
+export const ART_SCALE_MAX = 2;
+
+const bannerArtPlacement = z
+  .object({
+    x: artFraction('الموضع الأفقي للصورة'),
+    y: artFraction('الموضع العمودي للصورة'),
+    scale: z
+      .number({ error: 'حجم الصورة يجب أن يكون رقماً' })
+      .min(ART_SCALE_MIN, `حجم الصورة بين ${ART_SCALE_MIN} و${ART_SCALE_MAX}`)
+      .max(ART_SCALE_MAX, `حجم الصورة بين ${ART_SCALE_MIN} و${ART_SCALE_MAX}`),
+  })
+  .strict();
+
 export const adminBannerUpdateSchema = z.object({
   imageUrl: imageUrl.optional(),
-  // كل لغةٍ مستقلة: تعديل العربية لا يلمس الكردية ولا العكس.
   ...bannerContent,
   placement: z.enum(BANNER_PLACEMENTS).optional(),
   destinationType: z.enum(BANNER_DESTINATIONS).optional(),
   destinationValue: z.string().trim().max(80).nullable().optional(),
   sortOrder: z.number().int().min(0).max(1000).optional(),
   isActive: z.boolean().optional(),
+  artPlacement: bannerArtPlacement.nullable().optional(),
+  /**
+   * التصميم الحرّ (105) — البنية هنا، وحدود لوحة الموضع في الخدمة (تعتمد على
+   * موضع البنر). التداخل بين النصّ والصورة مسموح. `null` = العودة للرسم القائم.
+   */
+  layout: bannerLayoutSchema.nullable().optional(),
 });
 
 export const adminGovernorateSchema = z.object({
@@ -519,7 +593,7 @@ export const adminGovernorateSchema = z.object({
 /** تعديل قسم فرعي — القسم الأب لا يتغيّر بعد الإنشاء. */
 export const adminSubcategoryUpdateSchema = z.object({
   name: arabicName('اسم القسم الفرعي').optional(),
-  nameCkb: optionalKurdish('اسم القسم الفرعي', { min: 2, max: 60 }),
+  nameCkb: retiredKurdish(),
   sortOrder: adminSortOrder.optional(),
   isActive: adminIsActive.optional(),
 });
@@ -743,11 +817,6 @@ export const adminProductsQuerySchema = z.object({
     .optional()
     .transform((v) => (v === undefined ? undefined : v === 'true')),
   selected: z
-    .enum(['true', 'false'])
-    .optional()
-    .transform((v) => (v === undefined ? undefined : v === 'true')),
-  /** `true` ← المنتجات التي ينقصها اسمٌ أو وصفٌ كردي وحدها (066). */
-  missingKurdish: z
     .enum(['true', 'false'])
     .optional()
     .transform((v) => (v === undefined ? undefined : v === 'true')),

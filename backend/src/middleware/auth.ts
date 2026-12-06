@@ -7,6 +7,7 @@ import { userRepo } from '../repositories/userRepo.js';
 import type { AdminSection } from '../domain/adminPermissions.js';
 import type { AuthUser } from '../types/index.js';
 import { Errors } from '../utils/errors.js';
+import { sessionIdOf, tokenSha256 } from '../services/sessionService.js';
 
 declare module 'express-serve-static-core' {
   interface Request {
@@ -31,6 +32,19 @@ function isUserId(sub: unknown): sub is string {
 /** موعد انتهاء الجلسة من `exp` (ثوانٍ) — `null` إن غاب. */
 function sessionExpiry(payload: jwt.JwtPayload): Date | null {
   return typeof payload.exp === 'number' ? new Date(payload.exp * 1000) : null;
+}
+
+/**
+ * ما تُعرف به جلسة التوكن في `auth_sessions` (STEP 94): `sid` إن حمله، وإلا تجزئته —
+ * توكنٌ قديم صدر قبل الجلسات، يبقى مقبولاً ما لم يخرج صاحبه به.
+ */
+function sessionLookup(rawToken: string, sessionId: string | undefined) {
+  return sessionId ? { sessionId } : { legacyTokenSha256: tokenSha256(rawToken) };
+}
+
+/** لحظة إصدار التوكن من `iat` — يقرؤها تجديد الجلسة ليحدّ تكراره. */
+function sessionIssued(payload: jwt.JwtPayload): Date | null {
+  return typeof payload.iat === 'number' ? new Date(payload.iat * 1000) : null;
 }
 
 /**
@@ -59,19 +73,22 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
     return next(Errors.unauthorized('مطلوب تسجيل الدخول'));
   }
 
+  const rawToken = header.slice(7);
   let payload: jwt.JwtPayload;
   try {
-    payload = jwt.verify(header.slice(7), config.jwtSecret) as jwt.JwtPayload;
+    payload = jwt.verify(rawToken, config.jwtSecret) as jwt.JwtPayload;
   } catch {
     return next(Errors.unauthorized('الرمز منتهي أو غير صالح'));
   }
 
-  if (!isUserId(payload.sub) || !payload.role) {
+  const sessionId = sessionIdOf(payload);
+  if (!isUserId(payload.sub) || !payload.role || sessionId === null) {
     return next(Errors.unauthorized('رمز غير صالح'));
   }
+  const session = sessionLookup(rawToken, sessionId);
 
   try {
-    const state = await userRepo.findAuthState(db, payload.sub);
+    const state = await userRepo.findAuthState(db, payload.sub, session);
     if (!state) {
       return next(Errors.unauthorized('الحساب غير موجود'));
     }
@@ -85,12 +102,24 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
     if (tokenVersion !== state.tokenVersion) {
       return next(Errors.unauthorized('انتهت صلاحية الجلسة — سجّل الدخول من جديد', 'SESSION_REVOKED'));
     }
+    // [STEP 94] بعد فحوص الحساب والنسخة كما كانت — لا قبلها: خروجُ هذا الجهاز
+    // (أو صفٌّ غائب لتوكنٍ له `sid`) يُنهي هذه الجلسة وحدها بالرمز نفسه.
+    if (state.sessionLive === false) {
+      return next(Errors.unauthorized('انتهت صلاحية الجلسة — سجّل الدخول من جديد', 'SESSION_REVOKED'));
+    }
 
     // الدور والرقم يُقرآن من القاعدة لا من التوكن: ترقيةُ أو تنزيلُ دور
     // يجب أن تسري فوراً، لا بعد أن يعيد المستخدم تسجيل الدخول.
     // [I18N] اللغة تُقرأ من الصفّ لا من التوكن: تبديلُها في الإعدادات يسري
     // على الطلب التالي مباشرةً، بلا انتظار انتهاء توكنٍ عمرُه سبعة أيام.
-    req.auth = { ...authUserFrom(state), sessionExpiresAt: sessionExpiry(payload), sessionTokenVersion: tokenVersion };
+    req.auth = {
+      ...authUserFrom(state),
+      sessionExpiresAt: sessionExpiry(payload),
+      sessionIssuedAt: sessionIssued(payload),
+      sessionTokenVersion: tokenVersion,
+      sessionId: sessionId ?? null,
+      legacyTokenSha256: session.legacyTokenSha256 ?? null,
+    };
     // [D3] «زبون نشط اليوم» — كتابةٌ واحدة لكل زبون في اليوم، ومطفأ افتراضياً.
     if (req.auth.role === 'customer') trackingService.customerActive(req.auth.id);
     return next();
@@ -184,16 +213,28 @@ export async function optionalAuthenticate(req: Request, _res: Response, next: N
   if (!header?.startsWith('Bearer ')) return next();
 
   try {
-    const payload = jwt.verify(header.slice(7), config.jwtSecret) as jwt.JwtPayload;
-    if (!isUserId(payload.sub)) return next();
+    const rawToken = header.slice(7);
+    const payload = jwt.verify(rawToken, config.jwtSecret) as jwt.JwtPayload;
+    const sessionId = sessionIdOf(payload);
+    if (!isUserId(payload.sub) || sessionId === null) return next();
+    const session = sessionLookup(rawToken, sessionId);
 
-    const state = await userRepo.findAuthState(db, payload.sub);
+    const state = await userRepo.findAuthState(db, payload.sub, session);
     if (!state || !state.isActive) return next();
 
     const tokenVersion = typeof payload.tv === 'number' ? payload.tv : 0;
     if (tokenVersion !== state.tokenVersion) return next();
+    // جلسةٌ خرجت = زائر هنا، كالتوكن المنتهي.
+    if (state.sessionLive === false) return next();
 
-    req.auth = { ...authUserFrom(state), sessionExpiresAt: sessionExpiry(payload), sessionTokenVersion: tokenVersion };
+    req.auth = {
+      ...authUserFrom(state),
+      sessionExpiresAt: sessionExpiry(payload),
+      sessionIssuedAt: sessionIssued(payload),
+      sessionTokenVersion: tokenVersion,
+      sessionId: sessionId ?? null,
+      legacyTokenSha256: session.legacyTokenSha256 ?? null,
+    };
   } catch {
     // توكن غير صالح على مسار عام — يُخدَم زائراً.
   }

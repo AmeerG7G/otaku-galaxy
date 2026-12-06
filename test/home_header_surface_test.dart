@@ -23,6 +23,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:otaku_galaxy/core/design_system/design_system.dart';
 import 'package:otaku_galaxy/features/auth/data/datasources/auth_local_storage.dart';
 import 'package:otaku_galaxy/features/auth/domain/entities/auth_session.dart';
+import 'package:otaku_galaxy/features/auth/domain/entities/session_renewal.dart';
 import 'package:otaku_galaxy/features/auth/domain/entities/account_request.dart';
 import 'package:otaku_galaxy/features/auth/domain/entities/user.dart';
 import 'package:otaku_galaxy/features/auth/domain/repositories/auth_repository.dart';
@@ -34,7 +35,6 @@ import 'package:otaku_galaxy/features/auth/domain/usecases/register_usecase.dart
 import 'package:otaku_galaxy/features/auth/domain/usecases/update_profile_usecase.dart';
 import 'package:otaku_galaxy/features/auth/presentation/cubit/auth_cubit.dart';
 import 'package:otaku_galaxy/features/home/presentation/screens/home_screen.dart';
-import 'package:otaku_galaxy/features/notifications/domain/entities/app_notification.dart';
 import 'package:otaku_galaxy/features/notifications/domain/repositories/notification_repository.dart';
 import 'package:otaku_galaxy/features/notifications/presentation/cubit/notifications_cubit.dart';
 import 'package:otaku_galaxy/features/products/domain/entities/category.dart';
@@ -90,11 +90,12 @@ class _EmptyProducts implements ProductRepository {
 
 class _NoNotifications implements NotificationRepository {
   @override
-  Future<List<AppNotification>> fetchAll() async => const [];
+  Future<NotificationPage> fetchPage({String? before, int limit = 30}) async =>
+      const NotificationPage(items: []);
   @override
   Future<void> markAllRead() async {}
   @override
-  Future<void> markRead(String id) async {}
+  Future<int?> markRead(String id) async => null;
 }
 
 class _StubAuthRepository implements AuthRepository {
@@ -126,6 +127,13 @@ class _StubAuthRepository implements AuthRepository {
     String? preferredLanguage,
   }) async => _user;
   @override
+  Future<void> endServerSession() async {}
+
+  @override
+  Future<SessionRenewal> renewSession() async =>
+      const SessionRenewal(renewed: false);
+
+  @override
   Future<AuthSession> changePassword({
     required String currentPassword,
     required String newPassword,
@@ -147,6 +155,9 @@ class _InMemoryAuthStorage implements AuthLocalStorage {
   Future<void> updateUser(String userJson) async {}
   @override
   Future<void> logout() async {}
+
+  @override
+  Future<void> replaceToken(String token) => saveSession(token, getUserJson() ?? '');
 }
 
 AuthCubit _authCubit() {

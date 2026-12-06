@@ -3,15 +3,7 @@ import jwt from 'jsonwebtoken';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { config } from '../src/config/index.js';
 import { db } from '../src/database/pool.js';
-import {
-  api,
-  createAdminUser,
-  purgeTestUsers,
-  registerAndLogin,
-  registerUploadedPhoto,
-  seedTestCatalog,
-  TEST_PASSWORD,
-} from './helpers.js';
+import { api, createAdminUser, purgeTestUsers, registerAndLogin, registerUploadedPhoto, seedTestCatalog, TEST_PASSWORD, registeredUser } from './helpers.js';
 
 /**
  * مصفوفة التخويل — الفاعل × المورد × الفعل (تدقيق الأمان 2026-09-21).
@@ -272,7 +264,7 @@ describe('Phase 3 — vertical privilege escalation (every admin endpoint)', () 
       .send({ username: 'معلَّق', phone: pendingPhone, password: TEST_PASSWORD, gender: 'male' })
       .expect(202);
     pendingRequestId = registered.body.data.request.id;
-    pendingUserId = registered.body.data.user.id;
+    pendingUserId = (await registeredUser(pendingPhone)).id;
   });
 
   afterAll(async () => {
@@ -286,6 +278,9 @@ describe('Phase 3 — vertical privilege escalation (every admin endpoint)', () 
     ['get', () => `/api/admin/products/${U}`],
     ['patch', () => `/api/admin/products/${U}`, { name: 'x' }],
     ['delete', () => `/api/admin/products/${U}`],
+    // الجدولة (100).
+    ['get', () => '/api/admin/products/schedule-alerts'],
+    ['post', () => `/api/admin/products/${U}/publication`, { action: 'hide' }],
     ['get', () => '/api/admin/categories'],
     ['post', () => '/api/admin/categories', { name: 'x', imageUrl: '/uploads/x.png' }],
     ['patch', () => `/api/admin/categories/${U}`, { name: 'x' }],
@@ -295,6 +290,15 @@ describe('Phase 3 — vertical privilege escalation (every admin endpoint)', () 
     ['post', () => '/api/admin/subcategories', { categoryId: U, name: 'x' }],
     ['patch', () => `/api/admin/subcategories/${U}`, { name: 'x' }],
     ['delete', () => `/api/admin/subcategories/${U}`],
+    ['get', () => '/api/admin/discount-campaigns'],
+    ['post', () => '/api/admin/discount-campaigns/preview', { amount: 1000, startsAt: '2026-12-01T00:00:00Z' }],
+    ['get', () => `/api/admin/discount-campaigns/${U}`],
+    ['post', () => '/api/admin/discount-campaigns', { name: 'x', amount: 1000, startsAt: '2026-12-01T00:00:00Z', productIds: [U] }],
+    ['patch', () => `/api/admin/discount-campaigns/${U}`, { name: 'y' }],
+    ['post', () => `/api/admin/discount-campaigns/${U}/publish`],
+    ['post', () => `/api/admin/discount-campaigns/${U}/pause`],
+    ['post', () => `/api/admin/discount-campaigns/${U}/resume`],
+    ['post', () => `/api/admin/discount-campaigns/${U}/end`],
     ['get', () => '/api/admin/banners'],
     ['post', () => '/api/admin/banners', { imageUrl: '/uploads/x.png' }],
     ['patch', () => `/api/admin/banners/${U}`, { isActive: false }],
@@ -322,6 +326,7 @@ describe('Phase 3 — vertical privilege escalation (every admin endpoint)', () 
     ['patch', () => `/api/admin/customers/${customer.userId}/birthday`, { day: 1, month: 1, reason: 'تصحيح' }],
     ['patch', () => `/api/admin/users/${customer.userId}/active`],
     ['get', () => `/api/admin/customers/${customer.userId}`],
+    ['get', () => `/api/admin/customers/${customer.userId}/push`],
     ['patch', () => `/api/admin/customers/${customer.userId}/password`, { newPassword: 'hijacked-pass-1' }],
     ['get', () => '/api/admin/account-requests'],
     ['get', () => `/api/admin/account-requests/${pendingRequestId}`],
@@ -371,6 +376,7 @@ describe('Phase 3 — vertical privilege escalation (every admin endpoint)', () 
     ['post', () => `/api/admin/products/${U}/costs`, { unitCost: 1000 }],
     ['get', () => '/api/admin/notifications/campaigns'],
     ['get', () => `/api/admin/notifications/campaigns/${U}`],
+    ['get', () => '/api/admin/birthday-rewards'],
     // STEP 67 — التحليلات (قراءةٌ فقط).
     ['get', () => '/api/admin/analytics/periods'],
     ['get', () => '/api/admin/analytics/overview'],
@@ -889,7 +895,11 @@ describe('Phase 6 — sensitive field exposure', () => {
   it('public auth responses (register, login, forgot-password, me) carry no hash, no token version', async () => {
     const phone = `077${Math.floor(10000000 + Math.random() * 89999999)}`;
     const register = await api.post('/api/auth/register').send({ username: 'مختبر', phone, password: TEST_PASSWORD, gender: 'male' }).expect(202);
-    expectNoSecrets(register.body);
+    // [099] سرّ تذكرة الدخول التلقائي يُعاد لصاحب الطلب مرةً واحدة عمداً — وحده
+    // وبشكله بالضبط (انظر `registration-claim.test.ts`)؛ لا شيء غيره تحت مفتاحٍ حسّاس.
+    const { claim, ...registerRest } = register.body.data;
+    expect(Object.keys(claim).sort()).toEqual(['expiresAt', 'id', 'secret']);
+    expectNoSecrets({ ...register.body, data: registerRest });
     expect(register.body.data.token).toBeUndefined();
     const login = await api.post('/api/auth/login').send({ phone: A.phone, password: A.password }).expect(200);
     // التوكن نفسه مسموح — لكن لا شيء غيره تحت مفتاحٍ حسّاس.
@@ -904,9 +914,11 @@ describe('Phase 6 — sensitive field exposure', () => {
     expect(Object.keys(forgot.body.data.request).sort()).toEqual(['createdAt', 'id', 'status']);
   });
 
-  it('the JWT payload carries only sub, role, phone, tv, iat, exp', async () => {
+  it('the JWT payload carries only sub, role, phone, tv, sid, iat, exp', async () => {
     const decoded = jwt.decode(A.token) as Record<string, unknown>;
-    expect(Object.keys(decoded).sort()).toEqual(['exp', 'iat', 'phone', 'role', 'sub', 'tv']);
+    // `sid` (STEP 94) is an opaque random session id — the row in auth_sessions.
+    expect(Object.keys(decoded).sort()).toEqual(['exp', 'iat', 'phone', 'role', 'sid', 'sub', 'tv']);
+    expect(decoded.sid).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(JSON.stringify(decoded)).not.toMatch(BCRYPT_PATTERN);
   });
 
@@ -928,6 +940,7 @@ describe('Phase 6 — sensitive field exposure', () => {
     for (const path of [
       `/api/admin/customers/${A.userId}`,
       `/api/admin/customers/${A.userId}/points`,
+      `/api/admin/customers/${A.userId}/push`,
       `/api/admin/orders/${aOrderId}`,
       `/api/admin/account-requests/${pendingRequestId}`,
       `/api/admin/account-requests/${resetRequestId}`,
@@ -1016,9 +1029,8 @@ describe('Phase 7/8 — registration approval and admin-mediated reset', () => {
         tokenVersion: 0,
       })
       .expect(202);
-    expect(res.body.data.user.role).toBe('customer');
-    expect(res.body.data.user.isPhoneVerified).toBe(false);
-    const row = await db.query<{ role: string; phone_verified_at: Date | null }>('SELECT role, phone_verified_at FROM users WHERE id = $1', [res.body.data.user.id]);
+    expect(res.body.data.user).toBeUndefined(); // الإيصال وحده (STEP 88)
+    const row = await db.query<{ role: string; phone_verified_at: Date | null }>('SELECT role, phone_verified_at FROM users WHERE id = $1', [(await registeredUser(phone)).id]);
     expect(row.rows[0]).toEqual({ role: 'customer', phone_verified_at: null });
     expectDenied(await api.post('/api/auth/login').send({ phone, password: TEST_PASSWORD }), 403, 'ACCOUNT_PENDING_APPROVAL');
   });

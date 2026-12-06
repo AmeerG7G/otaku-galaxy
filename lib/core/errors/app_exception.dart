@@ -13,7 +13,6 @@ class AppException implements Exception {
     this.statusCode,
     this.code,
     this.messageKey,
-    this.retryAfterSeconds,
   });
 
   final String message;
@@ -33,12 +32,14 @@ class AppException implements Exception {
   /// ويرسلها مصرَّفةً، وترجمتُها هنا تحريف.
   final String? messageKey;
 
-  /// ‏429: بعد كم ثانية تُقبل المحاولة التالية (`error.retryAfterSeconds`).
-  /// `null` حين لا يقولها الخادم.
-  final int? retryAfterSeconds;
-
   /// هل رفض الخادم الجلسة فعلاً؟ (بخلاف تعذّر الوصول إليه)
   bool get isUnauthorized => statusCode == 401;
+
+  /// هل قال الخادم صراحةً إن الجلسة انتهت؟ 401 برمز توكنٍ معروف، أو 403
+  /// لحسابٍ موقوف. 401 بلا رمز (ردٌّ ليس من الـAPI) **ليس** نهاية جلسة.
+  bool get endsSession =>
+      (statusCode == 401 && (code == 'UNAUTHORIZED' || code == 'SESSION_REVOKED')) ||
+      (statusCode == 403 && code == 'ACCOUNT_SUSPENDED');
 
   @override
   String toString() => message;

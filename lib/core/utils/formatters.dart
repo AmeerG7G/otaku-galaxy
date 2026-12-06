@@ -11,6 +11,15 @@ String formatPrice(BuildContext context, num price) {
 String formatProductPrice(BuildContext context, Product product) =>
     product.priceAnnounced
         ? formatPrice(context, product.price)
+        : notOnSaleLabel(context, product);
+
+/// ما يُقال مكان السعر وعلى الزرّ المعطَّل لمنتجٍ لا يُشترى بعد: موعد فتح البيع
+/// لـ«قريباً» المجدول (100)، وإلا «السعر لم يُعلن بعد» (084).
+String notOnSaleLabel(BuildContext context, Product product) =>
+    product.saleStartsAt != null
+        ? context.strings.p('saleStartsOn', {
+            'date': formatStoreIsoDateTime(product.saleStartsAt!),
+          })
         : context.strings('priceNotAnnounced');
 
 /// إزاحة توقيت المتجر (بغداد) — UTC+03:00 ثابتة، العراق بلا توقيت صيفي منذ ٢٠٠٨.
@@ -32,6 +41,28 @@ String formatStoreIsoDate(DateTime instant) {
   final day = storeCalendarDate(instant);
   String two(int v) => v.toString().padLeft(2, '0');
   return '${day.year.toString().padLeft(4, '0')}-${two(day.month)}-${two(day.day)}';
+}
+
+/// لحظةٌ بتوقيت المتجر: «2027-02-23 09:00» — والوقت يُحذف متى كان منتصف الليل
+/// («2027-02-23»)، فموعدٌ ضُبط يوماً لا يُقرأ «00:00». رقمي بنظام ٢٤ ساعة كاليوم
+/// (STEP 77)، مستقلٌّ عن منطقة الجهاز. لموعد فتح البيع (100): البيع يُفتح في
+/// ساعته، ومن يرى اليوم وحده صباحاً يظنّه مفتوحاً.
+String formatStoreIsoDateTime(DateTime instant) {
+  final store = instant.toUtc().add(storeUtcOffset);
+  final date = formatStoreIsoDate(instant);
+  if (store.hour == 0 && store.minute == 0) return date;
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '$date ${two(store.hour)}:${two(store.minute)}';
+}
+
+/// موعد انتهاء عرضٍ (102) `YYYY-MM-DD HH:mm` بتوقيت المتجر — **بالساعة دائماً**.
+///
+/// خلافاً لـ[formatStoreIsoDateTime]: عرضٌ ينتهي منتصف الليل يُقرأ «2026-12-05»
+/// وحده كأنه سارٍ طوال ذلك اليوم، وهو منتهٍ في أوّله. بتوقيت بغداد لا الهاتف.
+String formatStoreOfferEnd(DateTime instant) {
+  final store = instant.toUtc().add(storeUtcOffset);
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${formatStoreIsoDate(instant)} ${two(store.hour)}:${two(store.minute)}';
 }
 
 void showSnackBar(BuildContext context, String message) {

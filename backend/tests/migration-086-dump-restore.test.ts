@@ -194,9 +194,11 @@ describe.skipIf(missing !== null)('الهجرة 086 — pg_dump ← pg_restore -
     await restored.query('VACUUM ANALYZE products');
   }, 120_000);
 
-  it.each(Object.entries(INDEXES) as Array<['ar' | 'ckb', string]>)(
+  // المحتوى عربيٌّ وحده (2026-11-23): البحث بالمستند العربي في كل واجهة. الفهرس
+  // الكردي باقٍ في المخطّط (وتُفحص استعادته أعلاه) ولا يستعمله المستودع.
+  it.each([['ar', INDEXES.ar]] as Array<['ar', string]>)(
     '[CRITICAL] بحث المستودع (%s) على القاعدة المستعادة يمرّ بفهرس لغته %s',
-    async (locale, index) => {
+    async (_locale, index) => {
       expect(restored, 'الاستعادة لم تنجح').toBeDefined();
       const pool = restored!;
       // الجمل التي يُصدرها المستودع نفسه — لا نسخةً منها في الاختبار.
@@ -207,7 +209,7 @@ describe.skipIf(missing !== null)('الهجرة 086 — pg_dump ← pg_restore -
           return pool.query(text, values);
         },
       } as unknown as pg.Pool;
-      const result = await productRepo.search(recording, 'one piece', 1, 12, locale);
+      const result = await productRepo.search(recording, 'one piece', 1, 12);
       // «يحتوي» لا «يساوي»: ملفّاتٌ أسبق تترك في المصدر امتياز «One Piece Test» مربوطاً
       // بمنتج، فيدخل النسخة ويطابق عبر الامتياز — العدد يتبع ترتيب الملفّات.
       expect(result.items.map((p) => p.nameAr)).toContain('One Piece لوفي');

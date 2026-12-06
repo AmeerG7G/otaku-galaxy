@@ -20,6 +20,8 @@ export interface OutboxRow {
   body: string;
   data: Record<string, unknown>;
   attempts: number;
+  /** [STEP 97] بصمات SHA-256 لرموز قبلت FCM الرسالة لها في محاولة سابقة (107). */
+  accepted_token_hashes: string[];
 }
 
 /** أحداث المسؤول، والقسم الذي يلزم امتلاكه لتلقّيها. */
@@ -27,6 +29,8 @@ export const ADMIN_PUSH_EVENTS = {
   new_order: 'orders',
   account_request: 'account_requests',
   restock_request: 'restock',
+  /** تعذّر فتح بيع منتجٍ مجدول (100). */
+  product_schedule: 'products',
 } as const satisfies Record<string, AdminSection>;
 
 export type AdminPushEvent = keyof typeof ADMIN_PUSH_EVENTS;
@@ -52,7 +56,79 @@ export interface DeviceCounts {
 
 const NO_DEVICES: DeviceCounts = { accepted: 0, invalid: 0, transient: 0 };
 
+/**
+ * جهاز زبونٍ يُرسَل إليه — شرطٌ واحد للإرسال ولمعاينة الجمهور في اللوحة.
+ *
+ * [STEP 95] جهازٌ مربوطٌ بجلسة (١٠٤) يستقبل ما دامت حيّة: جلسةٌ أُبطلت أو انتهت
+ * لا تُرنّ هاتفاً حتى لو فات إلغاءَ تسجيله شيء. بلا جلسة = تسجيلٌ أقدم من ١٠٤
+ * يبقى كما كان (والجلسات المحذوفة تُعطِّل أجهزتها قبل حذفها — authSessionRepo.prune).
+ */
+export function liveCustomerDevice(alias: string): string {
+  return `${alias}.is_active
+          AND (${alias}.session_id IS NULL OR EXISTS (
+                SELECT 1 FROM auth_sessions s
+                 WHERE s.id = ${alias}.session_id AND s.revoked_at IS NULL AND s.expires_at > now()))`;
+}
+
+/** [STEP 97] جهاز زبونٍ كما تعرضه اللوحة — بلا رمز المزوّد. */
+export interface CustomerDeviceView {
+  id: string;
+  platform: string;
+  /** يصله الدفع الآن: مفعّل ومرتبط بجلسةٍ حيّة (أو قديمٌ بلا جلسة). */
+  reachable: boolean;
+  /** سبب عدم الوصول: `inactive` (عُطّل: خروج، رمز ميت، خامل) أو `session_ended`. */
+  reason: 'inactive' | 'session_ended' | null;
+  lastSeenAt: string;
+  createdAt: string;
+}
+
+export interface CustomerPushView {
+  id: string;
+  type: string | null;
+  title: string;
+  status: string;
+  attempts: number;
+  lastError: string | null;
+  devicesAccepted: number | null;
+  createdAt: string;
+  sentAt: string | null;
+}
+
 export const pushOutboxRepo = {
+  /**
+   * [STEP 97] أجهزة الزبون وآخر دفعاته — لدعم «لماذا لم يصله الإشعار؟».
+   * لا يُعاد الرمز ولا جزءٌ منه: معرّف الصفّ يكفي للتمييز بين الأجهزة.
+   */
+  async customerDevices(db: pg.Pool | pg.PoolClient, userId: string): Promise<CustomerDeviceView[]> {
+    const { rows } = await db.query<CustomerDeviceView>(
+      `SELECT d.id::text AS id, d.platform,
+              (${liveCustomerDevice('d')}) AS reachable,
+              CASE WHEN NOT d.is_active THEN 'inactive'
+                   WHEN NOT (${liveCustomerDevice('d')}) THEN 'session_ended' END AS reason,
+              d.last_seen_at AS "lastSeenAt", d.created_at AS "createdAt"
+         FROM device_tokens d
+        WHERE d.user_id = $1
+        ORDER BY (${liveCustomerDevice('d')}) DESC, d.last_seen_at DESC
+        LIMIT 20`,
+      [userId],
+    );
+    return rows;
+  },
+
+  async recentCustomerPushes(db: pg.Pool | pg.PoolClient, userId: string, limit = 10): Promise<CustomerPushView[]> {
+    const { rows } = await db.query<CustomerPushView>(
+      `SELECT o.id::text AS id, o.data->>'type' AS type, o.title, o.status, o.attempts,
+              o.last_error AS "lastError", o.devices_accepted AS "devicesAccepted",
+              o.created_at AS "createdAt", o.sent_at AS "sentAt"
+         FROM push_outbox o
+        WHERE o.user_id = $1 AND o.audience = 'customer'
+        ORDER BY o.created_at DESC, o.id DESC
+        LIMIT $2`,
+      [userId, limit],
+    );
+    return rows;
+  },
+
   /**
    * التقاط دفعةٍ مستحقّة وحجزها — في معاملةٍ قصيرة لا تمتدّ إلى الشبكة.
    *
@@ -73,7 +149,7 @@ export const pushOutboxRepo = {
            FOR UPDATE SKIP LOCKED
         )
         RETURNING o.id::text AS id, o.audience, o.user_id, o.notification_id, o.event_key,
-                  o.title, o.body, o.data, o.attempts`,
+                  o.title, o.body, o.data, o.attempts, o.accepted_token_hashes`,
       [limit, CLAIM_LEASE_SECONDS],
     );
     return rows;
@@ -119,13 +195,26 @@ export const pushOutboxRepo = {
     return rowCount === 1;
   },
 
-  /** إعادة المحاولة لاحقاً — الصفّ يبقى معلَّقاً وموعده يتباعد. */
-  async scheduleRetry(db: pg.Pool | pg.PoolClient, row: ClaimedRef, delaySeconds: number, reason: string) {
+  /**
+   * إعادة المحاولة لاحقاً — الصفّ يبقى معلَّقاً وموعده يتباعد.
+   *
+   * [STEP 97] `acceptedHashes`: بصمات رموز قبلتها FCM في هذه المحاولة — تُضاف إلى
+   * ما سبق فلا تُرسل إليها المحاولة التالية مرةً ثانية.
+   */
+  async scheduleRetry(
+    db: pg.Pool | pg.PoolClient,
+    row: ClaimedRef,
+    delaySeconds: number,
+    reason: string,
+    acceptedHashes: string[] = [],
+  ) {
     const { rowCount } = await db.query(
       `UPDATE push_outbox
-          SET next_attempt_at = now() + make_interval(secs => $3), last_error = $4
+          SET next_attempt_at = now() + make_interval(secs => $3), last_error = $4,
+              accepted_token_hashes = ARRAY(
+                SELECT DISTINCT h FROM unnest(accepted_token_hashes || $5::text[]) AS h ORDER BY h)
         WHERE id = $1 AND status = 'pending' AND attempts = $2`,
-      [row.id, row.attempts, delaySeconds, reason],
+      [row.id, row.attempts, delaySeconds, reason, acceptedHashes],
     );
     return rowCount === 1;
   },
@@ -207,7 +296,7 @@ export const pushOutboxRepo = {
     const { rows } = await db.query<{ token: string }>(
       `SELECT d.token FROM device_tokens d
          JOIN users u ON u.id = d.user_id AND u.role = 'customer' AND u.is_active
-        WHERE d.user_id = $1 AND d.is_active`,
+        WHERE d.user_id = $1 AND ${liveCustomerDevice('d')}`,
       [userId],
     );
     return rows.map((row) => row.token);

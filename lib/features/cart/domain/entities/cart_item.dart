@@ -1,17 +1,14 @@
-import '../../../../core/l10n/bilingual_text.dart';
+import '../../../../core/l10n/content_text.dart';
 import '../../../products/domain/entities/product.dart';
-import '../../../settings/presentation/cubit/locale_cubit.dart';
 
 /// لون سطر سلة أو طلب (STEP 74) كما أرسله الخادم مع السطر.
 ///
-/// [CRITICAL] في السطر `variantColorName` **عربي** (كـ`productName`)؛ الاسم
-/// المعروض يُختار من `variantColorNameAr`/`variantColorNameCkb` بلغة الواجهة
-/// الآن ([nameIn]) — الكردية الناقصة تسقط إلى العربية. في الطلب هو **لقطة**
-/// وقت الطلب: تعديل اللون أو حذفه لاحقاً لا يغيّره.
+/// [CRITICAL] الاسم **عربي** كاسم المنتج في كل لغة واجهة (محتوى تجاري). في
+/// الطلب هو **لقطة** وقت الطلب: تعديل اللون أو حذفه لاحقاً لا يغيّره.
 class LineColor {
   const LineColor({
     required this.variantId,
-    required this.names,
+    required this.name,
     this.colorHex,
     this.kind = VariantKind.color,
   });
@@ -23,12 +20,11 @@ class LineColor {
     final hex = json['variantColorHex']?.toString().trim();
     return LineColor(
       variantId: id,
-      names: BilingualText.fromJson(
+      name: ContentText.fromJson(
         json,
         arKey: 'variantColorNameAr',
-        ckbKey: 'variantColorNameCkb',
         legacyKey: 'variantColorName',
-      ),
+      ).ar,
       colorHex: hex == null || hex.isEmpty ? null : hex,
       // لقطة الطلب أو المنتج الحالي للعربة (090)؛ الغائب لون.
       kind: VariantKind.parse(json['variantKind']),
@@ -36,13 +32,11 @@ class LineColor {
   }
 
   final String variantId;
-  final BilingualText names;
+  final String name;
   final String? colorHex;
 
   /// ما يمثّله الخيار — يسمّي السطر «اللون:» أو «التصميم:» أو «المقاس:».
   final VariantKind kind;
-
-  String nameIn(AppLanguage language) => names.of(language);
 }
 
 class CartItem {
@@ -95,9 +89,9 @@ class CartItem {
 }
 
 /// اسم السطر للعرض في جملة («المنتج — اللون»)، بالصيغة التي يكتبها الخادم في
-/// رسائله. سطرٌ بلا لون = اسم المنتج وحده.
-String lineDisplayName(CartItem item, AppLanguage language) {
-  final name = localizedProductName(item.product, language);
+/// رسائله. سطرٌ بلا لون = اسم المنتج وحده. الاسمان عربيان في كل واجهة.
+String lineDisplayName(CartItem item) {
+  final name = item.product.nameAr;
   final color = item.color;
-  return color == null ? name : '$name — ${color.nameIn(language)}';
+  return color == null ? name : '$name — ${color.name}';
 }

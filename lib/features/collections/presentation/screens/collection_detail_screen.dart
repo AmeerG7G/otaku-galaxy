@@ -134,7 +134,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
       title: context.strings('removeFromCollection'),
       message:
           context.strings.p('removeFromCollectionConfirm', {
-            'name': localizedProductName(product, context.language),
+            'name': product.nameAr,
           }),
       confirmLabel: context.strings('remove'),
       cancelLabel: context.strings('cancel'),
@@ -143,7 +143,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
       messageTranslations: [
         for (final l in AppLanguage.values)
           AppStrings.of(l).p('removeFromCollectionConfirm', {
-            'name': localizedProductName(product, l),
+            'name': product.nameAr,
           }),
       ],
     );

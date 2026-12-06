@@ -8,6 +8,7 @@ import 'dart:convert';
 
 import 'package:otaku_galaxy/features/auth/data/datasources/auth_local_storage.dart';
 import 'package:otaku_galaxy/features/auth/domain/entities/auth_session.dart';
+import 'package:otaku_galaxy/features/auth/domain/entities/session_renewal.dart';
 import 'package:otaku_galaxy/features/auth/domain/entities/account_request.dart';
 import 'package:otaku_galaxy/features/auth/domain/entities/user.dart';
 import 'package:otaku_galaxy/features/auth/domain/repositories/auth_repository.dart';
@@ -64,6 +65,15 @@ class StubAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<void> endServerSession() async {}
+
+  @override
+  Future<SessionRenewal> renewSession() async =>
+
+      const SessionRenewal(renewed: false);
+
+
+  @override
   Future<AuthSession> changePassword({
     required String currentPassword,
     required String newPassword,
@@ -89,6 +99,9 @@ class InMemoryAuthStorage implements AuthLocalStorage {
   Future<void> updateUser(String userJson) async {}
   @override
   Future<void> logout() async {}
+
+  @override
+  Future<void> replaceToken(String token) => saveSession(token, getUserJson() ?? '');
 }
 
 /// مكعّب مصادقة جاهز بجلسة صاحبها بالجنس المطلوب (`null` = مجهول).
@@ -103,5 +116,31 @@ AuthCubit stubAuthCubit({String? gender}) {
     getMeUsecase: GetMeUsecase(repo),
     updateProfileUsecase: UpdateProfileUsecase(repo),
     changePasswordUsecase: ChangePasswordUsecase(repo),
+  );
+}
+
+/// مكعّب مصادقة على مخزنٍ يمرّره الاختبار — لاختبارات الجلسة والتجديد.
+AuthCubit buildStubAuthCubit({
+  required AuthLocalStorage storage,
+  Future<SessionRenewal> Function()? renewSession,
+  DateTime Function()? clock,
+  Future<void> Function()? beforeLogout,
+  Future<void> Function()? endServerSession,
+  Duration endServerSessionTimeout = const Duration(seconds: 5),
+}) {
+  final repo = StubAuthRepository(stubUser());
+  return AuthCubit(
+    localStorage: storage,
+    loginUsecase: LoginUsecase(repo),
+    registerUsecase: RegisterUsecase(repo),
+    forgotPasswordUsecase: ForgotPasswordUsecase(repo),
+    getMeUsecase: GetMeUsecase(repo),
+    updateProfileUsecase: UpdateProfileUsecase(repo),
+    changePasswordUsecase: ChangePasswordUsecase(repo),
+    renewSession: renewSession,
+    clock: clock,
+    beforeLogout: beforeLogout,
+    endServerSession: endServerSession,
+    endServerSessionTimeout: endServerSessionTimeout,
   );
 }

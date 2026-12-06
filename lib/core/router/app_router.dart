@@ -6,9 +6,6 @@ import '../../features/auth/presentation/screens/account_pending_screen.dart';
 import '../../features/auth/presentation/screens/forgot_password_screen.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/auth/presentation/screens/register_screen.dart';
-import '../../features/whatsapp_signup/data/whatsapp_signup_repository.dart';
-import '../../features/whatsapp_signup/data/whatsapp_signup_store.dart';
-import '../../features/whatsapp_signup/presentation/whatsapp_signup_screen.dart';
 import '../../features/account/presentation/screens/account_screen.dart';
 import '../../features/cart/presentation/screens/cart_screen.dart';
 import '../../features/categories/presentation/screens/categories_screen.dart';
@@ -18,6 +15,7 @@ import '../../features/collections/presentation/screens/collection_detail_screen
 import '../../features/community/presentation/screens/community_screen.dart';
 import '../../features/notifications/presentation/screens/notifications_screen.dart';
 import '../../features/points/presentation/screens/galaxy_points_screen.dart';
+import '../../features/birthday/presentation/screens/birthday_reward_screen.dart';
 import '../../features/reviews/presentation/screens/rate_order_screen.dart';
 import '../../features/reviews/presentation/screens/review_submitted_screen.dart';
 import '../../features/reviews/presentation/screens/write_review_screen.dart';
@@ -66,9 +64,6 @@ class AppRouter extends RootStackRouter {
     AutoRoute(page: OnboardingRoute.page, path: '/onboarding'),
     AutoRoute(page: LoginRoute.page, path: '/login'),
     AutoRoute(page: RegisterRoute.page, path: '/register'),
-    // التسجيل عبر واتساب — يُعرض زرّه فقط حين يقول الخادم إن المسار مفعَّل
-    // (`WHATSAPP_VERIFY_MODE=auto`). يسبق أي جلسة فلا يُحمى بفاحص المصادقة.
-    AutoRoute(page: WhatsAppSignupRoute.page, path: '/register/whatsapp'),
     AutoRoute(page: ForgotPasswordRoute.page, path: '/forgot-password'),
     // «طلبك قيد المراجعة» — بعد التسجيل وبعد نسيان كلمة المرور. يسبق أي
     // جلسة فلا يُحمى بفاحص المصادقة.
@@ -137,6 +132,12 @@ class AppRouter extends RootStackRouter {
     AutoRoute(
       page: GalaxyPointsRoute.page,
       path: '/galaxy-points',
+      guards: [AuthGuard()],
+    ),
+    // هدية عيد الميلاد (STEP 96) — يفتحها إشعار الميلاد.
+    AutoRoute(
+      page: BirthdayRewardRoute.page,
+      path: '/birthday-reward',
       guards: [AuthGuard()],
     ),
     AutoRoute(

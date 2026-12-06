@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/l10n/app_strings.dart';
@@ -7,6 +10,7 @@ import '../../../../core/router/app_router.dart';
 import '../../../visuals/domain/visual_slot.dart';
 import '../../../visuals/presentation/character_artwork.dart';
 import '../../domain/entities/account_request.dart';
+import '../cubit/auth_cubit.dart';
 
 /// شاشة «طلبك قيد المراجعة» — بعد التسجيل وبعد نسيان كلمة المرور.
 ///
@@ -18,6 +22,15 @@ import '../../domain/entities/account_request.dart';
 /// التصميم هو تصميم شاشة نجاح الطلب نفسه (`OrderSuccessView`): رسمٌ طافٍ،
 /// عنوان، كبسولة حالة، ملاحظة، ثم «الخطوات الجاية» — الزبون يعرف هذا
 /// النمط من الطلبات، ونفس الوعد: «سنتواصل معك عبر واتساب».
+///
+/// [2026-11-23] الدخول التلقائي بعد الموافقة: إن حفظ التسجيلُ تذكرةً على هذا
+/// الجهاز، فالخطوة الثالثة تقول إن الدخول تلقائي — فتحُ التطبيق أو العودة إليه
+/// يسأل الخادم وحده (`AuthCubit.loadSession` و`PendingRegistrationWatcher`).
+/// بلا تذكرة تبقى الشاشة كما كانت: الدخول اليدوي بكلمة المرور.
+///
+/// [2026-12-05] لا زرّ «التحقق من الموافقة الآن»: لم يطلبه المالك (متطلَّب
+/// STEP 89 = دخولٌ تلقائي عند الفتح أو العودة، بلا خطوة)، وكان خطوة تحقّق
+/// إضافية تُربك، ورفع الأزرار السفلية فحجب لوحة الخطوات. لا يُعاد ولا يُستبدل.
 @RoutePage()
 class AccountPendingScreen extends StatefulWidget {
   const AccountPendingScreen({super.key, required this.kind});
@@ -34,6 +47,20 @@ class _AccountPendingScreenState extends State<AccountPendingScreen>
     vsync: this,
     duration: const Duration(milliseconds: 4600),
   )..repeat(reverse: true);
+
+  /// على هذا الجهاز تذكرةُ دخولٍ تلقائي لهذا التسجيل؟
+  bool _autoLogin = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_isRegistration) unawaited(_loadAutoLogin());
+  }
+
+  Future<void> _loadAutoLogin() async {
+    final has = await context.read<AuthCubit>().hasPendingRegistration();
+    if (mounted && has != _autoLogin) setState(() => _autoLogin = has);
+  }
 
   @override
   void dispose() {
@@ -53,10 +80,10 @@ class _AccountPendingScreenState extends State<AccountPendingScreen>
     final titleKey = _isRegistration ? 'accountPendingTitle' : 'resetPendingTitle';
     final bodyKey = _isRegistration ? 'accountPendingBody' : 'resetPendingBody';
     final steps = _isRegistration
-        ? const [
+        ? [
             'stepAdminContactsWhatsapp',
             'stepAdminApprovesAccount',
-            'stepLoginWithPassword',
+            _autoLogin ? 'stepAutoLoginAfterApproval' : 'stepLoginWithPassword',
           ]
         : const [
             'stepAdminContactsWhatsapp',
@@ -160,6 +187,29 @@ class _AccountPendingScreenState extends State<AccountPendingScreen>
                             ],
                           ),
                         ),
+                        // [SECURITY] (2026-11-20) الخادم يردّ على الرقم المسجَّل
+                        // سلفاً بالإيصال نفسه (لا تعداد)، فصاحب الحساب الذي
+                        // نسيه يُدَلّ هنا على الدخول أو الاستعادة.
+                        if (_isRegistration) ...[
+                          const SizedBox(height: 16),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 300),
+                            child: BoundedText(
+                              context.strings('accountPendingAlreadyRegisteredHint'),
+                              textKey: const Key('account_pending_already_registered_hint'),
+                              maxLines: 6,
+                              minScale: 1,
+                              reserveFor: AppStrings.across('accountPendingAlreadyRegisteredHint'),
+                              alignment: Alignment.topCenter,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontSize: 12.5,
+                                height: 1.8,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),

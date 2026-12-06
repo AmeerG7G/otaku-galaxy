@@ -1,4 +1,4 @@
-import '../../../../core/l10n/bilingual_text.dart';
+import '../../../../core/l10n/content_text.dart';
 import '../../../../core/network/media_url.dart';
 import '../../../../core/constants/api_endpoints.dart';
 import '../../../../core/network/api_client.dart';
@@ -82,18 +82,16 @@ class CartRepositoryImpl implements CartRepository {
   /// يبني [CartItem] من سطرٍ واحد من الخادم.
   CartItem _mapLine(Map<String, dynamic> line) {
     final image = resolveMediaUrl(line['productImage'] as String?);
-    // الاسم بلغتيه (066) — السلة تتبدّل مع لغة الواجهة بلا جلبٍ ثانٍ، والناقص
-    // كردياً يبقى `null` صريحاً. `productName` (العربي) لردٍّ أقدم وحده.
-    final names = BilingualText.fromJson(
+    // الاسم عربيٌّ في كل واجهة؛ `productName` لردٍّ أقدم وحده.
+    final name = ContentText.fromJson(
       line,
       arKey: 'productNameAr',
-      ckbKey: 'productNameCkb',
       legacyKey: 'productName',
     );
     final product = Product(
       id: line['productId']?.toString() ?? '',
-      nameAr: names.ar,
-      nameCkb: names.ckb,
+      nameAr: name.ar,
+      // سعر السطر من الخادم — سعر التصميم الخاص (096) إن كان له، وإلا سعر المنتج.
       price: (line['unitPrice'] as num?)?.toDouble() ?? 0,
       images: image != null && image.isNotEmpty ? [image] : const [],
       stock: line['stock'] as int? ?? 0,
@@ -103,6 +101,12 @@ class CartRepositoryImpl implements CartRepository {
       deliveryPromoAmount:
           (line['deliveryPromoAmount'] as num?)?.toDouble() ?? 0,
       pairPrice: (line['pairPrice'] as num?)?.toDouble(),
+      // حملة الخصم (102): `unitPrice` بعد الخصم، والأصلي والنسبة من الخادم —
+      // لا يُطرح ولا يُقسَم شيءٌ هنا.
+      previousPrice: (line['originalUnitPrice'] as num?)?.toDouble(),
+      discountPercent: (line['campaignPercent'] as num?)?.toInt(),
+      campaignDiscount: (line['campaignDiscount'] as num?)?.toDouble(),
+      campaignEndsAt: DateTime.tryParse(line['campaignEndsAt']?.toString() ?? ''),
     );
     return CartItem(
       product: product,

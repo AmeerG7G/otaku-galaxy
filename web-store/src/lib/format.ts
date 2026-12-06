@@ -66,7 +66,46 @@ export function displayRestockAt(
   return product.stock <= 0 ? product.restockAt : null;
 }
 
+/**
+ * «ذكرني» (2026-11-20): a product whose price is not announced and whose expected
+ * date is still ahead — the same rule as the API (`isReminderEligible`) and the app
+ * (`Product.remindMeEligible`). The catalog never returns an inactive product to a
+ * shopper, so "active" is implied. No date, or a past date: no button.
+ */
+export function isReminderEligible(
+  product: { price: number | null; restockAt: string | null },
+  now: Date = new Date(),
+): boolean {
+  if (product.price !== null || !product.restockAt || Number.isNaN(Date.parse(product.restockAt))) return false;
+  return new Date(product.restockAt) > now;
+}
+
 export const COMING_SOON = 'قريباً يتوفر';
+
+/**
+ * «2027-02-23 09:00» in the store's timezone, like the app's
+ * `formatStoreIsoDateTime`: the time is dropped at midnight («2027-02-23»), so a
+ * day-only schedule never reads «00:00». Numeric, 24-hour.
+ */
+export function formatStoreDateTime(value: string | Date): string {
+  const store = new Date((typeof value === 'string' ? new Date(value) : value).getTime() + STORE_OFFSET_MS);
+  const date = formatStoreDate(value);
+  if (store.getUTCHours() === 0 && store.getUTCMinutes() === 0) return date;
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${date} ${two(store.getUTCHours())}:${two(store.getUTCMinutes())}`;
+}
+
+/**
+ * What replaces the price (and the add-to-cart button) on a product that cannot
+ * be bought yet: the sales date of a scheduled «coming soon» product (100), the
+ * app's `notOnSaleLabel` — the Baghdad calendar day, numeric — otherwise the
+ * price-not-announced label (084). Never compared with the browser clock: the
+ * API sends the date only while sales are still closed.
+ */
+export function notOnSaleLabel(product: { availableForSaleAt?: string | null }): string {
+  const at = product.availableForSaleAt;
+  return at && !Number.isNaN(Date.parse(at)) ? `قريباً — يُطرح للبيع ${formatStoreDateTime(at)}` : PRICE_COMING_SOON;
+}
 
 const STATUS_LABELS: Record<string, string> = {
   PENDING_ADMIN_CONFIRMATION: 'بانتظار تأكيد الإدارة',
@@ -101,4 +140,14 @@ export function formatDateTime(value: string | Date): string {
 /** "+9647XXXXXXXXX" (stored form) → "07XXXXXXXXX" (what Iraqi customers type and read). */
 export function localPhone(e164: string): string {
   return e164.startsWith('+964') ? `0${e164.slice(4)}` : e164;
+}
+
+/**
+ * «ينتهي العرض: 2026/12/05 21:00» — a discount campaign's end (102) in the
+ * store's timezone, or `null` when there is no campaign or it has no end.
+ * The date comes from the API; nothing is computed about the price here.
+ */
+export function campaignEndsLabel(endsAt: string | null | undefined): string | null {
+  if (!endsAt || Number.isNaN(Date.parse(endsAt))) return null;
+  return `ينتهي العرض: ${formatDateTime(endsAt)}`;
 }

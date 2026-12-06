@@ -47,7 +47,7 @@ class _StubAdapter implements HttpClientAdapter {
 ApiClient _clientReturning(
   int status,
   Map<String, dynamic> body, {
-  required void Function() onUnauthorized,
+  required void Function(String?) onUnauthorized,
 }) {
   // Dio مُحقَّن من الخارج، فلا حاجة لخادم ولا لكشف الحقل الداخلي.
   final dio = Dio(BaseOptions(baseUrl: 'http://stub.invalid/api'))
@@ -72,7 +72,7 @@ void main() {
     final client = _clientReturning(
       403,
       _failure('ACCOUNT_SUSPENDED', 'الحساب موقوف — تواصل مع الدعم'),
-      onUnauthorized: () => loggedOut = true,
+      onUnauthorized: (_) => loggedOut = true,
     );
 
     await expectLater(
@@ -87,7 +87,7 @@ void main() {
     final client = _clientReturning(
       401,
       _failure('SESSION_REVOKED', 'انتهت صلاحية الجلسة'),
-      onUnauthorized: () => loggedOut = true,
+      onUnauthorized: (_) => loggedOut = true,
     );
 
     await expectLater(client.get('/cart'), throwsA(isA<AppException>()));
@@ -99,7 +99,7 @@ void main() {
     final client = _clientReturning(
       403,
       _failure('FORBIDDEN', 'لا تملك صلاحية'),
-      onUnauthorized: () => loggedOut = true,
+      onUnauthorized: (_) => loggedOut = true,
     );
 
     await expectLater(client.get('/admin/users'), throwsA(isA<AppException>()));
@@ -115,7 +115,7 @@ void main() {
     final client = _clientReturning(
       403,
       _failure('PHONE_NOT_VERIFIED', 'أكمل تفعيل رقمك أولاً'),
-      onUnauthorized: () => loggedOut = true,
+      onUnauthorized: (_) => loggedOut = true,
     );
 
     try {
