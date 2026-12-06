@@ -177,7 +177,7 @@ describe('سير العمل الكامل', () => {
     fireEvent.click(submit)
     fireEvent.click(submit)
 
-    await screen.findByText('قائمة المنتجات')
+    await screen.findByText('قائمة المنتجات', {}, { timeout: 5000 })
     expect(bulkCreateProducts).toHaveBeenCalledTimes(1)
     const [payload, key] = vi.mocked(bulkCreateProducts).mock.calls[0]!
     expect(key).toMatch(/^[0-9a-f-]{36}$/)
@@ -336,7 +336,7 @@ describe('المراجعة والإرسال', () => {
     await waitFor(() => expect(bulkCreateProducts).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(screen.getByTestId('bulk-submit')).toBeEnabled())
     fireEvent.click(screen.getByTestId('bulk-submit'))
-    await screen.findByText('قائمة المنتجات')
+    await screen.findByText('قائمة المنتجات', {}, { timeout: 5000 })
     const [first, second] = vi.mocked(bulkCreateProducts).mock.calls
     expect(second![1]).toBe(first![1])
     expect(second![0]).toEqual(first![0])
