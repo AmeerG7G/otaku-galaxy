@@ -1,5 +1,6 @@
 import type pg from 'pg';
 import type { AdminSection } from '../domain/adminPermissions.js';
+import type { AdminDevicePlatform } from './adminPushRepo.js';
 
 /**
  * صندوق الدفع الصادر (هجرة ٠٧٠) — ما تلتقطه `pushOutboxJob`.
@@ -92,6 +93,12 @@ export interface CustomerPushView {
   devicesAccepted: number | null;
   createdAt: string;
   sentAt: string | null;
+}
+
+/** جهاز مسؤولٍ مستحقّ للإرسال: رمزه ومنصّته (تحدّد شكل الرسالة). */
+export interface AdminPushTarget {
+  token: string;
+  platform: AdminDevicePlatform;
 }
 
 export const pushOutboxRepo = {
@@ -322,14 +329,25 @@ export const pushOutboxRepo = {
    * مغلقة لا يستقبل بيانات الزبائن — ولو أُدرج صفّه والجلسة صالحة. `NULL`
    * (صفٌّ قبل ٠٨٢) لا يطابق: يُرسَل إليه بعد أن تعيد اللوحة تسجيله.
    */
-  async adminTokens(db: pg.Pool | pg.PoolClient, userId: string): Promise<string[]> {
-    const { rows } = await db.query<{ token: string }>(
-      `SELECT d.token FROM admin_push_devices d
+  /**
+   * أجهزة المسؤول المرسَل إليها الآن مع منصّتها: متصفّح اللوحة (`web`) يأخذ رسالة
+   * بيانات يعرضها عامل الخدمة، وتطبيق «إشعارات الإدارة» على أندرويد يأخذ إشعاراً
+   * يعرضه النظام ولو كان التطبيق مغلقاً. الشروط نفسها لكل منصّة: حسابٌ مسؤولٌ
+   * نشط، وجهازٌ نشط، وجلسة تسجيله لم تنتهِ (هجرة ٠٨٢).
+   */
+  async adminDevices(db: pg.Pool | pg.PoolClient, userId: string): Promise<AdminPushTarget[]> {
+    const { rows } = await db.query<AdminPushTarget>(
+      `SELECT d.token, d.platform FROM admin_push_devices d
          JOIN users u ON u.id = d.user_id AND u.role = 'admin' AND u.is_active
-        WHERE d.user_id = $1 AND d.is_active AND d.session_expires_at > now()`,
+        WHERE d.user_id = $1 AND d.is_active AND d.session_expires_at > now()
+        ORDER BY d.created_at, d.id`,
       [userId],
     );
-    return rows.map((row) => row.token);
+    return rows;
+  },
+
+  async adminTokens(db: pg.Pool | pg.PoolClient, userId: string): Promise<string[]> {
+    return (await pushOutboxRepo.adminDevices(db, userId)).map((device) => device.token);
   },
 
   async deactivateCustomerTokens(db: pg.Pool | pg.PoolClient, tokens: string[]): Promise<number> {
