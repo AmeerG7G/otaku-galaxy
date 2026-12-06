@@ -394,96 +394,110 @@ async function applySortOrder(tx: pg.PoolClient, table: 'categories' | 'subcateg
   );
 }
 
+/**
+ * مُدخل إنشاء منتجٍ واحد — المسار الفردي (`POST /products`) والجملة
+ * (`POST /products/bulk`، STEP 100) يمرّان بالحقول نفسها والقيود نفسها.
+ */
+export interface ProductCreateInput {
+  /** المحتوى عربيٌّ وحده (2026-11-23). */
+  nameAr: string;
+  descriptionAr: string;
+  /** `null` = «السعر يُعلن قريباً» (084). */
+  price: number | null;
+  /** سعر قطعتين (085)؛ الغائب/`null` = لا عرض. */
+  pairPrice?: number | null;
+  variantKind?: 'color' | 'design' | 'size';
+  categoryId: string;
+  subcategoryId?: string | null;
+  /** لمنتجٍ بلا ألوان؛ مع ألوانٍ يُرفض (`STOCK_PER_VARIANT`). */
+  stock?: number;
+  images: string[];
+  options: ProductOptionInput[];
+  /** ألوان المنتج (087) — لكلٍّ صورته ومخزونه. */
+  variants?: ProductVariantInput[];
+  isOffer?: boolean;
+  isSelected?: boolean;
+  previousPrice?: number | null;
+  hasDeliveryPromo?: boolean;
+  deliveryPromoAmount?: number;
+  franchiseIds?: string[];
+  restockAt?: string | null;
+  /** الجدولة (100): `false` = مسودّة مخفية؛ المواعيد بإزاحتها، الغائب = فوراً. */
+  isActive?: boolean;
+  publishAt?: string | null;
+  availableForSaleAt?: string | null;
+}
+
+/**
+ * يُنشئ منتجاً واحداً **داخل معاملة المستدعي** ويعيده بسعره الأساسي.
+ *
+ * استُخرج من `createProduct` بلا تغيير سلوك (STEP 100): الإنشاء الفردي يلفّه
+ * بمعاملته، والجملة تستدعيه لكل بند في معاملةٍ واحدة فلا تُلتزم دفعةٌ ناقصة.
+ */
+export async function insertProduct(tx: pg.PoolClient, input: ProductCreateInput) {
+  const variants = input.variants ?? [];
+  // [CRITICAL] منتجٌ بألوان مخزونه مجموع ألوانه (زناد 087): مخزونٌ للمنتج معها
+  // كان سيُكتب ثم يُمحى بصمت. يُرفض ويُسمّى السبب.
+  if (variants.length > 0 && input.stock !== undefined) {
+    throw Errors.badRequest('المخزون يُحدَّد لكل لون في منتجٍ بألوان', 'STOCK_PER_VARIANT');
+  }
+  await assertSubcategoryBelongs(tx, input.categoryId, input.subcategoryId ?? null);
+  const { rows } = await tx.query(
+    `INSERT INTO products (
+       name, description, price, category_id, subcategory_id, stock,
+       is_offer, is_selected, previous_price, has_delivery_promo,
+       delivery_promo_amount, restock_at, pair_price,
+       variant_kind, is_active, publish_at, available_for_sale_at
+     )
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+     RETURNING *`,
+    [
+      // `name`/`description` هما العمودان العربيان (046، موثَّقان في 066).
+      input.nameAr,
+      input.descriptionAr,
+      input.price,
+      input.categoryId,
+      input.subcategoryId ?? null,
+      input.stock ?? 0,
+      input.isOffer ?? false,
+      input.isSelected ?? false,
+      input.previousPrice ?? null,
+      input.hasDeliveryPromo ?? false,
+      // القيد في القاعدة يرفض «مفعَّل بمبلغ صفر»، فنُصفّر المبلغ متى
+      // كان الترويج مطفأً بدل تمرير قيمة متناقضة.
+      input.hasDeliveryPromo ? (input.deliveryPromoAmount ?? 0) : 0,
+      input.restockAt ?? null,
+      input.pairPrice ?? null,
+      input.variantKind ?? 'color',
+      input.isActive ?? true,
+      input.publishAt ?? null,
+      input.availableForSaleAt ?? null,
+    ],
+  );
+  const product = rows[0]!;
+  if (input.franchiseIds !== undefined) {
+    await franchiseRepo.setProductFranchises(tx, product.id, input.franchiseIds);
+  }
+  for (const [index, url] of input.images.entries()) {
+    await tx.query(
+      'INSERT INTO product_images (product_id, url, sort_order) VALUES ($1, $2, $3)',
+      [product.id, url, index],
+    );
+  }
+  await insertProductOptions(tx, product.id, input.options);
+  if (variants.length > 0) {
+    await writeProductVariants(tx, product.id, [], variants);
+    await assertVariantPricesHaveBase(tx, product.id);
+  }
+  // موعدٌ في الماضي يُسجَّل انتقاله الآن لا في الدورة التالية (100).
+  await processProductSchedules(tx, { productId: product.id });
+  return withBasePricing((await productRepo.findById(tx, product.id))!);
+}
+
 export const adminService = {
   // ===== المنتجات =====
-  async createProduct(input: {
-    /** المحتوى عربيٌّ وحده (2026-11-23). */
-    nameAr: string;
-    descriptionAr: string;
-    /** `null` = «السعر يُعلن قريباً» (084). */
-    price: number | null;
-    /** سعر قطعتين (085)؛ الغائب/`null` = لا عرض. */
-    pairPrice?: number | null;
-    variantKind?: 'color' | 'design' | 'size';
-    categoryId: string;
-    subcategoryId?: string | null;
-    /** لمنتجٍ بلا ألوان؛ مع ألوانٍ يُرفض (`STOCK_PER_VARIANT`). */
-    stock?: number;
-    images: string[];
-    options: ProductOptionInput[];
-    /** ألوان المنتج (087) — لكلٍّ صورته ومخزونه. */
-    variants?: ProductVariantInput[];
-    isOffer?: boolean;
-    isSelected?: boolean;
-    previousPrice?: number | null;
-    hasDeliveryPromo?: boolean;
-    deliveryPromoAmount?: number;
-    franchiseIds?: string[];
-    restockAt?: string | null;
-    /** الجدولة (100): `false` = مسودّة مخفية؛ المواعيد بإزاحتها، الغائب = فوراً. */
-    isActive?: boolean;
-    publishAt?: string | null;
-    availableForSaleAt?: string | null;
-  }) {
-    const variants = input.variants ?? [];
-    // [CRITICAL] منتجٌ بألوان مخزونه مجموع ألوانه (زناد 087): مخزونٌ للمنتج معها
-    // كان سيُكتب ثم يُمحى بصمت. يُرفض ويُسمّى السبب.
-    if (variants.length > 0 && input.stock !== undefined) {
-      throw Errors.badRequest('المخزون يُحدَّد لكل لون في منتجٍ بألوان', 'STOCK_PER_VARIANT');
-    }
-    return withTransaction(async (tx) => {
-      await assertSubcategoryBelongs(tx, input.categoryId, input.subcategoryId ?? null);
-      const { rows } = await tx.query(
-        `INSERT INTO products (
-           name, description, price, category_id, subcategory_id, stock,
-           is_offer, is_selected, previous_price, has_delivery_promo,
-           delivery_promo_amount, restock_at, pair_price,
-           variant_kind, is_active, publish_at, available_for_sale_at
-         )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
-         RETURNING *`,
-        [
-          // `name`/`description` هما العمودان العربيان (046، موثَّقان في 066).
-          input.nameAr,
-          input.descriptionAr,
-          input.price,
-          input.categoryId,
-          input.subcategoryId ?? null,
-          input.stock ?? 0,
-          input.isOffer ?? false,
-          input.isSelected ?? false,
-          input.previousPrice ?? null,
-          input.hasDeliveryPromo ?? false,
-          // القيد في القاعدة يرفض «مفعَّل بمبلغ صفر»، فنُصفّر المبلغ متى
-          // كان الترويج مطفأً بدل تمرير قيمة متناقضة.
-          input.hasDeliveryPromo ? (input.deliveryPromoAmount ?? 0) : 0,
-          input.restockAt ?? null,
-          input.pairPrice ?? null,
-          input.variantKind ?? 'color',
-          input.isActive ?? true,
-          input.publishAt ?? null,
-          input.availableForSaleAt ?? null,
-        ],
-      );
-      const product = rows[0]!;
-      if (input.franchiseIds !== undefined) {
-        await franchiseRepo.setProductFranchises(tx, product.id, input.franchiseIds);
-      }
-      for (const [index, url] of input.images.entries()) {
-        await tx.query(
-          'INSERT INTO product_images (product_id, url, sort_order) VALUES ($1, $2, $3)',
-          [product.id, url, index],
-        );
-      }
-      await insertProductOptions(tx, product.id, input.options);
-      if (variants.length > 0) {
-        await writeProductVariants(tx, product.id, [], variants);
-        await assertVariantPricesHaveBase(tx, product.id);
-      }
-      // موعدٌ في الماضي يُسجَّل انتقاله الآن لا في الدورة التالية (100).
-      await processProductSchedules(tx, { productId: product.id });
-      return withBasePricing((await productRepo.findById(tx, product.id))!);
-    });
+  async createProduct(input: ProductCreateInput) {
+    return withTransaction((tx) => insertProduct(tx, input));
   },
 
   /**

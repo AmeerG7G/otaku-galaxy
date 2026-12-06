@@ -637,6 +637,56 @@ export const adminCustomerIdSchema = idSchema;
 // لم تبقَ إعدادات أعمال رقمية تُكتب من اللوحة، فمدقّقٌ لجسم طلبٍ لا وجود
 // لمساره يوحي بقدرةٍ أُزيلت.
 
+// ── إنشاء المنتجات بالجملة (STEP 100) ──
+
+/** سقف الدفعة الواحدة — المتطلَّب ٨٠ منتجاً، والقاعدة تفرضه أيضاً (108). */
+export const MAX_BULK_PRODUCTS = 80;
+/** سقف صور المنتج الواحد — نفس سقف الإنشاء الفردي (`images.max(10)`). */
+export const MAX_PRODUCT_IMAGES = 10;
+
+/**
+ * بندٌ واحد = منتجٌ مستقلّ تماماً. القواعد نفسها للإنشاء الفردي (الاسم، الوصف،
+ * السعر، المخزون، مرجع الصورة)، مع فرقين مقصودين:
+ *   • الصورة الأولى (الرئيسية) **إلزامية** — منتجٌ بالجملة بلا صورته لا معنى له.
+ *   • السعر إلزاميّ موجب — «السعر يُعلن قريباً» يُنشأ فردياً لا بالجملة.
+ * `strict`: مفتاحٌ مجهول (خيارات، ألوان، كردي…) يُرفض بدل أن يُسقط بصمت.
+ */
+const bulkProductItem = z
+  .object({
+    nameAr: contentName('العربية'),
+    descriptionAr: contentDescription('العربية'),
+    price,
+    stock: z.number({ error: 'المخزون مطلوب' }).int('المخزون عددٌ صحيح').min(0).max(100000),
+    images: z
+      .array(imageUrl)
+      .min(1, 'الصورة الرئيسية مطلوبة')
+      .max(MAX_PRODUCT_IMAGES, `${MAX_PRODUCT_IMAGES} صور كحد أقصى للمنتج`),
+  })
+  .strict();
+
+/**
+ * `POST /api/admin/products/bulk` — حتى ٨٠ منتجاً مستقلاً بقسمٍ واحد وإعداد نشرٍ
+ * واحد للدفعة. الجدولة **نفسها** للإنشاء الفردي (100): الأعمدة والمدقّقات و
+ * `assertScheduleOrder`؛ لا آلية ثانية.
+ */
+export const adminProductBulkCreateSchema = z
+  .object({
+    categoryId: z.string().uuid('معرّف قسم غير صالح'),
+    subcategoryId: z.string().uuid('معرّف قسم فرعي غير صالح').nullable().optional(),
+    /** `false` = الدفعة كلها مسودّة مخفية؛ الغائب = فعّالة. */
+    isActive: z.boolean().optional(),
+    publishAt: scheduleInstant('موعد الظهور'),
+    availableForSaleAt: scheduleInstant('موعد البيع'),
+    items: z
+      .array(bulkProductItem)
+      .min(1, 'أضف منتجاً واحداً على الأقل')
+      .max(MAX_BULK_PRODUCTS, `${MAX_BULK_PRODUCTS} منتجاً كحد أقصى في الدفعة الواحدة`),
+  })
+  .strict()
+  .superRefine(assertScheduleOrder);
+
+export type AdminProductBulkCreateInput = z.infer<typeof adminProductBulkCreateSchema>;
+
 export type AdminProductCreateInput = z.infer<typeof adminProductCreateSchema>;
 export type AdminProductUpdateInput = z.infer<typeof adminProductUpdateSchema>;
 export type AdminBannerInput = z.infer<typeof adminBannerSchema>;

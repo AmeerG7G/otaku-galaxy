@@ -13767,3 +13767,70 @@ Dedicated service account with the single role «Firebase Cloud Messaging API Ad
 `firebase/prod.json` (ignored) holds the four client values + `FIREBASE_ENV=prod`, extracted from the
 console download without printing; `google-services.json`, `GoogleService-Info.plist` and
 `*-firebase-adminsdk-*.json` are ignored everywhere. No Gradle change (no google-services plugin).
+
+# STEP 100 — BULK PRODUCT CREATION: ONE IMAGE = ONE INDEPENDENT PRODUCT (2026-12-06)
+
+Owner-approved architecture (audit 2026-12-06). Up to 80 **independent products** in one workflow — not
+designs/variants of one product (that is STEP 86's «التصاميم بالجملة», unchanged). Each product gets its
+own id, name, description, price, stock, category/subcategory, primary image, extra gallery and the
+batch's publication settings, and behaves exactly like a product created through «إضافة منتج».
+
+## 100.1 Owner decisions
+
+- **Shared name/description/price/stock** are initial assignments, never synchronisation. Changing a
+  shared value updates only the products whose **that field** was not edited individually (override
+  flag per field). «استبدال الكل» writes the value into every product after a confirmation and clears
+  that field's flags. No number, file name or suffix is ever added to the name.
+- **Publication = batch**: one `ProductScheduleCard` configuration (hidden / scheduled / now, sale
+  with publish or later) for the whole batch, converted by the existing `scheduleFromFields`. Per-product
+  overrides are not in v1.
+- **Upload rate limits unchanged** (`uploadMaxPerAdmin` 200 / 15 min, global 300 / 15 min). A 429
+  pauses the dashboard queue and resumes automatically; it is never a failure.
+
+## 100.2 API — `POST /api/admin/products/bulk` (`can('products')`)
+
+- Header `Idempotency-Key: <uuid>` required (`IDEMPOTENCY_KEY_REQUIRED`).
+- Body (strict, unknown keys rejected): `categoryId`, `subcategoryId?`, `isActive?`, `publishAt?`,
+  `availableForSaleAt?`, `items[1..80]` of `{ nameAr, descriptionAr, price > 0, stock 0..100000,
+  images[1..10] }` — `images[0]` is the primary image. Same field rules as single create.
+- Images must be `/uploads/…` references present in `media_files` with purpose `product`; a reference
+  may not appear twice in the batch (across products or inside one gallery). Single create keeps its
+  looser rule (legacy https refs).
+- Validation errors: `400 VALIDATION_ERROR`, message «المنتج N: …», `error.details.items[] =
+  { index (0-based, null = batch field), field, message }` — every issue at once.
+- One transaction: the key is claimed first in `product_bulk_batches`, references are checked, then
+  each item goes through `insertProduct` (extracted unchanged from `createProduct`, including
+  `processProductSchedules`). Any failure rolls back the whole batch (constraint errors are translated
+  and carry the product number). Success `201 { count, products[{index,id,nameAr}], replayed:false }`.
+- Same key + same body ⇒ `200`, `Idempotency-Replayed: true`, the original products (deleted ones are
+  skipped, never recreated). Same key + different body or another admin ⇒ `409
+  IDEMPOTENCY_KEY_REUSED`. Concurrent duplicates wait on the unique key; one batch is created.
+- Audit: one row `product.bulk_create` (target `product_bulk_batch` = the key; count, category,
+  publication, first product id). The full ordered id list lives in `product_bulk_batches` because the
+  audit scrubber truncates arrays.
+
+## 100.3 Migration 108 — `product_bulk_batches`
+
+`idempotency_key UUID PK, admin_id → users (SET NULL), fingerprint sha256 hex, product_ids UUID[] (≤ 80),
+created_at`. Nothing else changes (products, gallery, stock untouched). Rollback
+`scripts/rollback/108_product_bulk_batches.down.sql` drops the table only; bulk-created products stay.
+
+## 100.4 Dashboard — `/products/bulk-new`
+
+Entry points: «إضافة منتجات بالجملة» on Products (keeps the browsed category) and «إضافة بالجملة» per
+category on Categories. Stages: category → images → shared values → products (card grid; drawer per
+product for description, primary replace/retry and its own extra gallery up to 9) → publication →
+review (count, every product's image/name/description/price/stock/state, category, publication; submit
+disabled while anything is invalid or uploading).
+
+- Upload queue: 3 concurrent, stable client keys, per-image retry/replace/remove (in-flight upload
+  aborted), progress per image and overall. 429: pause, wait `Retry-After` / `RateLimit-Reset` /
+  `error.retryAfterSeconds` when readable, else 15 s doubling to 5 min, then resume. [NOTE] the
+  dashboard is cross-origin and the API does not expose these headers in CORS, so browsers usually see
+  none and the back-off applies.
+- Previews are `blob:` URLs kept while the image is in the draft (no re-download of originals) and
+  revoked on remove/replace/leave.
+- One Idempotency-Key per batch, reused for every retry; a 409 shows a warning with a confirmed «دفعة
+  جديدة» that issues a new key. Double clicks send one request. `beforeunload` warns while unsaved.
+- Session draft (`sessionStorage`): fully uploaded products only (references, never bytes) plus the
+  key, so a reload after a lost response replays instead of duplicating. Cleared on success.
