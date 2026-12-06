@@ -18,6 +18,7 @@ import {
   Typography,
 } from 'antd'
 import {
+  AppstoreAddOutlined,
   DeleteOutlined,
   EditOutlined,
   HolderOutlined,
@@ -425,6 +426,15 @@ export default function CategoriesPage() {
                           }
                         >
                           إضافة منتج
+                        </Button>
+                        <Button
+                          size="small"
+                          icon={<AppstoreAddOutlined />}
+                          onClick={() =>
+                            navigate(`/products/bulk-new?categoryId=${category.id}`)
+                          }
+                        >
+                          إضافة بالجملة
                         </Button>
                       </Space>
                     </Space>

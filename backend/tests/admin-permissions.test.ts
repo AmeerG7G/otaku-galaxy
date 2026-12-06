@@ -47,6 +47,8 @@ const EXPECTED: Record<string, Guard> = {
   'patch /notification-prefs': 'any',
   'get /products': ['products', 'offers', 'banners'],
   'post /products': ['products'],
+  // الإنشاء بالجملة (STEP 100) — قسم المنتجات وحده، كالإنشاء الفردي.
+  'post /products/bulk': ['products'],
   'get /products/:id': ['products'],
   'patch /products/:id': ['products'],
   'delete /products/:id': ['products'],

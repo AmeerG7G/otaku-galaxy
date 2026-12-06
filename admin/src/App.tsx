@@ -15,6 +15,7 @@ const OrdersPage = lazy(() => import('./pages/OrdersPage'))
 const OrderDetailPage = lazy(() => import('./pages/OrderDetailPage'))
 const ProductsPage = lazy(() => import('./pages/ProductsPage'))
 const ProductNewPage = lazy(() => import('./pages/ProductNewPage'))
+const ProductBulkNewPage = lazy(() => import('./pages/ProductBulkNewPage'))
 const ProductEditPage = lazy(() => import('./pages/ProductEditPage'))
 const CategoriesPage = lazy(() => import('./pages/CategoriesPage'))
 const BannersPage = lazy(() => import('./pages/BannersPage'))
@@ -66,6 +67,7 @@ function App() {
               <Route path="/orders/:id" element={guard('orders', <OrderDetailPage />)} />
               <Route path="/products" element={guard('products', <ProductsPage />)} />
               <Route path="/products/new" element={guard('products', <ProductNewPage />)} />
+              <Route path="/products/bulk-new" element={guard('products', <ProductBulkNewPage />)} />
               <Route path="/products/:id/edit" element={guard('products', <ProductEditPage />)} />
               <Route path="/categories" element={guard('categories', <CategoriesPage />)} />
               <Route path="/banners" element={guard('banners', <BannersPage />)} />

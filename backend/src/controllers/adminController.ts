@@ -10,7 +10,15 @@ import {
   rescheduleReminderSchema,
   updateOrderStatusSchema,
 } from '../validators/orders.js';
-import { Errors } from '../utils/errors.js';
+import { AppError, Errors } from '../utils/errors.js';
+import {
+  BulkItemFailure,
+  bulkValidationError,
+  itemLabel,
+  productBulkService,
+  type BulkItemIssue,
+} from '../services/productBulkService.js';
+import { idempotencyKeySchema } from '../validators/community.js';
 import {
   adminBannerIdSchema,
   adminOfferFlagsSchema,
@@ -31,6 +39,7 @@ import {
   adminSubcategoryUpdateSchema,
   adminGovernorateIdSchema,
   adminGovernorateSchema,
+  adminProductBulkCreateSchema,
   adminProductCreateSchema,
   adminProductPublicationSchema,
   adminProductIdSchema,
@@ -49,42 +58,49 @@ import {
  * قيود قاعدة البيانات على المنتج يجب أن تصل للمسؤول كرسالة واضحة لا كـ500.
  * أبرزها: السعر قبل الخصم يجب أن يكون أعلى من السعر الحالي — وهو ما يمنع
  * إظهار شارة خصم بلا خصم حقيقي.
+ *
+ * يعيد الخطأ مترجَماً، أو كما هو إن لم يكن قيد منتج — الجملة (STEP 100)
+ * تترجم به خطأ البند ثم تضيف إليه رقم المنتج.
  */
+function productConstraintError(error: unknown): unknown {
+  const code = (error as { code?: string }).code;
+  const constraint = (error as { constraint?: string }).constraint;
+  if (code === '23514' && constraint === 'products_previous_price_higher') {
+    return Errors.badRequest(
+      'السعر قبل الخصم يجب أن يكون أعلى من السعر الحالي',
+      'INVALID_PREVIOUS_PRICE',
+    );
+  }
+  if (code === '23514' && constraint === 'products_previous_price_needs_price') {
+    return Errors.badRequest(
+      'لا «سعر قبل الخصم» لمنتجٍ لم يُعلن سعره بعد',
+      'INVALID_PREVIOUS_PRICE',
+    );
+  }
+  if (code === '23514' && constraint === 'products_pair_price_offer') {
+    return Errors.badRequest(
+      'سعر القطعتين يجب ألا يقل عن سعر القطعة وأن يكون أقل من ضعفه — ولا عرض لمنتجٍ لم يُعلن سعره',
+      'INVALID_PAIR_PRICE',
+    );
+  }
+  // الجدولة (100): القيد في القاعدة شبكة أمانٍ تحت فحص الخادم (`assertScheduleOrder`).
+  if (code === '23514' && constraint === 'products_sale_not_before_publish') {
+    return Errors.badRequest('موعد البيع لا يسبق موعد الظهور', 'SALE_BEFORE_PUBLISH');
+  }
+  if (code === '23514') {
+    return Errors.badRequest('قيمة غير صالحة لأحد حقول المنتج', 'INVALID_PRODUCT_FIELD');
+  }
+  if (code === '23503') {
+    return Errors.badRequest('قسم أو أنمي غير موجود', 'RELATED_NOT_FOUND');
+  }
+  return error;
+}
+
 async function withProductConstraints<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (error) {
-    const code = (error as { code?: string }).code;
-    const constraint = (error as { constraint?: string }).constraint;
-    if (code === '23514' && constraint === 'products_previous_price_higher') {
-      throw Errors.badRequest(
-        'السعر قبل الخصم يجب أن يكون أعلى من السعر الحالي',
-        'INVALID_PREVIOUS_PRICE',
-      );
-    }
-    if (code === '23514' && constraint === 'products_previous_price_needs_price') {
-      throw Errors.badRequest(
-        'لا «سعر قبل الخصم» لمنتجٍ لم يُعلن سعره بعد',
-        'INVALID_PREVIOUS_PRICE',
-      );
-    }
-    if (code === '23514' && constraint === 'products_pair_price_offer') {
-      throw Errors.badRequest(
-        'سعر القطعتين يجب ألا يقل عن سعر القطعة وأن يكون أقل من ضعفه — ولا عرض لمنتجٍ لم يُعلن سعره',
-        'INVALID_PAIR_PRICE',
-      );
-    }
-    // الجدولة (100): القيد في القاعدة شبكة أمانٍ تحت فحص الخادم (`assertScheduleOrder`).
-    if (code === '23514' && constraint === 'products_sale_not_before_publish') {
-      throw Errors.badRequest('موعد البيع لا يسبق موعد الظهور', 'SALE_BEFORE_PUBLISH');
-    }
-    if (code === '23514') {
-      throw Errors.badRequest('قيمة غير صالحة لأحد حقول المنتج', 'INVALID_PRODUCT_FIELD');
-    }
-    if (code === '23503') {
-      throw Errors.badRequest('قسم أو أنمي غير موجود', 'RELATED_NOT_FOUND');
-    }
-    throw error;
+    throw productConstraintError(error);
   }
 }
 
@@ -96,6 +112,55 @@ export const adminController = {
       adminService.createProduct(input),
     );
     return created(res, product, 'أُنشئ المنتج');
+  }) as RequestHandler,
+
+  /**
+   * إنشاء منتجات مستقلة بالجملة (STEP 100) — حتى ٨٠ في معاملةٍ واحدة.
+   *
+   * `Idempotency-Key` إلزامي: إعادة الطلب نفسه بعد ردٍّ ضائع تعيد الدفعة نفسها
+   * (200 + `Idempotency-Replayed`) لا دفعةً ثانية. أخطاء التحقق تعود كلها مرةً
+   * واحدة في `error.details.items` بموضع كل بند وحقله، لا أول خطأ وحده.
+   */
+  createProductsBulk: (async (req, res) => {
+    const header = req.get('Idempotency-Key');
+    if (!header) throw Errors.badRequest('مفتاح عدم التكرار مطلوب للإنشاء بالجملة', 'IDEMPOTENCY_KEY_REQUIRED');
+    const idempotencyKey = parse(idempotencyKeySchema, header);
+
+    const parsed = adminProductBulkCreateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      const issues: BulkItemIssue[] = parsed.error.issues.map((issue) => {
+        const [head, index, ...rest] = issue.path;
+        return head === 'items' && typeof index === 'number'
+          ? { index, field: rest.length > 0 ? rest.join('.') : null, message: issue.message }
+          : { index: null, field: issue.path.length > 0 ? issue.path.join('.') : null, message: issue.message };
+      });
+      throw bulkValidationError(issues);
+    }
+
+    // سجلّ التدقيق يُكتب داخل معاملة الدفعة (بعددها ومعرّفاتها) — لا صفّ عامّ ثانٍ.
+    res.locals.auditHandled = true;
+    let result;
+    try {
+      result = await productBulkService.createProductsBulk(parsed.data, {
+        adminId: req.auth!.id,
+        idempotencyKey,
+      });
+    } catch (error) {
+      if (!(error instanceof BulkItemFailure)) throw productConstraintError(error);
+      const translated = productConstraintError(error.cause);
+      if (!(translated instanceof AppError)) throw translated;
+      throw new AppError(
+        translated.statusCode,
+        translated.code,
+        `${itemLabel(error.index)}: ${translated.message}`,
+        { items: [{ index: error.index, field: null, message: translated.message }] },
+      );
+    }
+    if (result.replayed) {
+      res.setHeader('Idempotency-Replayed', 'true');
+      return ok(res, result, 'أُنشئت هذه الدفعة مسبقاً — لم تتكرّر');
+    }
+    return created(res, result, `أُنشئ ${result.count} منتجاً`);
   }) as RequestHandler,
 
   listProducts: (async (req, res) => {
