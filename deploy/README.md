@@ -16,9 +16,13 @@
 > | | الاختبار المسبق | الإنتاج |
 > |---|---|---|
 > | نسخة المستودع | `/srv/otaku-galaxy-staging` | `/srv/otaku-galaxy` |
-> | مشروع compose | `-p otaku-staging` | `-p otaku-prod` |
+> | مشروع compose | `-p staging` | `-p production` |
 > | منفذ API / الموقع | `4001` / `3001` | `4000` / `3000` |
 > | وسم الصورة | `staging-<commit>` | `prod-<commit>` |
+>
+> مشروعا compose القائمان على الخادم اسمهما `staging` و`production` (الحاويتان
+> `staging-api-1` و`production-api-1`)، والطريق المعتمد للنشر هو الغلافان
+> `og-staging` و`og-production`؛ اسمٌ آخر يُنشئ مشروعاً ثانياً بحجم صورٍ فارغ.
 >
 > **كل كتلة أوامر قشرةٌ فرعية** `( set -e … )` تبدأ بـ`cd` إلى نسخة بيئتها وفحص فرعها:
 > `cd` فاشل أو فرعٌ خاطئ يوقف الكتلة قبل أي بناء، ولا يبقى `export` بعدها ليصيب كتلة
@@ -87,10 +91,10 @@ git clone --branch staging https://github.com/AmeerG7G/otaku-galaxy.git /srv/ota
   test "$(git rev-parse --abbrev-ref HEAD)" = staging
   export ENV_FILE=./backend/.env.staging HOST_PORT=4001 IMAGE_TAG=staging-$(git rev-parse --short HEAD)
   # الصورتان معاً: `run` لا يبني `migrate` إن وُجدت صورتها، فتبقى هجرات الإصدار السابق
-  docker compose -p otaku-staging build api migrate
-  docker compose -p otaku-staging --profile tools run --rm migrate
-  docker compose -p otaku-staging up -d api
-  docker compose -p otaku-staging ps          # يجب أن تكون الحالة healthy
+  docker compose -p staging build api migrate
+  docker compose -p staging --profile tools run --rm migrate
+  docker compose -p staging up -d api
+  docker compose -p staging ps          # يجب أن تكون الحالة healthy
   curl -fsS localhost:4001/health
 )
 ```
@@ -102,10 +106,10 @@ git clone --branch staging https://github.com/AmeerG7G/otaku-galaxy.git /srv/ota
   cd /srv/otaku-galaxy
   test "$(git rev-parse --abbrev-ref HEAD)" = prod
   export ENV_FILE=./backend/.env.prod HOST_PORT=4000 IMAGE_TAG=prod-$(git rev-parse --short HEAD)
-  docker compose -p otaku-prod build api migrate
-  docker compose -p otaku-prod --profile tools run --rm migrate
-  docker compose -p otaku-prod up -d api
-  docker compose -p otaku-prod ps
+  docker compose -p production build api migrate
+  docker compose -p production --profile tools run --rm migrate
+  docker compose -p production up -d api
+  docker compose -p production ps
   curl -fsS localhost:4000/health
 )
 ```
@@ -579,10 +583,10 @@ $EDITOR "$F"
   test "$(git rev-parse --abbrev-ref HEAD)" = staging
   export ENV_FILE=./backend/.env.staging HOST_PORT=4001 IMAGE_TAG=staging-$(git rev-parse --short HEAD)
   export WEB_ENV_FILE=./web-store/.env.staging WEB_HOST_PORT=3001
-  docker compose -p otaku-staging --profile web build web
-  docker compose -p otaku-staging --profile web up -d --no-deps web
-  test "$(docker compose -p otaku-staging --profile web port web 3000)" = 127.0.0.1:3001
-  docker compose -p otaku-staging --profile web ps web    # healthy خلال دقيقة
+  docker compose -p staging --profile web build web
+  docker compose -p staging --profile web up -d --no-deps web
+  test "$(docker compose -p staging --profile web port web 3000)" = 127.0.0.1:3001
+  docker compose -p staging --profile web ps web    # healthy خلال دقيقة
   curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3001/
 )
 ```
@@ -598,7 +602,7 @@ $EDITOR "$F"
 حدوده، أو صار كل الزوّار دلواً واحداً)؛ كلمة مرورٍ للمختبِرين (`auth_basic`)؛
 `X-Robots-Tag: noindex` و`robots.txt` يمنع الكل؛ ولا HSTS قبل التحقّق من HTTPS.
 
-**الإنتاج:** الكتلة نفسها من `/srv/otaku-galaxy` بـ`-p otaku-prod` و`.env.prod`
+**الإنتاج:** الكتلة نفسها من `/srv/otaku-galaxy` بـ`-p production` و`.env.prod`
 و`WEB_HOST_PORT=3000` — لا تُشغَّل قبل إصدارٍ منفصل مُراجَع؛ ملف nginx للإنتاج غير
 موجود.
 
