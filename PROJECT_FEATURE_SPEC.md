@@ -11699,7 +11699,7 @@ Three histories had split from `origin/dev` `d3fd23c`:
 `deploy/README.md` was rewritten under these isolation rules:
 
 - **Separate checkouts:** `/srv/otaku-galaxy-staging` and `/srv/otaku-galaxy`.
-- **Compose:** `-p otaku-staging` / `-p otaku-prod`, with `ENV_FILE`, `HOST_PORT` and `IMAGE_TAG`
+- **Compose:** `-p staging` / `-p production`, with `ENV_FILE`, `HOST_PORT` and `IMAGE_TAG`
   all required (staging 4001, production 4000).
 - **PM2:** each app has its own `cwd`, and there is a web-store app per environment (3001 / 3000).
 - **Every block** is a `( set -e … )` subshell that first checks the branch.
