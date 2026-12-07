@@ -5,9 +5,9 @@
 # خاص بها** (انظر `deploy/README.md` §٢):
 #
 #   cd /srv/otaku-galaxy-staging && ENV_FILE=./backend/.env.staging HOST_PORT=4001 \
-#     IMAGE_TAG=staging-<commit> docker compose -p otaku-staging up -d api
+#     IMAGE_TAG=staging-<commit> docker compose -p staging up -d api
 #   cd /srv/otaku-galaxy        && ENV_FILE=./backend/.env.prod    HOST_PORT=4000 \
-#     IMAGE_TAG=prod-<commit>    docker compose -p otaku-prod    up -d api
+#     IMAGE_TAG=prod-<commit>    docker compose -p production    up -d api
 #
 # [CRITICAL] لا قيمة افتراضية لـ`ENV_FILE` ولا `HOST_PORT` ولا `IMAGE_TAG`:
 # غياب أيٍّ منها يوقف compose برسالة بدل أن يخلط البيئتين. كانت الافتراضات
@@ -90,7 +90,7 @@ services:
   # تعمل من مرحلة `builder` لأن `scripts/migrate.ts` خارج `rootDir` فلا
   # يترجمه `tsc`، ويحتاج `tsx` وهي أداة تطوير لا مكان لها في صورة الإنتاج.
   #
-  #   docker compose -p otaku-staging --profile tools run --rm migrate
+  #   docker compose -p staging --profile tools run --rm migrate
   #   (المتغيّرات الثلاثة مطلوبة هنا أيضاً: compose يفسّر الملف كله — انظر §٢)
   # ---------------------------------------------------------------------------
   migrate:
@@ -112,7 +112,7 @@ services:
   #
   #   ENV_FILE=… HOST_PORT=… IMAGE_TAG=staging-<commit> \
   #     WEB_ENV_FILE=./web-store/.env.staging WEB_HOST_PORT=3001 \
-  #     docker compose -p otaku-staging --profile web up -d --no-deps web
+  #     docker compose -p staging --profile web up -d --no-deps web
   #
   # [CRITICAL] ملفّ بيئةٍ خاص بالموقع، لا `ENV_FILE`: ملف الـAPI يحمل وصلة القاعدة
   # وسرّ JWT، والموقع لا يحتاج منهما شيئاً. السرّ المشترك `BFF_SHARED_SECRET`
