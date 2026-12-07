@@ -1,0 +1,9 @@
+{
+  "FIREBASE_ENV": "prod",
+  "FIREBASE_PROJECT_ID": "otaku-galaxy-prod",
+  "FIREBASE_APP_ID": "",
+  "FIREBASE_API_KEY": "",
+  "FIREBASE_MESSAGING_SENDER_ID": "",
+  "API_BASE_URL": "https://api.otakugalaxystore.com/api",
+  "ADMIN_WEB_URL": "https://admin.otakugalaxystore.com"
+}
