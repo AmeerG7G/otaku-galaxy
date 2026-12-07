@@ -38,8 +38,8 @@ const OTHER: Record<Env, Env> = { staging: 'prod', prod: 'staging' };
 
 /** قيمٌ لا تظهر إلا في أوامر بيئتها — ظهورها في كتلة الأخرى خلطٌ للبيئتين. */
 const MARKERS: Record<Env, RegExp[]> = {
-  staging: [/-p otaku-staging\b/, /HOST_PORT=4001\b/, /IMAGE_TAG=staging-/, /\.env\.staging\b/, /otaku-(api|web)-staging\b/, /:staging\b/, /localhost:4001\b/, /127\.0\.0\.1:300?1\b/, /\/srv\/otaku-galaxy-staging\b/, /= staging$/],
-  prod: [/-p otaku-prod\b/, /HOST_PORT=4000\b/, /IMAGE_TAG=prod-/, /\.env\.prod\b/, /otaku-(api|web)-prod\b/, /:prod\b/, /localhost:4000\b/, /\/srv\/otaku-galaxy(\/|\s|$)/, /= prod$/],
+  staging: [/-p staging\b/, /HOST_PORT=4001\b/, /IMAGE_TAG=staging-/, /\.env\.staging\b/, /otaku-(api|web)-staging\b/, /:staging\b/, /localhost:4001\b/, /127\.0\.0\.1:300?1\b/, /\/srv\/otaku-galaxy-staging\b/, /= staging$/],
+  prod: [/-p production\b/, /HOST_PORT=4000\b/, /IMAGE_TAG=prod-/, /\.env\.prod\b/, /otaku-(api|web)-prod\b/, /:prod\b/, /localhost:4000\b/, /\/srv\/otaku-galaxy(\/|\s|$)/, /= prod$/],
 };
 
 /** نصّ الأمر بلا تعليقٍ في آخره (لا `#` داخل الأوامر هنا إلا تعليقاً). */
@@ -173,7 +173,7 @@ describe('[R-17] كل كتلة أوامر تخصّ بيئةً واحدة وتت�
     const commands = bashLines(RUNBOOK).filter((line) => /docker compose (?!ls\b)/.test(line));
     expect(commands.length).toBeGreaterThan(0);
     for (const line of commands) {
-      expect(line, line).toMatch(/(^|[\s(])docker compose -p otaku-(staging|prod) /);
+      expect(line, line).toMatch(/(^|[\s(])docker compose -p (staging|production) /);
       for (const m of line.matchAll(/(?:up -d|run --rm|build)((?: [a-z][\w-]*)+)/g)) {
         for (const svc of m[1]!.trim().split(/\s+/)) expect(services.has(svc), line).toBe(true);
       }
@@ -266,7 +266,7 @@ describe('[R-17] الملفات تعزل الاختبار المسبق عن ال
     expect(blocks).toHaveLength(1);
     const b = blocks[0]!;
     const up = b.findIndex((line) => /up -d --no-deps web$/.test(line));
-    const port = b.findIndex((line) => /^test "\$\(docker compose -p otaku-staging --profile web port web 3000\)" = 127\.0\.0\.1:3001$/.test(line));
+    const port = b.findIndex((line) => /^test "\$\(docker compose -p staging --profile web port web 3000\)" = 127\.0\.0\.1:3001$/.test(line));
     expect(port, b.join(' ⏎ ')).toBe(up + 1);
   });
 
