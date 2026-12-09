@@ -9,7 +9,7 @@ import { storage } from '../storage/index.js';
  *
  * [CRITICAL]
  *   • Manual only — never started by the API, a job timer or a deploy. The
- *     owner runs it (see `docs/reference/image-variants.md`).
+ *     owner runs it (see `docs/image-variants.md`).
  *   • Idempotent and resumable: a file is processed once
  *     (`media_files.variants_generated_at`), in `created_at, id` order. An
  *     interrupted run continues where it stopped; a second complete run

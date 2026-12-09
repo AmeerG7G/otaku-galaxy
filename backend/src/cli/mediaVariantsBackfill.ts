@@ -8,7 +8,7 @@ import { runMediaVariantsBackfill } from '../jobs/mediaVariantsBackfill.js';
  *   node dist/cli/mediaVariantsBackfill.js --dry-run
  *   node dist/cli/mediaVariantsBackfill.js [--limit N] [--batch N] [--retry-failed]
  *
- * Never run by the API or a deploy. See `docs/reference/image-variants.md`.
+ * Never run by the API or a deploy. See `docs/image-variants.md`.
  */
 function parseArgs(argv: readonly string[]) {
   const options: { dryRun: boolean; retryFailed: boolean; limit?: number; batchSize?: number } = {
