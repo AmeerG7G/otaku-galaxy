@@ -6,6 +6,7 @@ import type {
   ProductSort,
 } from '../types/index.js';
 import { campaignPercent, type CampaignOffer } from '../domain/campaignPricing.js';
+import type { ImageVariantMap } from './mediaRepo.js';
 
 /**
  * عرض الحملة الفائزة لمنتجٍ الآن (102) — من المحلِّل الوحيد في القاعدة.
@@ -96,6 +97,7 @@ export function mapProduct(
     franchise_ids?: unknown;
     variants?: unknown;
     campaign_offer?: unknown;
+    image_variants?: unknown;
   },
 ) {
   // [CRITICAL] `toNumber` لا `Number`: `Number(null)` صفرٌ، أي منتجٌ مجاني.
@@ -134,6 +136,14 @@ export function mapProduct(
     pairPrice: toNumber(row.pair_price),
     stock: row.stock,
     images: (row.images as string[]) ?? [],
+    /**
+     * Smaller WebP copies (109, G-10), keyed by the original reference as it
+     * appears in `images` or a colour's `imageUrl`: `{ "<url>": { thumb?, medium? } }`.
+     * Additive — `images` is unchanged, and a reference absent from the map (or
+     * a variant absent from its entry) means "use the original". Old clients
+     * ignore this field and keep loading the originals.
+     */
+    imageVariants: (row.image_variants as Record<string, ImageVariantMap> | null | undefined) ?? {},
     categoryId: row.category_id,
     subcategoryId: row.subcategory_id,
     isActive: row.is_active,
@@ -383,6 +393,19 @@ export const PRODUCT_RELATION_COLUMNS = (prefix: string) => `
             FROM product_variants pv WHERE pv.product_id = ${prefix}.id),
            '[]'::json
          ) AS variants,
+         COALESCE(
+           (SELECT jsonb_object_agg(mf.url, mv.variants)
+              FROM media_files mf
+              CROSS JOIN LATERAL (
+                SELECT jsonb_object_agg(v.variant, jsonb_build_object('url', v.url, 'width', v.width, 'height', v.height)) AS variants
+                  FROM media_variants v WHERE v.media_id = mf.id
+              ) mv
+             WHERE mv.variants IS NOT NULL
+               AND mf.url IN (SELECT pi.url FROM product_images pi WHERE pi.product_id = ${prefix}.id
+                              UNION
+                              SELECT pv.image_url FROM product_variants pv WHERE pv.product_id = ${prefix}.id)),
+           '{}'::jsonb
+         ) AS image_variants,
          (${prefix}.publish_at IS NULL OR ${prefix}.publish_at <= now()) AS publish_open,
          ${saleOpen(prefix)} AS sale_open,
          (SELECT json_build_object('campaignId', o.campaign_id, 'amount', o.amount, 'endsAt', o.ends_at)

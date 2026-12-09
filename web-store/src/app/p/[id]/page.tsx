@@ -13,6 +13,7 @@ import { VariantSelectionProvider } from '@/components/VariantSelection';
 import { listCategories, listProductReviews, listProducts } from '@/lib/catalog';
 import { siteOrigin } from '@/lib/config';
 import { coverImage } from '@/lib/gallery';
+import { imageFor } from '@/lib/media';
 import { campaignEndsLabel, COMING_SOON, displayRestockAt, formatIqd, formatStoreDate, isReminderEligible, notOnSaleLabel, pairOfferLabel } from '@/lib/format';
 import { breadcrumbJsonLd, HOME_LABEL, openGraph, productCanonical, productDescription, productJsonLd, type Crumb } from '@/lib/seo';
 import { readSession } from '@/lib/server-session';
@@ -39,7 +40,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description,
     // `?reviews=N` pages through this product's reviews: still this product.
     alternates: { canonical },
-    openGraph: openGraph({ title: product.name, description, url: canonical, images: cover ? [{ url: cover }] : undefined }),
+    // Link previews get the ~1200-px copy (G-10): the size previews ask for, a
+    // fraction of a multi-MB original. JSON-LD keeps the originals.
+    openGraph: openGraph({ title: product.name, description, url: canonical, images: cover ? [{ url: imageFor(cover, product.imageVariants, 'medium') }] : undefined }),
   };
 }
 
@@ -97,7 +100,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
 
   const article = (
     <article className="product-layout">
-      <ProductGallery images={product.images} alt={product.name} />
+      <ProductGallery images={product.images} alt={product.name} variants={product.imageVariants} />
 
       <div>
         <h1>{product.name}</h1>

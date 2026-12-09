@@ -152,6 +152,30 @@ describe('بحث المنتجات', () => {
     expect(screen.getByText('نفدت الكمية')).toBeInTheDocument()
   })
 
+  it('صورة الجدول تُحمَّل من نسخة thumb المصغّرة (G-10)، وبلا نسخ من الأصل', async () => {
+    vi.mocked(listProducts).mockResolvedValue(
+      listOf([
+        product({
+          id: 'p1',
+          images: ['/uploads/product/2026/12/a.jpg'],
+          imageVariants: {
+            '/uploads/product/2026/12/a.jpg': {
+              thumb: { url: '/uploads/product/2026/12/a.thumb400.webp', width: 400, height: 400 },
+              medium: { url: '/uploads/product/2026/12/a.medium1200.webp', width: 1200, height: 1200 },
+            },
+          },
+        }),
+        product({ id: 'p2', name: 'قلم لوفي', nameAr: 'قلم لوفي', images: ['/uploads/product/2020/01/old.jpg'] }),
+      ]),
+    )
+    renderPage()
+    await screen.findByText('قلم لوفي')
+    // الاسم عنصرٌ لا نصّ، فالبديل النصّي واحدٌ للصفّين — الترتيب ترتيب القائمة.
+    const [withVariants, legacy] = screen.getAllByAltText('صورة المنتج')
+    expect(withVariants!.getAttribute('src')).toMatch(/\/uploads\/product\/2026\/12\/a\.thumb400\.webp$/)
+    expect(legacy!.getAttribute('src')).toMatch(/\/uploads\/product\/2020\/01\/old\.jpg$/)
+  })
+
   it('لا نتائج تقول ما بُحث عنه لا «لا منتجات»', async () => {
     vi.mocked(listProducts).mockResolvedValue(listOf([]))
     renderPage('/products?q=غائب')

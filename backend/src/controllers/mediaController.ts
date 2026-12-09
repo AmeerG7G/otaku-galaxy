@@ -27,6 +27,8 @@ export const mediaController = {
       isAdmin,
     });
 
-    return created(res, { id: media.id, url: media.url }, 'تم رفع الصورة');
+    // `variants` is additive (G-10): `{ thumb?, medium? }`, `{}` = original only.
+    // Clients store `url` exactly as before; variants are looked up from it.
+    return created(res, { id: media.id, url: media.url, variants: media.variants }, 'تم رفع الصورة');
   }) as RequestHandler,
 };

@@ -4,7 +4,7 @@ import { playStoreUrl } from './app-link';
 import { toAppPromo, type AppPromo } from './app-promo';
 import { mediaOrigin } from './config';
 import { LISTING_PAGE_SIZE } from './listing';
-import { resolveMediaUrl } from './media';
+import { resolveImageVariants, resolveMediaUrl } from './media';
 import { NO_SOCIAL_LINKS, toSocialLinks, type SocialLinks } from './social-links';
 import type { Category, Governorate, LoyaltyLevel, Paginated, Product, ProductSort, Review, Zone } from './types';
 
@@ -23,6 +23,8 @@ export function withMedia(product: Product): Product {
   return {
     ...product,
     images: product.images.map((ref) => resolveMediaUrl(ref, origin)).filter((url): url is string => Boolean(url)),
+    // Re-keyed by the resolved URL, so a resolved image finds its variants.
+    imageVariants: resolveImageVariants(product.imageVariants, origin),
     ...(product.variants
       ? { variants: product.variants.map((variant) => ({ ...variant, imageUrl: resolveMediaUrl(variant.imageUrl, origin) ?? '' })) }
       : {}),
