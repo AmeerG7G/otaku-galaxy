@@ -800,6 +800,10 @@ class DeliveryAssuranceStrip extends StatelessWidget {
         clipBehavior: Clip.none,
         children: [
           Container(
+        // Fill the strip: the outer Stack is loose, so without a width the card
+        // shrinks to its text on wide screens (iPad) and the artwork's `end`
+        // anchor leaves the overlay's, which is the full-width outer Stack.
+        width: double.infinity,
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
           color: Theme.of(context).colorScheme.surfaceContainerHighest,
