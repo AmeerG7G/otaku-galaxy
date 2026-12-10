@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { config } from '../config/index.js';
 import type { MediaPurpose } from '../types/index.js';
@@ -15,6 +15,14 @@ export interface StorageDriver {
     mimeType: string;
     purpose: MediaPurpose;
   }): Promise<{ storageKey: string; url: string }>;
+  /**
+   * Writes a derived file (an image variant) at a key the caller chose —
+   * always next to its original, so it is served from the same place with the
+   * same caching and the same nginx rules (`/uploads/product/` crawlable).
+   */
+  saveAt(storageKey: string, buffer: Buffer): Promise<{ url: string }>;
+  /** Reads a stored file back (the variant backfill). */
+  read(storageKey: string): Promise<Buffer>;
   remove(storageKey: string): Promise<void>;
 }
 
@@ -80,6 +88,33 @@ class LocalDiskStorage implements StorageDriver {
 
     // مرجع نسبي عمداً: انظر التعليق على `storage` أدناه.
     return { storageKey, url: `${this.publicPath}/${storageKey}` };
+  }
+
+  async saveAt(storageKey: string, buffer: Buffer) {
+    const absolute = this.inside(storageKey);
+    if (absolute === null) throw new Error('storage key outside the uploads root');
+    await mkdir(path.dirname(absolute), { recursive: true });
+    // Write then rename: a crash never leaves a half-written file at the final
+    // name (a variant row is written only after this returns anyway).
+    const temporary = `${absolute}.tmp-${randomUUID()}`;
+    await writeFile(temporary, buffer);
+    await rename(temporary, absolute);
+    return { url: `${this.publicPath}/${storageKey}` };
+  }
+
+  async read(storageKey: string) {
+    const absolute = this.inside(storageKey);
+    if (absolute === null) throw new Error('storage key outside the uploads root');
+    return readFile(absolute);
+  }
+
+  /** The absolute path of a key, or `null` when it escapes the root (see `remove`). */
+  private inside(storageKey: string): string | null {
+    const root = path.resolve(this.rootDir);
+    const absolute = path.resolve(root, storageKey);
+    const relative = path.relative(root, absolute);
+    if (relative === '' || relative.startsWith('..') || path.isAbsolute(relative)) return null;
+    return absolute;
   }
 
   async remove(storageKey: string) {

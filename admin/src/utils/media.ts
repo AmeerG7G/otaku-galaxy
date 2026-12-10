@@ -1,3 +1,5 @@
+import type { ImageVariants } from '../types/products'
+
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:4000/api'
 
 /** أصل الخادم (بلا `/api`) — منه تُبنى روابط الوسائط. */
@@ -27,4 +29,16 @@ export function resolveMediaUrl(reference: string | null | undefined): string | 
 /** رابط مطلق أو مسار يخدمه الخادم نفسه تحت /uploads. */
 export function isValidImageRef(value: string) {
   return /^https?:\/\/.+/.test(value) || value.startsWith('/uploads/')
+}
+
+/**
+ * المرجع الذي تُعرض به صورةٌ **مصغّرة** في جدول: نسخة `thumb` (≈400 بكسل، G-10)
+ * إن أرسلها الخادم، وإلا المرجع الأصلي كما هو. للعرض وحده — لا يُحفظ أبداً.
+ */
+export function thumbReference(
+  reference: string | null | undefined,
+  variants: Record<string, ImageVariants> | null | undefined,
+): string | null {
+  if (!reference) return null
+  return variants?.[reference]?.thumb?.url ?? reference
 }

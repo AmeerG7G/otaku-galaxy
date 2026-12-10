@@ -1,11 +1,14 @@
 import Link from '@/components/Link';
 import { COMING_SOON, formatIqd, notOnSaleLabel, pairOfferLabel } from '@/lib/format';
 import { coverImage } from '@/lib/gallery';
+import { imageFor } from '@/lib/media';
 import type { Product } from '@/lib/types';
 
 /** Mirrors the app's `AnimeProductCard`: image, name, price, previous price, stock state. */
 export function ProductCard({ product, eager = false }: { product: Product; eager?: boolean }) {
-  const image = coverImage(product);
+  const cover = coverImage(product);
+  // The ~400-px WebP copy (G-10); the original when the API has none for it.
+  const image = cover ? imageFor(cover, product.imageVariants, 'thumb') : null;
   const outOfStock = product.stock <= 0;
   const pairOffer = product.price === null ? null : pairOfferLabel(product.pairPrice);
   return (

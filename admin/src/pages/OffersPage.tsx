@@ -16,6 +16,7 @@ import type { TablePaginationConfig } from 'antd'
 import { listProducts, patchProductFlags } from '../api/productsApi'
 import { ApiError } from '../api/client'
 import type { Product } from '../types/products'
+import { thumbReference } from '../utils/media'
 import EmptyState from '../components/EmptyState'
 import { ProductLink } from '../components/ui/ProductLink'
 import { PageHeader } from '../components/ui/PageHeader'
@@ -95,7 +96,7 @@ export default function OffersPage() {
       key: 'name',
       // الصورة والاسم رابطٌ إلى صفحة المنتج (STEP 64 §3).
       render: (value: string, product: Product) => (
-        <ProductLink productId={product.id} name={value} image={product.images[0] ?? null} imageSize={52} />
+        <ProductLink productId={product.id} name={value} image={thumbReference(product.images[0], product.imageVariants)} imageSize={52} />
       ),
     },
     {

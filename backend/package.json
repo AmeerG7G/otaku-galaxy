@@ -19,6 +19,7 @@
     "analytics:rebuild": "APP_ENV=dev tsx scripts/analyticsRebuild.ts",
     "analytics:rebuild:staging": "APP_ENV=staging NODE_ENV=production tsx scripts/analyticsRebuild.ts",
     "analytics:rebuild:prod": "APP_ENV=prod NODE_ENV=production tsx scripts/analyticsRebuild.ts",
+    "media:variants:backfill": "APP_ENV=dev tsx src/cli/mediaVariantsBackfill.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "tsc --noEmit"
@@ -34,6 +35,7 @@
     "jsonwebtoken": "^9.0.2",
     "multer": "^2.2.0",
     "pg": "^8.16.3",
+    "sharp": "^0.34.5",
     "zod": "^4.1.5"
   },
   "devDependencies": {

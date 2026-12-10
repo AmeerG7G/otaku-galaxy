@@ -31,6 +31,7 @@ import { PageHeader } from '../components/ui/PageHeader'
 import { useTableState } from '../hooks/useTableState'
 import ProductPriceText from '../components/ProductPriceText'
 import { productCover } from '../utils/gallery'
+import { thumbReference } from '../utils/media'
 
 const PAGE_LIMIT = 12
 
@@ -160,7 +161,7 @@ export default function ProductsPage() {
       render: (_: unknown, product: Product) => (
         <ProductLink
           productId={product.id}
-          image={productCover(product.images, product.variants)}
+          image={thumbReference(productCover(product.images, product.variants), product.imageVariants)}
           imageSize={52}
           name={<span lang="ar">{product.nameAr}</span>}
         />

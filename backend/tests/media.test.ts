@@ -228,9 +228,9 @@ describe('media orphan detection (read-only)', () => {
                OR column_name LIKE '%photo%' OR column_name LIKE '%avatar%')`,
     );
 
-    // أعمدةٌ ليست مراجعَ ملفات مرفوعة: جدول الوسائط نفسه، وروابط خارجية
+    // أعمدةٌ ليست مراجعَ ملفات مرفوعة: جدول الوسائط نفسه ونسخه المشتقّة (109)، وروابط خارجية
     // يكتبها المسؤول (تواصل اجتماعي، متجر التطبيقات).
-    const notMediaReferences = new Set(['media_files', 'store_settings']);
+    const notMediaReferences = new Set(['media_files', 'media_variants', 'store_settings']);
 
     const covered = new Set(
       mediaRepo.MEDIA_REFERENCE_COLUMNS.map(([t, c]) => `${t}.${c}`),
