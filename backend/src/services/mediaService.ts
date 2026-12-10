@@ -1,6 +1,7 @@
 import { config } from '../config/index.js';
 import { db } from '../database/pool.js';
-import { mediaRepo } from '../repositories/mediaRepo.js';
+import { mediaRepo, type ImageVariantMap, type StoredVariant } from '../repositories/mediaRepo.js';
+import { generateImageVariants, variantStorageKey } from './imageVariants.js';
 import { sniffImageMime, storage } from '../storage/index.js';
 import type { MediaPurpose } from '../types/index.js';
 import { Errors } from '../utils/errors.js';
@@ -67,8 +68,9 @@ export const mediaService = {
       throw Errors.internal('تعذّر حفظ الصورة على الخادم — حاول مرة أخرى بعد قليل', 'STORAGE_FAILED');
     }
 
+    let media: Awaited<ReturnType<typeof mediaRepo.create>>;
     try {
-      return await mediaRepo.create(db, {
+      media = await mediaRepo.create(db, {
         storageKey: saved.storageKey,
         url: saved.url,
         purpose: input.purpose,
@@ -86,6 +88,60 @@ export const mediaService = {
       // يشير إليه شيء أيضاً، ويُدرجه `findUnreferenced`.
       await storage.remove(saved.storageKey).catch(() => undefined);
       throw error;
+    }
+
+    // Smaller WebP copies (G-10). Never fails the upload: on any error the
+    // original alone is returned, exactly as before.
+    const variants = await mediaService.generateVariants(
+      { id: media.id, storageKey: media.storageKey },
+      input.buffer,
+    );
+    return { ...media, variants };
+  },
+
+  /**
+   * Generates, writes and records the variants of one stored file; returns its
+   * variant map (`{}` when none was kept or generation failed). Shared by the
+   * upload and the backfill (`jobs/mediaVariantsBackfill.ts`).
+   *
+   * [CRITICAL] Never throws and never touches the original file: a failure
+   * removes only the variant files it wrote and records the reason.
+   */
+  async generateVariants(
+    media: { id: string; storageKey: string },
+    original: Buffer,
+  ): Promise<ImageVariantMap> {
+    const written: string[] = [];
+    try {
+      const generated = await generateImageVariants(original);
+      const stored: StoredVariant[] = [];
+      for (const variant of generated) {
+        const storageKey = variantStorageKey(media.storageKey, variant.name);
+        const { url } = await storage.saveAt(storageKey, variant.buffer);
+        written.push(storageKey);
+        stored.push({
+          name: variant.name,
+          storageKey,
+          url,
+          width: variant.width,
+          height: variant.height,
+          sizeBytes: variant.buffer.byteLength,
+        });
+      }
+      await mediaRepo.saveVariants(db, media.id, stored);
+      const map: ImageVariantMap = {};
+      for (const v of stored) map[v.name] = { url: v.url, width: v.width, height: v.height };
+      return map;
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      console.warn('[media] variant generation failed — serving the original only', {
+        mediaId: media.id,
+        reason,
+      });
+      for (const key of written) await storage.remove(key).catch(() => undefined);
+      // If even this write fails the row stays unprocessed and the backfill retries it.
+      await mediaRepo.markVariantsFailed(db, media.id, reason).catch(() => undefined);
+      return {};
     }
   },
 };

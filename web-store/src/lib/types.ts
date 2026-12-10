@@ -74,6 +74,19 @@ export interface LineVariant {
 /** What a product's options represent (090, STEP 77) — names the picker, nothing else. */
 export type VariantKind = 'color' | 'design' | 'size';
 
+/** One smaller WebP copy of an uploaded image (API migration 109, G-10). */
+export interface ImageVariant {
+  url: string;
+  width: number;
+  height: number;
+}
+
+/** `thumb` ≈ 400 px wide, `medium` ≈ 1200 px; a missing one means "use the original". */
+export interface ImageVariants {
+  thumb?: ImageVariant;
+  medium?: ImageVariant;
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -84,6 +97,13 @@ export interface Product {
   pairPrice?: number | null;
   stock: number;
   images: string[];
+  /**
+   * Smaller copies of `images` and the colours' `imageUrl`, keyed by that
+   * original reference (G-10). Absent (older API) or missing a key = the image
+   * has no variant yet: show the original. `images` itself always holds the
+   * originals (zoom, JSON-LD).
+   */
+  imageVariants?: Record<string, ImageVariants>;
   categoryId: string;
   subcategoryId: string | null;
   isActive: boolean;

@@ -2,6 +2,8 @@
 
 import { useRef, useState, type TouchEvent } from 'react';
 import { colourImageIndex, galleryImages, stepIndex, swipeStep } from '@/lib/gallery';
+import { imageFor } from '@/lib/media';
+import type { ImageVariants } from '@/lib/types';
 import { customerVariants } from '@/lib/variants';
 import { useVariantSelection } from './VariantSelection';
 
@@ -15,8 +17,21 @@ import { useVariantSelection } from './VariantSelection';
  * [CRITICAL] Browsing never chooses a colour: the gallery only reads the
  * selection. Choosing a colour (the radio buttons) moves the gallery to that
  * colour's image; showing a colour's image here does not select it for the cart.
+ *
+ * Sizes (G-10): the main image loads the ~1200-px `medium` copy and the
+ * thumbnail buttons the ~400-px `thumb`, each falling back to the original when
+ * the API has no such copy. The list itself — and so the identity of each
+ * image, colour focus included — stays the original references.
  */
-export function ProductGallery({ images, alt }: { images: string[]; alt: string }) {
+export function ProductGallery({
+  images,
+  alt,
+  variants,
+}: {
+  images: string[];
+  alt: string;
+  variants?: Record<string, ImageVariants>;
+}) {
   const selection = useVariantSelection();
   // Inactive colours are never shown, even if a caller passed them.
   const colours = customerVariants({ variants: selection?.variants });
@@ -65,7 +80,7 @@ export function ProductGallery({ images, alt }: { images: string[]; alt: string 
       <div className="gallery__main" onTouchStart={many ? onTouchStart : undefined} onTouchEnd={many ? onTouchEnd : undefined}>
         {src && !failed.has(src) ? (
           // eslint-disable-next-line @next/next/no-img-element -- media origin is the API's, served as-is
-          <img key={src} src={src} alt={label} width={600} height={600} fetchPriority={index === 0 ? 'high' : undefined} ref={failedBeforeHydration(src)} onError={() => markFailed(src)} />
+          <img key={src} src={imageFor(src, variants, 'medium')} alt={label} width={600} height={600} fetchPriority={index === 0 ? 'high' : undefined} ref={failedBeforeHydration(src)} onError={() => markFailed(src)} />
         ) : null}
         {many ? (
           <>
@@ -91,7 +106,7 @@ export function ProductGallery({ images, alt }: { images: string[]; alt: string 
             >
               {failed.has(url) ? null : (
                 // eslint-disable-next-line @next/next/no-img-element -- see above
-                <img src={url} alt="" width={64} height={64} loading="lazy" ref={failedBeforeHydration(url)} onError={() => markFailed(url)} />
+                <img src={imageFor(url, variants, 'thumb')} alt="" width={64} height={64} loading="lazy" ref={failedBeforeHydration(url)} onError={() => markFailed(url)} />
               )}
             </button>
           ))}

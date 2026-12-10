@@ -53,6 +53,19 @@ export interface ProductVariantInput {
   price?: number | null
 }
 
+/** نسخة WebP مصغّرة من صورةٍ مرفوعة (هجرة الخادم 109، G-10). */
+export interface ImageVariant {
+  url: string
+  width: number
+  height: number
+}
+
+/** `thumb` ≈ 400 بكسل، `medium` ≈ 1200 بكسل؛ الغائب = الأصل. */
+export interface ImageVariants {
+  thumb?: ImageVariant
+  medium?: ImageVariant
+}
+
 export interface Product {
   id: string
   /** العربية على مسارات الإدارة — حقلٌ قديم؛ النموذج يقرأ `nameAr` صراحةً. */
@@ -83,6 +96,12 @@ export interface Product {
   categoryId: string
   subcategoryId: string | null
   images: string[]
+  /**
+   * نسخ الصور المصغّرة مفهرسةً بالمرجع الأصلي (`images` وصور الألوان) — G-10.
+   * خادمٌ أقدم لا يرسله، وصورةٌ بلا مفتاح تُعرض بأصلها. للعرض في الجداول وحده:
+   * ما يُحفظ ويُرسل يبقى المرجع الأصلي في `images`.
+   */
+  imageVariants?: Record<string, ImageVariants>
   options: ProductOption[]
   /** ألوان المنتج مرتّبةً؛ `[]` = منتجٌ بلا ألوان. خادمٌ أقدم من ٠٨٧ لا يرسله. */
   variants?: ProductVariant[]
