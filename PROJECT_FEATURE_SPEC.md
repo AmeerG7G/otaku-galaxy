@@ -13852,7 +13852,7 @@ API: `POST /api/admin/customers/:id/delete` `{ password, reason? }` uses `requir
 The target must be a live customer (`role='customer'`, phone not NULL). An admin id, a tombstone or an
 unknown id gets 404.
 
-The erasure is exactly STEP 78's: `accountDeletionService.eraseCustomer` is shared by both paths, so what
+The erasure is exactly STEP 78's: `eraseCustomer` (accountDeletionService.ts) is shared by both paths, so what
 is erased and what is retained cannot drift apart. The customer's sessions die and the number is freed.
 In the same transaction, *after* the erasure (which blanks that customer's audit details), one
 `admin_audit_log` row is written: `customer.deleted` with `{ reference, retainedOrders }`. It carries no

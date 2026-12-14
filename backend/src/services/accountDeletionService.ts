@@ -3,7 +3,6 @@ import { randomInt } from 'node:crypto';
 import { db, withTransaction } from '../database/pool.js';
 import type pg from 'pg';
 import { accountDeletionRepo } from '../repositories/accountDeletionRepo.js';
-import { adminAuditRepo } from '../repositories/adminAuditRepo.js';
 import { analyticsPeriodsRepo } from '../repositories/analyticsPeriodsRepo.js';
 import { userRepo } from '../repositories/userRepo.js';
 import { storage } from '../storage/index.js';
@@ -66,60 +65,16 @@ export const accountDeletionService = {
       }
     });
   },
-
-  /**
-   * حذف حساب زبون من اللوحة — المسؤول الأعلى وحده (قرار المالك 2026-12-14).
-   *
-   * القواعد نفسها كحذف صاحبه: فوري، الطلبات تبقى كاملة، وطلبٌ قيد التنفيذ
-   * يمنع الحذف (409). الإثبات هنا كلمة مرور **المسؤول** الآن — جلسةُ لوحةٍ
-   * مفتوحة وحدها لا تمحو حساب أحد — والمسار مقيَّد العدد بالمسؤول.
-   *
-   * [CRITICAL] الهدف زبونٌ فقط: معرّف مسؤول أو شاهدٌ محذوف ← 404، فلا يصير
-   * المسار طريقاً لمحو حساب إداري.
-   *
-   * سطر التدقيق يُكتب **بعد** المحو (المحو يفرّغ تفاصيل سطور هذا الزبون)،
-   * ولا يحمل إلا المرجع وعدد الطلبات الباقية — لا اسم ولا رقم ولا السبب.
-   */
-  async deleteByAdmin(
-    actor: AuthUser,
-    customerId: string,
-    input: { password: string; reason?: string | null },
-  ): Promise<AccountDeletionResult> {
-    const admin = await userRepo.findById(db, actor.id);
-    if (!admin) throw Errors.unauthorized('الحساب غير موجود');
-    if (!(await bcrypt.compare(input.password, admin.password_hash))) {
-      throw Errors.badRequest('كلمة المرور الحالية غير صحيحة', 'INVALID_CURRENT_PASSWORD');
-    }
-    const reason = input.reason?.trim() ? input.reason.trim() : null;
-
-    return eraseCustomer(
-      customerId,
-      reason,
-      (locked) => {
-        if (!locked || locked.role !== 'customer' || locked.phone === null) {
-          throw Errors.notFound('الزبون غير موجود');
-        }
-      },
-      async (tx, result) => {
-        await adminAuditRepo.record(tx, {
-          actorId: actor.id,
-          action: 'customer.deleted',
-          targetType: 'customer',
-          targetId: customerId,
-          details: { reference: result.reference, retainedOrders: result.retainedOrders },
-        });
-      },
-    );
-  },
 };
 
-type LockedAccount = Awaited<ReturnType<typeof accountDeletionRepo.lockForDeletion>>;
+export type LockedAccount = Awaited<ReturnType<typeof accountDeletionRepo.lockForDeletion>>;
 
 /**
- * المحو نفسه في معاملة واحدة — مشتركٌ بين حذف صاحب الحساب وحذف المسؤول.
+ * المحو نفسه في معاملة واحدة — مشتركٌ بين حذف صاحب الحساب وحذف المسؤول
+ * (`adminCustomerDeletionService`).
  * `check` يحكم تحت القفل (يرمي ليرفض)؛ `after` يكتب ما يخصّ المسار داخل المعاملة.
  */
-async function eraseCustomer(
+export async function eraseCustomer(
   userId: string,
   reason: string | null,
   check: (locked: LockedAccount) => void,

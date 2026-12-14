@@ -1,6 +1,6 @@
 import type { RequestHandler } from 'express';
 import { adminService } from '../services/adminService.js';
-import { accountDeletionService } from '../services/accountDeletionService.js';
+import { adminCustomerDeletionService } from '../services/adminCustomerDeletionService.js';
 import { orderService } from '../services/orderService.js';
 import { created, ok } from '../utils/response.js';
 import { parse } from '../utils/zod.js';
@@ -470,7 +470,7 @@ export const adminController = {
     res.locals.auditHandled = true;
     const { id } = parse(adminCustomerIdSchema, req.params);
     const input = parse(adminDeleteCustomerSchema, req.body ?? {});
-    const data = await accountDeletionService.deleteByAdmin(req.auth!, id, input);
+    const data = await adminCustomerDeletionService.deleteCustomer(req.auth!, id, input);
     return ok(res, data, 'حُذف حساب الزبون');
   }) as RequestHandler,
 
