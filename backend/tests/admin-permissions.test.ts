@@ -112,6 +112,7 @@ const EXPECTED: Record<string, Guard> = {
   'get /products/:id/costs': 'super',
   'post /products/:id/costs': 'super',
   'patch /customers/:id/internal': 'super',
+  'post /customers/:id/delete': 'super',
   'get /account-requests': ['account_requests'],
   'get /account-requests/:id': ['account_requests'],
   'post /account-requests/:id/approve': ['account_requests'],

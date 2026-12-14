@@ -1,4 +1,4 @@
-import { client, get, patch } from './client'
+import { client, get, patch, post } from './client'
 import type { ApiEnvelope } from '../types/api'
 import type {
   AdminCustomerDetail,
@@ -65,6 +65,20 @@ export function completeCustomerGender(id: string, gender: CustomerGender) {
 /** تعليم الحساب داخلياً/اختبارياً (D2) — للمسؤول الأعلى، بسببٍ مسجَّل. */
 export function setCustomerInternal(id: string, input: { isInternal: boolean; reason: string }) {
   return patch<{ id: string; isInternalAccount: boolean; changed: boolean }>(`/admin/customers/${id}/internal`, input)
+}
+
+export interface AdminDeleteCustomerResult {
+  reference: string
+  deletedAt: string
+  retainedOrders: number
+}
+
+/**
+ * حذف حساب الزبون نهائياً — للمسؤول الأعلى، بكلمة مروره هو (قواعد STEP 78).
+ * يُرفض بـ409 ما دام للزبون طلبٌ قيد التنفيذ؛ طلباته المنتهية تبقى كاملة.
+ */
+export function deleteCustomer(id: string, input: { password: string; reason?: string }) {
+  return post<AdminDeleteCustomerResult>(`/admin/customers/${id}/delete`, input)
 }
 
 /**
