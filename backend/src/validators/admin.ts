@@ -783,6 +783,14 @@ export const adminCustomerBirthdaySchema = z
  *
  * السبب مطلوب ويُحفظ في سجلّ النشاط: التعليم يغيّر أرقام الأشهر المفتوحة.
  */
+/** حذف حساب زبون من اللوحة — كلمة مرور المسؤول الأعلى الآن، وسببٌ اختياري. */
+export const adminDeleteCustomerSchema = z
+  .object({
+    password: z.string().min(1, 'أدخل كلمة مرورك').max(200),
+    reason: z.string().max(500, 'السبب طويل — 500 حرف على الأكثر').nullish(),
+  })
+  .strict();
+
 export const adminCustomerInternalSchema = z
   .object({
     isInternal: z.boolean({ message: 'حدّد هل الحساب داخلي' }),

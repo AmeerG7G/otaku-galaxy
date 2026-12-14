@@ -13834,3 +13834,31 @@ disabled while anything is invalid or uploading).
   جديدة» that issues a new key. Double clicks send one request. `beforeunload` warns while unsaved.
 - Session draft (`sessionStorage`): fully uploaded products only (references, never bytes) plus the
   key, so a reload after a lost response replays instead of duplicating. Cleared on success.
+
+---
+
+# STEP 101 — DELETE A CUSTOMER ACCOUNT FROM THE DASHBOARD (2026-12-14)
+
+Owner decisions (2026-12-14):
+
+- **Who:** the Super Admin only. Sub-admins never see the button, and the route is
+  `requireSuperAdmin`, even for a sub-admin with the Customers section.
+- **Open orders:** refused with 409 `ACCOUNT_HAS_ACTIVE_ORDERS`, the same rule as self-deletion (STEP 78 E3).
+- **Proof:** the admin types **their own** password now (400 `INVALID_CURRENT_PASSWORD` otherwise). The
+  reason is optional, up to 500 characters, and is stored in `account_deletions.reason`.
+
+API: `POST /api/admin/customers/:id/delete` `{ password, reason? }` uses `requireSuperAdmin` and
+`accountDeletionRateLimiter` (keyed per admin). It returns `{ reference, deletedAt, retainedOrders }`.
+The target must be a live customer (`role='customer'`, phone not NULL). An admin id, a tombstone or an
+unknown id gets 404.
+
+The erasure is exactly STEP 78's: `accountDeletionService.eraseCustomer` is shared by both paths, so what
+is erased and what is retained cannot drift apart. The customer's sessions die and the number is freed.
+In the same transaction, *after* the erasure (which blanks that customer's audit details), one
+`admin_audit_log` row is written: `customer.deleted` with `{ reference, retainedOrders }`. It carries no
+name, phone or reason. No migration.
+
+Dashboard: a red «حذف الحساب» button in the customer profile header, shown to the Super Admin only. It
+opens a dialog with an irreversible-action warning, the admin password and an optional reason. On
+success it shows a toast with the reference and returns to the customers list. The server's error
+message (wrong password, active order) is shown as is.

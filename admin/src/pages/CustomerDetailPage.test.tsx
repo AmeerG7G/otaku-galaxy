@@ -13,6 +13,7 @@ vi.mock('../api/customersApi', () => ({
   // [STEP 97] بطاقة الإشعارات الفورية — لها اختبارها (CustomerPushCard.test.tsx).
   getCustomerPush: vi.fn(() => new Promise(() => {})),
   setCustomerPassword: vi.fn(),
+  deleteCustomer: vi.fn(),
 }))
 vi.mock('../api/pointsApi', () => ({ getCustomerPoints: vi.fn() }))
 vi.mock('../hooks/useAdminProfile', async (importOriginal) => ({
@@ -20,7 +21,7 @@ vi.mock('../hooks/useAdminProfile', async (importOriginal) => ({
   useAdminProfile: vi.fn(() => ({ data: { isSuperAdmin: false } })),
 }))
 
-import { getCustomerDetail } from '../api/customersApi'
+import { deleteCustomer, getCustomerDetail } from '../api/customersApi'
 import { getCustomerPoints } from '../api/pointsApi'
 import CustomerDetailPage from './CustomerDetailPage'
 import { useAdminProfile } from '../hooks/useAdminProfile'
@@ -76,6 +77,7 @@ function renderPage(queryClient = createQueryClient({ retry: false })) {
           <MemoryRouter initialEntries={['/customers/u1']}>
             <Routes>
               <Route path="/customers/:id" element={<CustomerDetailPage />} />
+              <Route path="/customers" element={<div>قائمة الزبائن</div>} />
             </Routes>
           </MemoryRouter>
         </AntApp>
@@ -211,6 +213,45 @@ describe('سلامة الحساب (D5 + D2)', () => {
     vi.mocked(useAdminProfile).mockReturnValue({ data: { isSuperAdmin: true } } as never)
     renderPage()
     expect(await screen.findByText('تعليمه حساباً داخلياً')).toBeInTheDocument()
+    vi.mocked(useAdminProfile).mockReturnValue({ data: { isSuperAdmin: false } } as never)
+  })
+
+  it('[SECURITY] «حذف الحساب» للمسؤول الأعلى وحده', async () => {
+    renderPage()
+    expect(await screen.findByText('الهوية')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /حذف الحساب/ })).toBeNull()
+  })
+
+  it('حذف الحساب: يتطلّب كلمة مرور المسؤول، يُرسل السبب، ثم يعود إلى قائمة الزبائن', async () => {
+    vi.mocked(useAdminProfile).mockReturnValue({ data: { isSuperAdmin: true } } as never)
+    vi.mocked(deleteCustomer).mockResolvedValue({ reference: 'DEL-ABCDEFGHJK', deletedAt: '2026-12-14T00:00:00Z', retainedOrders: 1 })
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: /حذف الحساب/ }))
+    const dialog = await screen.findByRole('dialog')
+    const confirm = within(dialog).getByRole('button', { name: /حذف نهائي/ })
+    expect(confirm).toBeDisabled()
+    await user.type(within(dialog).getByLabelText('كلمة مرور المسؤول'), 'admin-secret')
+    await user.type(within(dialog).getByLabelText('السبب'), 'طلب عبر واتساب')
+    await user.click(confirm)
+    await waitFor(() =>
+      expect(deleteCustomer).toHaveBeenCalledWith('u1', { password: 'admin-secret', reason: 'طلب عبر واتساب' }),
+    )
+    expect(await screen.findByText('قائمة الزبائن')).toBeInTheDocument()
+    vi.mocked(useAdminProfile).mockReturnValue({ data: { isSuperAdmin: false } } as never)
+  })
+
+  it('حذفٌ مرفوض (طلب قيد التنفيذ): تظهر رسالة الخادم ويبقى الملفّ', async () => {
+    vi.mocked(useAdminProfile).mockReturnValue({ data: { isSuperAdmin: true } } as never)
+    vi.mocked(deleteCustomer).mockRejectedValue(new Error('لا يمكن حذف الحساب وله طلبٌ قيد التنفيذ'))
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: /حذف الحساب/ }))
+    const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText('كلمة مرور المسؤول'), 'admin-secret')
+    await user.click(within(dialog).getByRole('button', { name: /حذف نهائي/ }))
+    expect(await screen.findByText(/وله طلبٌ قيد التنفيذ/)).toBeInTheDocument()
+    expect(screen.queryByText('قائمة الزبائن')).toBeNull()
     vi.mocked(useAdminProfile).mockReturnValue({ data: { isSuperAdmin: false } } as never)
   })
 })
