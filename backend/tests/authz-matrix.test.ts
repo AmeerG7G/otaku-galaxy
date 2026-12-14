@@ -374,6 +374,8 @@ describe('Phase 3 — vertical privilege escalation (every admin endpoint)', () 
     // STEP 67 — إكمال الجنس القديم وتعليم الحساب الداخلي.
     ['patch', () => `/api/admin/customers/${U}/gender`, { gender: 'male' }],
     ['patch', () => `/api/admin/customers/${U}/internal`, { isInternal: true, reason: 'حساب اختبار' }],
+    // حذف حساب زبون من اللوحة (للأعلى وحده).
+    ['post', () => `/api/admin/customers/${U}/delete`, { password: 'x' }],
     ['get', () => `/api/admin/products/${U}/costs`],
     ['post', () => `/api/admin/products/${U}/costs`, { unitCost: 1000 }],
     ['get', () => '/api/admin/notifications/campaigns'],
