@@ -10,7 +10,14 @@ import {
 } from '../repositories/pushOutboxRepo.js';
 import type { NotificationType } from '../types/index.js';
 import { analyticsAggregator } from '../services/analytics/aggregator.js';
-import { customerPushAllowed, pushStatus, type PushProvider } from '../services/push/index.js';
+import {
+  ADMIN_ANDROID_CHANNEL_ID,
+  customerPushAllowed,
+  pushStatus,
+  type PushMessage,
+  type PushProvider,
+  type PushResult,
+} from '../services/push/index.js';
 import { rollUpPushOutbox } from '../services/push/rollup.js';
 
 /**
@@ -107,6 +114,44 @@ async function allowedByCustomerPrefs(row: OutboxRow): Promise<boolean> {
 
 type Outcome = 'sent' | 'skipped' | 'retried' | 'failed';
 
+/** شكل الرسالة الذي يأخذه الجهاز — يحدّده الجمهور ومنصّة جهاز المسؤول. */
+type TargetKind = 'customer' | 'admin_web' | 'admin_app';
+interface SendTarget {
+  token: string;
+  kind: TargetKind;
+}
+const TARGET_KINDS: readonly TargetKind[] = ['customer', 'admin_web', 'admin_app'];
+
+const MESSAGE_SHAPE: Readonly<Record<TargetKind, (row: OutboxRow) => Partial<PushMessage>>> = {
+  customer: () => ({ dataOnly: false }),
+  admin_web: () => ({ dataOnly: true }),
+  // أحداث المسؤول بلا `notificationId`: الوسم معرّف الصفّ، فإعادة المحاولة تستبدل.
+  admin_app: (row) => ({ dataOnly: false, androidChannelId: ADMIN_ANDROID_CHANNEL_ID, tag: `admin:${row.id}` }),
+};
+
+/**
+ * دمج نتائج إرسال المجموعات في نتيجة واحدة. تتبّع كل جهاز (`acceptedTokens`)
+ * يبقى ما دامت كل مجموعة ذكرته — وإلا فلا تتبّع (سلوك ما قبل STEP 97).
+ */
+export function mergePushResults(parts: readonly PushResult[]): PushResult {
+  const tracked = parts.every((part) => part.acceptedTokens !== undefined);
+  const retryAfter = parts.map((part) => part.retryAfterSeconds).filter((value): value is number => value !== undefined);
+  return {
+    sent: parts.reduce((sum, part) => sum + part.sent, 0),
+    invalidTokens: parts.flatMap((part) => part.invalidTokens),
+    transientFailures: parts.reduce((sum, part) => sum + (part.transientFailures ?? 0), 0),
+    ...(tracked
+      ? {
+          acceptedTokens: parts.flatMap((part) => part.acceptedTokens ?? []),
+          transientTokens: parts.flatMap((part) => part.transientTokens ?? []),
+        }
+      : {}),
+    rejected: parts.reduce((sum, part) => sum + (part.rejected ?? 0), 0),
+    rejectionCode: parts.find((part) => part.rejectionCode)?.rejectionCode,
+    retryAfterSeconds: retryAfter.length > 0 ? Math.max(...retryAfter) : undefined,
+  };
+}
+
 async function settle(summary: DispatchSummary, outcome: Outcome, applied: Promise<boolean>) {
   if (await applied) summary[outcome] += 1;
   else summary.stale += 1;
@@ -126,13 +171,18 @@ async function deliver(row: OutboxRow, provider: PushProvider, summary: Dispatch
     return;
   }
 
-  const liveTokens = isAdmin
-    ? await pushOutboxRepo.adminTokens(db, row.user_id)
-    : await pushOutboxRepo.customerTokens(db, row.user_id);
+  const liveTargets: SendTarget[] = isAdmin
+    ? (await pushOutboxRepo.adminDevices(db, row.user_id)).map(({ token, platform }) => ({
+        token,
+        // متصفّح اللوحة: رسالة بيانات لعامل الخدمة. تطبيق «إشعارات الإدارة»: إشعار نظام.
+        kind: platform === 'web' ? ('admin_web' as const) : ('admin_app' as const),
+      }))
+    : (await pushOutboxRepo.customerTokens(db, row.user_id)).map((token) => ({ token, kind: 'customer' as const }));
   // [STEP 97] أجهزةٌ قبلت FCM الرسالةَ لها في محاولةٍ سابقة لهذا الصفّ لا تُرسل إليها ثانيةً.
   const alreadyAccepted = new Set(row.accepted_token_hashes ?? []);
   const priorAccepted = alreadyAccepted.size;
-  const tokens = liveTokens.filter((token) => !alreadyAccepted.has(tokenHash(token)));
+  const targets = liveTargets.filter((target) => !alreadyAccepted.has(tokenHash(target.token)));
+  const tokens = targets.map((target) => target.token);
   if (tokens.length === 0) {
     if (priorAccepted > 0) {
       // ما بقي من الأجهزة الفاشلة اختفى (خرج، عُطّل): ما قُبل سابقاً هو الحصيلة.
@@ -152,22 +202,32 @@ async function deliver(row: OutboxRow, provider: PushProvider, summary: Dispatch
     }
   };
 
-  let result;
-  try {
-    result = await provider.send({
-      tokens,
-      title: row.title,
-      body: row.body,
-      data: stringData(row.data),
-      // المسؤول على المتصفّح: رسالة بيانات يعرضها عامل الخدمة بنفسه (فيضبط
-      // رابط النقر). الزبون على أندرويد: إشعارٌ يعرضه النظام ولو كان التطبيق
-      // مغلقاً تماماً.
-      dataOnly: isAdmin,
-    });
-  } catch (error) {
+  // رسالةٌ لكل شكل: المسؤول على المتصفّح يأخذ رسالة بيانات يعرضها عامل الخدمة
+  // بنفسه (فيضبط رابط النقر)؛ الزبون، وتطبيق «إشعارات الإدارة» على أندرويد، يأخذان
+  // إشعاراً يعرضه النظام ولو كان التطبيق مغلقاً تماماً.
+  const data = stringData(row.data);
+  const groups = TARGET_KINDS.map((kind) => ({
+    kind,
+    tokens: targets.filter((target) => target.kind === kind).map((target) => target.token),
+  })).filter((group) => group.tokens.length > 0);
+  const parts: PushResult[] = [];
+  const errors: unknown[] = [];
+  for (const group of groups) {
+    try {
+      parts.push(await provider.send({ tokens: group.tokens, title: row.title, body: row.body, data, ...MESSAGE_SHAPE[group.kind](row) }));
+    } catch (error) {
+      // مجموعةٌ رمى إرسالها كلُّه: أجهزتها فشلت عطلاً عابراً، وما قبلته مجموعةٌ
+      // أخرى يبقى مقبولاً (بصماته تُحفظ) فلا يتكرّر عليها في إعادة المحاولة.
+      errors.push(error);
+      parts.push({ sent: 0, invalidTokens: [], transientFailures: group.tokens.length, acceptedTokens: [], transientTokens: group.tokens });
+    }
+  }
+  if (errors.length === groups.length) {
+    const error = errors[0];
     await retryOrFail(scrubPushError(error instanceof Error ? error.message : 'push_error'));
     return;
   }
+  const result = mergePushResults(parts);
 
   if (result.invalidTokens.length > 0) {
     if (isAdmin) await pushOutboxRepo.deactivateAdminTokens(db, result.invalidTokens);

@@ -18,6 +18,16 @@ export interface PushMessage {
    * رابط النقر). غيابه = إشعارٌ يعرضه نظام الهاتف ولو كان التطبيق مغلقاً.
    */
   dataOnly?: boolean;
+  /**
+   * قناة أندرويد لإشعارٍ يعرضه النظام (غيابها = قناة الزبون `ANDROID_CHANNEL_ID`).
+   * تطبيق «إشعارات الإدارة» يُنشئ `ADMIN_ANDROID_CHANNEL_ID`.
+   */
+  androidChannelId?: string;
+  /**
+   * وسم الإشعار في شريط أندرويد حين لا يحمل `data.notificationId` (أحداث المسؤول
+   * لا إشعار داخل تطبيق لها): إعادة الإرسال للجهاز نفسه تستبدل بدل أن تكرّر.
+   */
+  tag?: string;
 }
 
 /** نتيجة الإرسال: كم وصل، وأي الرموز رفضها المزوّد. */
@@ -92,6 +102,8 @@ export const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 
 /** قناة أندرويد الافتراضية — يُنشئها التطبيق بالاسم نفسه عند الإقلاع. */
 export const ANDROID_CHANNEL_ID = 'otaku_default';
+/** قناة تطبيق «إشعارات الإدارة» (`admin_notifier/`) — تطابق ما يُنشئه التطبيق بالاسم نفسه. */
+export const ADMIN_ANDROID_CHANNEL_ID = 'otaku_admin';
 
 type FcmErrorPayload = { error?: { status?: string; message?: string; details?: unknown[] } };
 
@@ -225,7 +237,7 @@ export class FcmPushProvider implements PushProvider {
     return payload.access_token;
   }
 
-  private messageFor(token: string, { title, body, data, dataOnly }: PushMessage) {
+  private messageFor(token: string, { title, body, data, dataOnly, androidChannelId, tag }: PushMessage) {
     const payloadData = data ?? {};
     if (dataOnly) {
       // عامل خدمة اللوحة يعرض الإشعار بنفسه من هذه الحقول.
@@ -247,10 +259,12 @@ export class FcmPushProvider implements PushProvider {
         // [STEP 97] الوسم = معرّف الإشعار: إعادة إرسالٍ للجهاز نفسه (إعادة محاولة،
         // رمزٌ تجدّد) تستبدل الإشعار في الشريط بدل أن تكرّره.
         notification: {
-          channel_id: ANDROID_CHANNEL_ID,
+          channel_id: androidChannelId ?? ANDROID_CHANNEL_ID,
           ...(typeof payloadData.notificationId === 'string' && payloadData.notificationId
             ? { tag: payloadData.notificationId }
-            : {}),
+            : tag
+              ? { tag }
+              : {}),
         },
       },
       apns: { payload: { aps: { sound: 'default' } } },
