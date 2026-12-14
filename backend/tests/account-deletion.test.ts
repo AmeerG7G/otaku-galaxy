@@ -6,6 +6,8 @@ import { ERASED_TABLES, RETAINED_TABLES } from '../src/repositories/accountDelet
 import {
   api,
   createAdminUser,
+  createSubAdmin,
+  purgeSubAdmins,
   registerAndLogin,
   registerUploadedPhoto,
   seedTestCatalog,
@@ -64,6 +66,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await cleanupTombstones();
+  await purgeSubAdmins();
 });
 
 describe('[CRITICAL] حذف الحساب — كل مفتاح أجنبي إلى users له مصير مكتوب', () => {
@@ -375,5 +378,100 @@ describe('قيد الشكل في القاعدة (٠٩١)', () => {
     await expect(
       db.query(`UPDATE users SET role = 'deleted', deleted_at = now() WHERE id = $1`, [user.userId]),
     ).rejects.toThrow(/users_deleted_shape/);
+  });
+});
+
+describe('[SECURITY] حذف حساب زبون من اللوحة — POST /api/admin/customers/:id/delete', () => {
+  const ADMIN_PASSWORD = 'test-admin-password-not-a-default';
+  const adminDelete = (token: string, id: string, body: Record<string, unknown>) =>
+    api.post(`/api/admin/customers/${id}/delete`).set(bearer(token)).send(body);
+
+  it('المسؤول الأعلى يحذف بكلمة مروره: الشاهد كحذف صاحبه، وسطر تدقيق بلا بيانات شخصية', async () => {
+    const user = await registerAndLogin();
+    const product = await createProduct({ categoryId: catalog.categoryId, price: 7000 });
+    const orderId = await placeOrder(user.token, catalog.governorateId, [{ productId: product.id, quantity: 1 }]);
+    await reject(adminToken, orderId);
+
+    const res = await adminDelete(adminToken, user.userId, { password: ADMIN_PASSWORD, reason: '  طلب الزبون عبر واتساب  ' });
+    tombstones.push(user.userId);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.data.reference).toMatch(REFERENCE);
+    expect(res.body.data.retainedOrders).toBe(1);
+    expect(JSON.stringify(res.body)).not.toContain(user.phone.slice(4));
+
+    const { rows: [row] } = await db.query('SELECT role, phone, username FROM users WHERE id = $1', [user.userId]);
+    expect(row).toEqual({ role: 'deleted', phone: null, username: 'حساب محذوف' });
+    for (const table of ERASED_TABLES) expect(await countRows(table, user.userId), table).toBe(0);
+    const { rows: [record] } = await db.query('SELECT reason, retained_orders FROM account_deletions WHERE user_id = $1', [user.userId]);
+    expect(record).toEqual({ reason: 'طلب الزبون عبر واتساب', retained_orders: 1 });
+
+    const audit = await db.query(
+      `SELECT action, details FROM admin_audit_log WHERE target_type = 'customer' AND target_id = $1 AND action = 'customer.deleted'`,
+      [user.userId],
+    );
+    expect(audit.rows).toEqual([{ action: 'customer.deleted', details: { reference: res.body.data.reference, retainedOrders: 1 } }]);
+
+    // جلسة الزبون انتهت، والرقم تحرّر، والطلب باقٍ.
+    expect((await api.get('/api/auth/me').set(bearer(user.token))).status).toBe(401);
+    const orders = await db.query('SELECT 1 FROM orders WHERE id = $1', [orderId]);
+    expect(orders.rows).toHaveLength(1);
+  });
+
+  it('كلمة مرور المسؤول خاطئة: 400 ولا شيء يُمسّ', async () => {
+    const user = await registerAndLogin();
+    const res = await adminDelete(adminToken, user.userId, { password: 'wrong-password' });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('INVALID_CURRENT_PASSWORD');
+    await api.get('/api/auth/me').set(bearer(user.token)).expect(200);
+  });
+
+  it('كلمة مرور الزبون لا تكفي — المطلوب كلمة مرور المسؤول', async () => {
+    const user = await registerAndLogin();
+    const res = await adminDelete(adminToken, user.userId, { password: TEST_PASSWORD });
+    expect(res.status).toBe(400);
+    await api.get('/api/auth/me').set(bearer(user.token)).expect(200);
+  });
+
+  it('طلبٌ قيد التنفيذ يمنع الحذف (409)', async () => {
+    const user = await registerAndLogin();
+    const product = await createProduct({ categoryId: catalog.categoryId, price: 6000 });
+    const orderId = await placeOrder(user.token, catalog.governorateId, [{ productId: product.id, quantity: 1 }]);
+    const res = await adminDelete(adminToken, user.userId, { password: ADMIN_PASSWORD });
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('ACCOUNT_HAS_ACTIVE_ORDERS');
+    await api.get('/api/auth/me').set(bearer(user.token)).expect(200);
+    await reject(adminToken, orderId);
+  });
+
+  it('مسؤولٌ فرعي يملك قسم الزبائن: 403 ولا شيء يُمسّ', async () => {
+    const sub = await createSubAdmin(['customers'], { suffix: 7801 });
+    const user = await registerAndLogin();
+    const res = await adminDelete(sub.token, user.userId, { password: sub.password });
+    expect(res.status).toBe(403);
+    await api.get('/api/auth/me').set(bearer(user.token)).expect(200);
+  });
+
+  it('[CRITICAL] الهدف زبونٌ فقط: معرّف مسؤول أو شاهدٌ محذوف أو مجهول ← 404', async () => {
+    const sub = await createSubAdmin([], { suffix: 7802 });
+    const onAdmin = await adminDelete(adminToken, sub.userId, { password: ADMIN_PASSWORD });
+    expect(onAdmin.status).toBe(404);
+    const { rows } = await db.query('SELECT role FROM users WHERE id = $1', [sub.userId]);
+    expect(rows[0]!.role).toBe('admin');
+
+    const user = await registerAndLogin();
+    await adminDelete(adminToken, user.userId, { password: ADMIN_PASSWORD }).then((r) => expect(r.status).toBe(200));
+    tombstones.push(user.userId);
+    const again = await adminDelete(adminToken, user.userId, { password: ADMIN_PASSWORD });
+    expect(again.status).toBe(404);
+
+    const unknown = await adminDelete(adminToken, '00000000-0000-4000-8000-000000000000', { password: ADMIN_PASSWORD });
+    expect(unknown.status).toBe(404);
+  });
+
+  it('حقلٌ غير معروف أو سببٌ أطول من 500 حرف: 400', async () => {
+    const user = await registerAndLogin();
+    expect((await adminDelete(adminToken, user.userId, { password: ADMIN_PASSWORD, extra: 1 })).status).toBe(400);
+    expect((await adminDelete(adminToken, user.userId, { password: ADMIN_PASSWORD, reason: 'س'.repeat(501) })).status).toBe(400);
+    await api.get('/api/auth/me').set(bearer(user.token)).expect(200);
   });
 });

@@ -20,6 +20,7 @@ import { KeyOutlined, ReloadOutlined, WhatsAppOutlined } from '@ant-design/icons
 import { getCustomerDetail } from '../api/customersApi'
 import { CompleteGenderAction, InternalAccountAction } from '../components/CustomerIntegrityActions'
 import CustomerPushCard from '../components/CustomerPushCard'
+import DeleteCustomerAction from '../components/DeleteCustomerAction'
 import { useAdminProfile } from '../hooks/useAdminProfile'
 import EmptyState from '../components/EmptyState'
 import PageLoader from '../components/PageLoader'
@@ -195,6 +196,9 @@ export default function CustomerDetailPage() {
             <Button icon={<ReloadOutlined />} onClick={() => detailQuery.refetch()} loading={detailQuery.isFetching}>
               تحديث
             </Button>
+            {adminProfile.data?.isSuperAdmin && (
+              <DeleteCustomerAction customerId={profile.id} customerName={profile.username} />
+            )}
           </Space>
         }
       />

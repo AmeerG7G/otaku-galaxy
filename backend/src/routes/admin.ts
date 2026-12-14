@@ -14,7 +14,12 @@ import {
   requirePermission as can,
   requireSuperAdmin,
 } from '../middleware/auth.js';
-import { authRateLimiter, broadcastRateLimiter, uploadRateLimiter } from '../middleware/error-handler.js';
+import {
+  accountDeletionRateLimiter,
+  authRateLimiter,
+  broadcastRateLimiter,
+  uploadRateLimiter,
+} from '../middleware/error-handler.js';
 import { uploadSingleImage } from '../middleware/upload.js';
 
 /**
@@ -150,6 +155,13 @@ adminRoutes.patch('/customers/:id/password', can('customers', 'account_requests'
 adminRoutes.patch('/customers/:id/gender', can('customers'), adminController.completeCustomerGender);
 // [D2] تعليم حسابٍ داخلياً/اختبارياً يُخرج طلباته من التحليلات — للأعلى وحده.
 adminRoutes.patch('/customers/:id/internal', requireSuperAdmin, adminController.setCustomerInternal);
+// حذف حساب زبون نهائياً (قواعد STEP 78) — للأعلى وحده، بكلمة مروره، ومقيَّد العدد.
+adminRoutes.post(
+  '/customers/:id/delete',
+  requireSuperAdmin,
+  accountDeletionRateLimiter(),
+  adminController.deleteCustomer,
+);
 adminRoutes.get('/account-requests', can('account_requests'), adminController.listAccountRequests);
 adminRoutes.get('/account-requests/:id', can('account_requests'), adminController.accountRequestDetail);
 adminRoutes.post('/account-requests/:id/approve', can('account_requests'), adminController.approveAccountRequest);
