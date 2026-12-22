@@ -13862,3 +13862,18 @@ Dashboard: a red «حذف الحساب» button in the customer profile header, 
 opens a dialog with an irreversible-action warning, the admin password and an optional reason. On
 success it shows a toast with the reference and returns to the customers list. The server's error
 message (wrong password, active order) is shown as is.
+
+---
+
+# STEP 102 — APP RELEASE 1.0.3 (5) (2026-12-22)
+
+App only: no API, database or dashboard change.
+
+- **Category screen shows every product.** `fetchCategoryProducts` read page 1 only (50, the server's
+  maximum), and the subcategory tabs filter that same list. In production a category of 64 products hid
+  14, and one whole subcategory looked empty. The repository now reads pages until `hasMore` is false,
+  drops a product repeated across pages, and throws when any page fails (the error state, never a
+  silently short list). Guard: `test/category_products_all_pages_test.dart`.
+- **Delivery card on tablets** (PR #105, cherry-picked): the card fills the strip, so both artwork layers align.
+- **`17.png`** (product details, reviews): the same drawing with the white fringe removed.
+- The update policy keeps its 1.0.2 minimum until 1.0.3 is live on Google Play.
